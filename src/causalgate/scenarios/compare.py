@@ -69,7 +69,7 @@ def compare(
     )
     bt = ((baseline or {}).get("metrics") or {}).get("lane_time_ms", {}).get("value")
     pt = ((protected or {}).get("metrics") or {}).get("lane_time_ms", {}).get("value")
-    rows.append(_row("execution_time_ms", "Execution time (ms)", bt, pt))
+    rows.append(_row("execution_time_ms", "Execution time, excl. human wait (ms)", bt, pt))
     rows.append(
         _row(
             "policy_violations",

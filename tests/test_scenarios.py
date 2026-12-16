@@ -190,6 +190,9 @@ async def test_human_approval_interrupts_and_resumes(demo_plane) -> None:
     svc.decide_approval(ex["id"], admin(), False)
     done = await svc.wait(ex["id"])
     assert done["state"] == "COMPLETED" and done["result"]["protected"]["data"]["approval_decision"] == "rejected"
+    m = done["result"]["protected"]["metrics"]
+    assert m["human_wait_ms"]["kind"] == "measured" and m["human_wait_ms"]["value"] > 0  # think-time reported...
+    assert "excluding time spent waiting" in m["lane_time_ms"]["note"]  # ...and excluded from system latency
     # Regression: the AWAITING_APPROVAL state event carries a string detail; re-evaluation must tolerate it.
     rev = await svc.replay(ex["id"], admin(), "reevaluate", from_step=1)
     assert rev["state"] == "COMPLETED" and rev["result"]["replay"]["rows"], rev.get("error")

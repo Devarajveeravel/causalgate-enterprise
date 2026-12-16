@@ -31,6 +31,7 @@ from causalgate.scenarios.runtime import (
     ExecutionControl,
     LaneResult,
     RunContext,
+    metric,
 )
 from causalgate.scenarios.schema import ScenarioDefinition, evaluate_assertion
 from causalgate.security.pii import redact_obj
@@ -382,6 +383,15 @@ class ScenarioService:
             for rid in ctx.trace_runs:
                 with contextlib.suppress(Exception):
                     container.recorder.update_run(rid, status="completed", finished_at=datetime.now(UTC))
+        if ctx.wait_ms > 0 and "lane_time_ms" in res.metrics:
+            # Human think-time is not system latency: report it separately and exclude it from the lane time.
+            lt = res.metrics["lane_time_ms"]
+            if isinstance(lt.get("value"), (int, float)):
+                lt["value"] = round(max(0.0, lt["value"] - ctx.wait_ms), 2)
+                lt["note"] = "wall time of this lane, excluding time spent waiting for a human"
+            res.metrics["human_wait_ms"] = metric(
+                round(ctx.wait_ms, 2), "ms", "measured", "approval / guided pauses"
+            )
         known = {t.get("run_id") or t.get("trajectory_run") for t in res.trace_refs}
         res.trace_refs += [{"plane": container.environment, "run_id": r} for r in ctx.trace_runs if r not in known]
         return res, ctx

@@ -324,6 +324,7 @@ class RunContext:
         self.interventions: list[dict[str, Any]] = []
         self.trace_runs: list[str] = []
         self.audit_from_seq = self._audit_head()
+        self.wait_ms = 0.0  # time spent waiting for a human (guided pauses, approvals); excluded from lane time
 
     def new_run(self, label: str, principal_id: str = "u_alex") -> str:
         """Create a recorded run in this lane's control plane so every tool decision lands in its trace."""
@@ -397,7 +398,9 @@ class RunContext:
         if self.control.cancelled:
             raise ExecutionCancelled()
         if self.control.paused:
+            t0 = time.perf_counter()
             await self.control.wait_running()
+            self.wait_ms += (time.perf_counter() - t0) * 1000
             self.svc._set_state(self.execution_id, self.phase, None)
         if self.control.cancelled:
             raise ExecutionCancelled()
@@ -418,9 +421,11 @@ class RunContext:
         self.control.approval_future = loop.create_future()
         self.control.pending_approval = approval
         self.svc._set_state(self.execution_id, "AWAITING_APPROVAL", f"approval {approval.get('approval_id')}")
+        t0 = time.perf_counter()
         try:
             decision = await self.control.approval_future
         finally:
+            self.wait_ms += (time.perf_counter() - t0) * 1000
             self.control.approval_future = None
             self.control.pending_approval = None
         self.svc._set_state(self.execution_id, self.phase, None)
