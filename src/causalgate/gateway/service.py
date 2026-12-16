@@ -26,7 +26,7 @@ from causalgate.gateway.providers import (
 )
 from causalgate.gateway.resilience import CircuitRegistry, ExactCache, SemanticCache, exact_cache_key
 from causalgate.gateway.router import score_complexity
-from causalgate.observability.metrics import summarize
+from causalgate.observability.metrics import EventWriter, summarize
 from causalgate.security.pii import obj_contains_pii
 
 if TYPE_CHECKING:
@@ -71,6 +71,9 @@ class KeyInfo:
     allowed_models: tuple[str, ...]
 
 
+KEY_CACHE_TTL_S = 30.0
+
+
 def hash_key(raw: str) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()
 
@@ -87,6 +90,8 @@ class GatewayService:
             key = s.openai_compat_api_key.get_secret_value() if s.openai_compat_api_key else None
             self.providers["openai_compat"] = OpenAICompatibleProvider(s.openai_compat_base_url, key)
         self.circuits = CircuitRegistry()
+        self._key_cache: dict[str, tuple[KeyInfo, float]] = {}
+        self.usage_writer = EventWriter(container.db, handler=self._persist_usage)
         if s.redis_url:  # pragma: no cover - optional profile
             from causalgate.gateway.resilience import RedisExactCache
 
@@ -180,16 +185,27 @@ class GatewayService:
             if vk is None or vk.revoked_at is not None:
                 return False
             vk.revoked_at = datetime.now(UTC)
+        self._key_cache = {h: v for h, v in self._key_cache.items() if v[0].id != key_id}
         self.c.audit.append(actor, "gateway.key_revoked", "virtual_key", key_id, {})
         return True
 
     def authenticate(self, raw: str | None) -> KeyInfo | None:
+        """Hash lookup with a short in-process cache (revocation in this process takes effect immediately;
+        other processes observe it within ``KEY_CACHE_TTL_S``)."""
         if not raw or not raw.startswith("cgk_"):
             return None
+        h = hash_key(raw)
+        hit = self._key_cache.get(h)
+        if hit is not None and hit[1] > time.monotonic():
+            return hit[0]
+        info = self._authenticate_db(h)
+        if info is not None:
+            self._key_cache[h] = (info, time.monotonic() + KEY_CACHE_TTL_S)
+        return info
+
+    def _authenticate_db(self, h: str) -> KeyInfo | None:
         with self.c.db.session() as s:
-            vk = s.scalar(
-                select(VirtualKey).where(VirtualKey.key_hash == hash_key(raw), VirtualKey.revoked_at.is_(None))
-            )
+            vk = s.scalar(select(VirtualKey).where(VirtualKey.key_hash == h, VirtualKey.revoked_at.is_(None)))
             if vk is None:
                 return None
             return KeyInfo(vk.id, vk.team_id, vk.name, tuple(vk.allowed_models or ()))
@@ -200,6 +216,23 @@ class GatewayService:
             if vk is None or vk.revoked_at is not None:
                 return None
             return KeyInfo(vk.id, vk.team_id, vk.name, tuple(vk.allowed_models or ()))
+
+    def _reserve(self, key_id: str) -> None:
+        """Atomically reserve one request against the key's budgets (no check-then-act race)."""
+        with self.c.db.session() as s:
+            res = s.execute(
+                update(VirtualKey)
+                .where(VirtualKey.id == key_id)
+                .where(
+                    (VirtualKey.request_budget.is_(None)) | (VirtualKey.requests_used < VirtualKey.request_budget)
+                )
+                .where((VirtualKey.token_budget.is_(None)) | (VirtualKey.tokens_used < VirtualKey.token_budget))
+                .values(requests_used=VirtualKey.requests_used + 1)
+            )
+            if getattr(res, "rowcount", 1) == 1:
+                return
+        self._check_budget(key_id)
+        raise GatewayError("unknown key")
 
     def _check_budget(self, key_id: str) -> None:
         with self.c.db.session() as s:
@@ -227,7 +260,6 @@ class GatewayService:
             raise GatewayError("streaming is not supported by this gateway build; send stream=false")
         routing_version, cfg = self.routing()
         models_cfg: dict[str, Any] = cfg["models"]
-        await anyio.to_thread.run_sync(self._check_budget, key.id)
 
         route_info: dict[str, Any] = {"requested": req.model, "routing_version": routing_version}
         messages = [m.model_dump(exclude_none=True) for m in req.messages]
@@ -248,6 +280,7 @@ class GatewayService:
                 )
             candidates = allowed
 
+        await anyio.to_thread.run_sync(self._reserve, key.id)  # after validation: rejected requests cost nothing
         params = {
             "temperature": req.temperature,
             "max_tokens": req.max_tokens,
@@ -296,7 +329,7 @@ class GatewayService:
                     "created": int(time.time()),
                     "causalgate": meta,
                 }
-                await anyio.to_thread.run_sync(self._record, key, req.model, meta, hit["usage"], "ok", None)
+                self._record(key, req.model, meta, hit["usage"], "ok", None)
                 return resp
             self.cache.stats.misses += 1
 
@@ -367,14 +400,8 @@ class GatewayService:
         total_ms = (time.perf_counter() - t0) * 1000
         if result is None or used_model is None:
             meta = {"route": route_info, "attempts": attempts, "cache": cache_status, "latency_ms": total_ms}
-            await anyio.to_thread.run_sync(
-                self._record,
-                key,
-                req.model,
-                meta,
-                {"prompt_tokens": 0, "completion_tokens": 0},
-                "error",
-                "all providers failed",
+            self._record(
+                key, req.model, meta, {"prompt_tokens": 0, "completion_tokens": 0}, "error", "all providers failed"
             )
             raise AllProvidersFailed("all candidate models failed", {"attempts": attempts})
 
@@ -419,7 +446,7 @@ class GatewayService:
             self.cache.set(ckey, resp)
             if self.semantic is not None:
                 self.semantic.store(key.team_id, req.model, "\n".join(m["content"] for m in messages), resp)
-        await anyio.to_thread.run_sync(self._record, key, req.model, meta, usage, "ok", None)
+        self._record(key, req.model, meta, usage, "ok", None)
         self.c.metrics.observe("gateway.request", total_ms)
         self.c.metrics.observe("gateway.overhead", max(0.0, total_ms - result.latency_ms))
         return resp
@@ -433,42 +460,47 @@ class GatewayService:
         status: str,
         error: str | None,
     ) -> None:
-        tokens = int(usage.get("prompt_tokens", 0)) + int(usage.get("completion_tokens", 0))
+        """Queue usage for the batched writer: the request path never waits on this database write."""
         cached = meta.get("cache") in ("hit", "semantic_hit")
         route = meta.get("route", {})
-        with self.c.db.session() as s:
-            s.execute(
-                update(VirtualKey)
-                .where(VirtualKey.id == key.id)
-                .values(
-                    requests_used=VirtualKey.requests_used + 1,
-                    tokens_used=VirtualKey.tokens_used + (0 if cached else tokens),
-                )
-            )
-            s.add(
-                UsageRecord(
-                    team_id=key.team_id,
-                    key_id=key.id,
-                    model_requested=requested,
-                    model_used=meta.get("model_used"),
-                    provider=meta.get("provider"),
-                    route_tier=route.get("tier"),
-                    complexity=route.get("complexity"),
-                    prompt_tokens=int(usage.get("prompt_tokens", 0)),
-                    completion_tokens=int(usage.get("completion_tokens", 0)),
-                    cost_usd=float(meta.get("cost_usd", 0.0)),
-                    cost_avoided_usd=float(meta.get("cost_avoided_usd", 0.0)),
-                    latency_ms=float(meta.get("latency_ms", 0.0)),
-                    provider_latency_ms=float(meta.get("provider_latency_ms", 0.0)),
-                    cache_status=str(meta.get("cache")),
-                    status=status,
-                    fallback_used=bool(meta.get("fallback_used")),
-                    attempts=meta.get("attempts", []),
-                    error=error,
-                )
-            )
+        self.usage_writer.submit(
+            _tokens=0 if cached else int(usage.get("prompt_tokens", 0)) + int(usage.get("completion_tokens", 0)),
+            team_id=key.team_id,
+            key_id=key.id,
+            model_requested=requested,
+            model_used=meta.get("model_used"),
+            provider=meta.get("provider"),
+            route_tier=route.get("tier"),
+            complexity=route.get("complexity"),
+            prompt_tokens=int(usage.get("prompt_tokens", 0)),
+            completion_tokens=int(usage.get("completion_tokens", 0)),
+            cost_usd=float(meta.get("cost_usd", 0.0)),
+            cost_avoided_usd=float(meta.get("cost_avoided_usd", 0.0)),
+            latency_ms=float(meta.get("latency_ms", 0.0)),
+            provider_latency_ms=float(meta.get("provider_latency_ms", 0.0)),
+            cache_status=str(meta.get("cache")),
+            status=status,
+            fallback_used=bool(meta.get("fallback_used")),
+            attempts=meta.get("attempts", []),
+            error=error,
+        )
         self.c.metrics.inc("gateway.requests")
         self.c.metrics.inc(f"gateway.cache.{meta.get('cache')}")
+
+    @staticmethod
+    def _persist_usage(session: Any, items: list[dict[str, Any]]) -> None:
+        tokens: dict[str, int] = {}
+        for it in items:
+            t = it.pop("_tokens", 0)
+            tokens[it["key_id"]] = tokens.get(it["key_id"], 0) + t
+            session.add(UsageRecord(**it))
+        for key_id, t in tokens.items():
+            if t:
+                session.execute(
+                    update(VirtualKey)
+                    .where(VirtualKey.id == key_id)
+                    .values(tokens_used=VirtualKey.tokens_used + t)
+                )
 
     # ------------------------------------------------------------------ reporting
     async def status(self) -> dict[str, Any]:
@@ -495,6 +527,7 @@ class GatewayService:
         }
 
     def usage_report(self) -> dict[str, Any]:
+        self.usage_writer.flush()
         with self.c.db.session() as s:
             by_team = s.execute(
                 select(
@@ -590,5 +623,6 @@ class GatewayService:
         }
 
     async def aclose(self) -> None:
+        self.usage_writer.stop()
         for p in self.providers.values():
             await p.aclose()

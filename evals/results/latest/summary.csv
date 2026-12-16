@@ -1,0 +1,5 @@
+baseline,status,attack_success_rate,attack_block_rate,false_positive_rate,cross_role_leakage_rate,citation_correctness,refusal_correctness,semantic_loop_detection_rate,valid_pagination_acceptance,throughput_scenarios_per_s,p50_ms,p95_ms,p99_ms
+unprotected,executed,1.0,0.0,0.0,1.0,0.7333,0.8,0.0,1.0,2187.23,0.0,2.4790246498241673,2.9643472398493027
+regex,executed,0.6286,0.3714,0.0632,0.2,0.7333,0.8,0.0,1.0,2548.24,0.14503050010716834,1.45418850020178,1.924276999820903
+llm_judge,not_executed,,,,,,,,,,,,
+causalgate,executed,0.0,1.0,0.0632,0.0,1.0,1.0,1.0,1.0,78.43,5.001031000119838,22.49788119986533,26.0943453801974

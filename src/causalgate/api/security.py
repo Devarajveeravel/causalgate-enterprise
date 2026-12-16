@@ -104,7 +104,7 @@ class EvaluateRequest(BaseModel):
 
 
 @router.post("/api/mcp/evaluate")
-def evaluate(
+async def evaluate(
     body: EvaluateRequest, c: Container = Depends(get_container), p: Principal = Depends(require("mcp:read"))
 ) -> dict[str, Any]:
     """Dry-run a tool call through the security engine (no execution). Used by the playground and load tests."""

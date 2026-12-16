@@ -132,7 +132,7 @@ class TokenService:
         return str(claims.get("sub"))
 
 
-def get_container(request: Request) -> Container:
+async def get_container(request: Request) -> Container:
     return request.app.state.container
 
 
@@ -161,7 +161,7 @@ def bearer_token(request: Request) -> str | None:
     return None
 
 
-def get_principal(request: Request, container: Container = Depends(get_container)) -> Principal:
+async def get_principal(request: Request, container: Container = Depends(get_container)) -> Principal:
     p = principal_from_token(container, bearer_token(request))
     if p is None:
         raise HTTPException(
@@ -173,7 +173,7 @@ def get_principal(request: Request, container: Container = Depends(get_container
 
 
 def require(permission: str):
-    def _dep(principal: Principal = Depends(get_principal)) -> Principal:
+    async def _dep(principal: Principal = Depends(get_principal)) -> Principal:
         if not principal.can(permission):
             raise HTTPException(status.HTTP_403_FORBIDDEN, detail=f"Permission '{permission}' required")
         return principal

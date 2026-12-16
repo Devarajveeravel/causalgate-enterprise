@@ -91,6 +91,7 @@ ignore = [
 "tests/**" = ["S", "B"]
 "evals/**" = ["S"]
 "scripts/**" = ["S"]
+"src/causalgate/bench/*" = ["ASYNC240", "S607", "S603"]
 
 [tool.mypy]
 python_version = "3.12"

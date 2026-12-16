@@ -142,6 +142,7 @@ class Container:
             else:
                 await self.mcp_registry.sync(sid, actor="system")
         self.events.start()
+        self.gateway.usage_writer.start()
 
     def start_background(self, interval_s: float = 30.0) -> None:
         async def drift_watch() -> None:

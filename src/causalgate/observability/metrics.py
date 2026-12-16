@@ -12,12 +12,14 @@ import queue
 import threading
 import time
 from collections import defaultdict, deque
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any
 
 from causalgate.db.models import SecurityEvent
 
 if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
+
     from causalgate.db import Database
 
 log = logging.getLogger(__name__)
@@ -92,8 +94,17 @@ class Metrics:
 
 
 class EventWriter:
-    def __init__(self, db: Database, batch: int = 256, interval: float = 0.1):
+    """Batched background writer. ``handler(session, items)`` persists one batch (default: SecurityEvent rows)."""
+
+    def __init__(
+        self,
+        db: Database,
+        batch: int = 256,
+        interval: float = 0.1,
+        handler: Callable[[Session, list[dict[str, Any]]], None] | None = None,
+    ):
         self._db = db
+        self._handler = handler or (lambda s, items: s.add_all([SecurityEvent(**i) for i in items]))
         self._q: queue.Queue[dict[str, Any] | None] = queue.Queue()
         self._batch = batch
         self._interval = interval
@@ -130,7 +141,7 @@ class EventWriter:
                     break
                 try:
                     with self._db.session() as s:
-                        s.add_all([SecurityEvent(**i) for i in items])
+                        self._handler(s, items)
                     total += len(items)
                 except Exception:  # pragma: no cover - logged, never crashes the hot path
                     log.exception("failed to persist %d security events", len(items))

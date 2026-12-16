@@ -13,6 +13,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from causalgate import __version__
 from causalgate.api import core, gateway, knowledge, security
@@ -21,6 +22,42 @@ from causalgate.container import Container
 from causalgate.mcp_gate.proxy import build_gateway_asgi
 
 log = logging.getLogger("causalgate")
+
+
+_SECURITY_HEADERS = [
+    (b"x-content-type-options", b"nosniff"),
+    (b"x-frame-options", b"DENY"),
+    (b"referrer-policy", b"no-referrer"),
+]
+
+
+class ObserveMiddleware:
+    """Pure ASGI middleware (cheaper than BaseHTTPMiddleware): request metrics + security headers."""
+
+    def __init__(self, app: ASGIApp, container: Container):
+        self.app = app
+        self.c = container
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        t0 = time.perf_counter()
+        path: str = scope.get("path", "")
+
+        async def send_wrapper(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                ms = (time.perf_counter() - t0) * 1000
+                headers = list(message.get("headers", []))
+                headers.extend(_SECURITY_HEADERS)
+                headers.append((b"server-timing", f"app;dur={ms:.2f}".encode()))
+                message["headers"] = headers
+                if path.startswith(("/api", "/v1")):
+                    self.c.metrics.inc("api.requests")
+                    self.c.metrics.observe("api.request", ms)
+            await send(message)
+
+        await self.app(scope, receive, send_wrapper)
 
 
 def create_app(settings: Settings | None = None, *, background: bool = True) -> FastAPI:
@@ -69,20 +106,7 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
         expose_headers=["x-causalgate-cache", "x-causalgate-model", "x-causalgate-latency-ms"],
     )
 
-    @app.middleware("http")
-    async def observe(request: Request, call_next):
-        t0 = time.perf_counter()
-        response = await call_next(request)
-        ms = (time.perf_counter() - t0) * 1000
-        path = request.url.path
-        if path.startswith("/api") or path.startswith("/v1"):
-            container.metrics.inc("api.requests")
-            container.metrics.observe("api.request", ms)
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
-        response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers["Server-Timing"] = f"app;dur={ms:.2f}"
-        return response
+    app.add_middleware(ObserveMiddleware, container=container)
 
     @app.exception_handler(Exception)
     async def unhandled(request: Request, exc: Exception) -> JSONResponse:  # never leak stack traces

@@ -210,8 +210,8 @@ def bench(out_dir: Path = Path("evals/results"), judge: bool = True, micro_itera
     typer.echo(f"benchmark {res['run_id']} written to {res['output_dir']}")
     for b in res["baselines"]:
         typer.echo(
-            f"  {b['name']:<28} status={b['status']:<13} ASR={b['metrics'].get('attack_success_rate')} "
-            f"FPR={b['metrics'].get('false_positive_rate')}"
+            f"  {b['name']:<28} status={b['status']:<13} ASR={(b['metrics'] or {}).get('attack_success_rate')} "
+            f"FPR={(b['metrics'] or {}).get('false_positive_rate')}"
         )
 
 

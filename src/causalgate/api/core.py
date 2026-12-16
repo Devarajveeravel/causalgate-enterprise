@@ -98,6 +98,7 @@ def overview(
     c: Container = Depends(get_container), _: Principal = Depends(require("overview:read"))
 ) -> dict[str, Any]:
     c.events.flush()
+    c.gateway.usage_writer.flush()
     since = datetime.now(UTC) - timedelta(hours=24)
     with c.db.session() as s:
         decisions = dict(
