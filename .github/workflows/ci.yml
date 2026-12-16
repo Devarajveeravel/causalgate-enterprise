@@ -93,6 +93,8 @@ jobs:
       - run: python -m venv .venv && .venv/bin/pip install -e .
       - run: cd web && npm ci && npm run build && npx playwright install --with-deps chromium
       - run: cd web && PW_CHANNEL="" npx playwright test
+      - name: Static (Vercel) demo e2e
+        run: cd web && npm run build:static && PW_CHANNEL="" npx playwright test -c playwright.static.config.ts
 
   docker:
     runs-on: ubuntu-24.04

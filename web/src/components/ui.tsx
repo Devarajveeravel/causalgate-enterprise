@@ -87,8 +87,8 @@ export function DecisionBadge({ value }: { value?: string | null }) {
   return <Badge>{v}</Badge>;
 }
 
-export function Button({ children, variant = "secondary", busy, className, disabled, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: "primary" | "secondary" | "ghost" | "danger"; busy?: boolean;
+export function Button({ children, variant = "secondary", busy, className, disabled, staticOk, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: "primary" | "secondary" | "ghost" | "danger"; busy?: boolean; /** usable in the read-only static demo */ staticOk?: boolean;
 }) {
   const v = {
     primary: "bg-accent text-[#04121a] hover:bg-[#67e8f9] border-transparent font-semibold",
@@ -96,12 +96,12 @@ export function Button({ children, variant = "secondary", busy, className, disab
     ghost: "bg-transparent text-ink-2 border-transparent hover:bg-surface-2 hover:text-ink",
     danger: "bg-[#dc3c3d]/15 text-[#fca5a5] border-[#dc3c3d]/40 hover:bg-[#dc3c3d]/25",
   }[variant];
-  const blocked = disabled || busy || STATIC_DEMO;
+  const blocked = disabled || busy || (STATIC_DEMO && !staticOk);
   return (
     <button
       {...rest}
       disabled={blocked}
-      title={STATIC_DEMO && !disabled ? "Requires a live backend (static demonstration mode)" : rest.title}
+      title={STATIC_DEMO && !staticOk && !disabled ? "Requires a live backend (static demonstration mode)" : rest.title}
       className={cx("inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50", v, className)}
     >
       {busy && <Loader2 size={14} className="animate-spin" aria-hidden />}

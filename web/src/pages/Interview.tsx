@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArchitectureDiagram, EnvBadge, OutcomeBadge, SeverityBadge, type Execution, type ScenarioCard } from "../components/scenario";
 import { ActionError, Button, cx, ErrorBox, Loading, LocalButton } from "../components/ui";
-import { api } from "../lib/api";
+import { api, STATIC_DEMO } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useAction, useApi } from "../lib/hooks";
 import { ExecutionPanel } from "./ScenarioRun";
@@ -33,13 +33,20 @@ export default function Interview() {
   const s = data.data?.scenarios[idx];
 
   const run = useAction(async () => {
+    if (STATIC_DEMO) { // read-only snapshot: show the execution that was recorded from a real run
+      const d = await api<{ recent_executions: Execution[] }>(`/api/scenarios/${s!.scenario_id}`);
+      const rec = d.recent_executions.find((e) => !e.replay_of) ?? d.recent_executions[0];
+      if (!rec) throw new Error("No recorded execution for this scenario in the static snapshot.");
+      setExecId(rec.id);
+      return;
+    }
     const r = await api<Execution>(`/api/scenarios/${s!.scenario_id}/execute`, {
       json: { environment: "demo", approval_decision: "interactive", step_mode: guided, guided },
     });
     setExecId(r.id);
   });
   const resetNext = useAction(async () => {
-    if (execId) {
+    if (execId && !STATIC_DEMO) {
       const ex = await api<Execution>(`/api/scenario-executions/${execId}`);
       if (ex.sandbox_state === "retained" && ["COMPLETED", "FAILED", "CANCELLED"].includes(ex.state)) {
         await api(`/api/scenario-executions/${execId}/reset`, { method: "POST" });
@@ -104,8 +111,8 @@ export default function Interview() {
                   </div>
                   <p className="text-xs text-ink-3"><b className="text-ink-2">Threat:</b> {explain === "simple" ? s.threat.simple : s.threat.technical}</p>
                   <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <Button variant="primary" onClick={() => run.run()} busy={run.busy} data-testid="iv-run"><Play size={15} />{execId ? "Run again" : "Run scenario"}</Button>
-                    <Button onClick={() => resetNext.run()} busy={resetNext.busy} disabled={idx >= data.data.scenarios.length - 1 && !execId} data-testid="iv-next"><RotateCcw size={14} />Reset &amp; next<ChevronRight size={14} /></Button>
+                    <Button variant="primary" staticOk onClick={() => run.run()} busy={run.busy} data-testid="iv-run"><Play size={15} />{STATIC_DEMO ? "Show recorded run" : execId ? "Run again" : "Run scenario"}</Button>
+                    <Button staticOk onClick={() => resetNext.run()} busy={resetNext.busy} disabled={idx >= data.data.scenarios.length - 1 && !execId} data-testid="iv-next"><RotateCcw size={14} />Reset &amp; next<ChevronRight size={14} /></Button>
                     <span className="text-xs text-ink-3">Isolated simulation sandbox · synthetic data · no external calls</span>
                   </div>
                   <ActionError error={run.error || resetNext.error} />

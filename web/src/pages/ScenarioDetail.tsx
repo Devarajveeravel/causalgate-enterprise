@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArchitectureDiagram, EnvBadge, OutcomeBadge, ReadinessBadge, SeverityBadge, type Execution, type ScenarioCard } from "../components/scenario";
 import { ActionError, Badge, Button, Card, Collapsible, ErrorBox, Field, inputCls, Loading, LocalButton, Notice } from "../components/ui";
-import { api } from "../lib/api";
+import { api, STATIC_DEMO } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { ago, short } from "../lib/format";
 import { useAction, useApi } from "../lib/hooks";
@@ -47,6 +47,7 @@ export default function ScenarioDetail() {
   const def = s.definition;
   const liveSupported = def.environment_requirements.supported.includes("live");
   const canLive = env === "live" && liveSupported && s.live_available;
+  const recorded = s.recent_executions.find((e) => !e.replay_of) ?? s.recent_executions[0];
   const t = (x: { simple: string; technical: string }) => (mode === "simple" ? x.simple : x.technical || x.simple);
 
   return (
@@ -148,9 +149,18 @@ export default function ScenarioDetail() {
                 <input type="checkbox" checked={stepMode} onChange={(e) => setStepMode(e.target.checked)} data-testid="step-mode" />
                 Guided: pause after every step
               </label>
-              <Button variant="primary" className="w-full" onClick={() => run.run()} busy={run.busy} disabled={!can("scenarios:run")} data-testid="run-scenario">
-                <Play size={14} />Run scenario
-              </Button>
+              {STATIC_DEMO ? (
+                recorded ? (
+                  <Link to={`/scenarios/run/${recorded.id}`} className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-sm font-semibold text-[#04121a] hover:bg-[#67e8f9]" data-testid="open-recorded">
+                    <Play size={14} />Open the recorded execution
+                  </Link>
+                ) : <p className="text-xs text-ink-3">No recorded execution in this static snapshot.</p>
+              ) : (
+                <Button variant="primary" className="w-full" onClick={() => run.run()} busy={run.busy} disabled={!can("scenarios:run")} data-testid="run-scenario">
+                  <Play size={14} />Run scenario
+                </Button>
+              )}
+              {STATIC_DEMO && <p className="text-xs text-ink-3">Static snapshot: the execution was recorded from a real run of this engine. Run the backend to execute it yourself.</p>}
               {!can("scenarios:run") && <p className="text-xs text-ink-3">Your role cannot execute scenarios (needs scenarios:run).</p>}
               <ActionError error={run.error} />
               <div className="flex items-center justify-between text-xs text-ink-3"><span>Session environment</span><EnvBadge env={env} /></div>

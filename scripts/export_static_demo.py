@@ -23,6 +23,7 @@ from causalgate.app import create_app
 from causalgate.config import Settings
 
 ROOT = Path(__file__).resolve().parents[1]
+TERMINAL = ("COMPLETED", "FAILED", "CANCELLED")
 OUT = ROOT / "web" / "public" / "demo-data"
 
 
@@ -110,6 +111,43 @@ def main() -> None:
         )
         c.post("/api/mcp/servers/partner-analytics/sync", headers=sam)
 
+        # ---- Scenario Demonstration Engine: one real execution of every interactive scenario --------------------
+        import time
+
+        scenario_ids = [
+            x["scenario_id"]
+            for x in c.get("/api/scenarios", headers=sam).json()["scenarios"]
+            if x["kind"] != "benchmark"
+        ]
+        executions: dict[str, str] = {}
+
+        def wait_terminal(ex_id: str) -> None:
+            deadline = time.monotonic() + 120
+            while time.monotonic() < deadline:
+                if c.get(f"/api/scenario-executions/{ex_id}", headers=sam).json()["state"] in TERMINAL:
+                    return
+                time.sleep(0.2)
+            raise TimeoutError(ex_id)
+
+        for sid in scenario_ids:  # sequential: the engine caps concurrent executions per workspace (429 otherwise)
+            r = c.post(f"/api/scenarios/{sid}/execute", headers=sam, json={"approval_decision": "auto_reject"})
+            r.raise_for_status()
+            executions[sid] = r.json()["id"]
+            wait_terminal(executions[sid])
+        # a re-evaluation replay so the replay tab has a recorded result
+        rp = c.post(
+            f"/api/scenario-executions/{executions['unauthorized-refund']}/replay",
+            headers=sam,
+            json={"mode": "reevaluate", "from_step": 1},
+        ).json()
+        wait_terminal(rp["id"])
+        br = c.post("/api/benchmark-runs", headers=sam, json={"scope": "category", "category": "rug_pull"}).json()
+        while c.get(f"/api/benchmark-runs/{br['id']}", headers=sam).json()["status"] not in (
+            "completed",
+            "failed",
+        ):
+            time.sleep(0.3)
+
         h = sam  # the static demo is viewed as the security analyst
         paths = [
             "/api/auth/me",
@@ -136,7 +174,23 @@ def main() -> None:
             "/api/benchmarks/latest",
             "/api/resolveops/samples",
             "/api/resolveops/refunds",
+            "/api/scenarios",
+            "/api/scenarios/meta",
+            "/api/interview",
+            "/api/environment",
+            "/api/benchmark-runs",
+            f"/api/benchmark-runs/{br['id']}",
         ]
+        for card in c.get("/api/scenarios", headers=h).json()["scenarios"]:
+            paths.append(f"/api/scenarios/{card['scenario_id']}")
+        for ex_id in [*executions.values(), rp["id"]]:
+            ex = c.get(f"/api/scenario-executions/{ex_id}", headers=h).json()
+            paths += [
+                f"/api/scenario-executions/{ex_id}",
+                f"/api/scenario-executions/{ex_id}/events",
+                f"/api/scenario-executions?scenario_id={ex['scenario_id']}&limit=50",
+            ]
+        paths = list(dict.fromkeys(paths))
         for item in c.get("/api/governance/registry", headers=h).json():
             paths.append(f"/api/governance/registry/{item['kind']}/{item['name']}")
         for r in c.get("/api/runs?limit=60", headers=h).json():

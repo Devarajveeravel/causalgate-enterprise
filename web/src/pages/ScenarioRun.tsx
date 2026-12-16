@@ -84,8 +84,8 @@ export function ExecutionPanel({ executionId, compact = false, explain = "simple
   const timeline = (
     <Card title="Live execution timeline" pad={false}
       subtitle={<span className="inline-flex items-center gap-1.5">
-        {status === "live" ? <Wifi size={12} className="text-good" aria-hidden /> : status === "ended" ? <ShieldCheck size={12} className="text-ink-3" aria-hidden /> : <WifiOff size={12} className="text-warn" aria-hidden />}
-        <span data-testid="stream-status">{{ connecting: "connecting…", live: "streaming backend events", reconnecting: "reconnecting (no duplicates on resume)", polling: "stream unavailable - polling", ended: "stream complete", error: "stream error" }[status]}</span>
+        {status === "live" ? <Wifi size={12} className="text-good" aria-hidden /> : status === "ended" || status === "recorded" ? <ShieldCheck size={12} className="text-ink-3" aria-hidden /> : <WifiOff size={12} className="text-warn" aria-hidden />}
+        <span data-testid="stream-status">{{ connecting: "connecting…", live: "streaming backend events", reconnecting: "reconnecting (no duplicates on resume)", polling: "stream unavailable - polling", ended: "stream complete", recorded: "recorded events (static snapshot)", error: "stream error" }[status]}</span>
         <span className="text-ink-3">· {events.length} events</span></span>}
       actions={<div className="flex gap-1">{(["all", "baseline", "protected", "system"] as LaneFilter[]).map((l) => <LocalButton key={l} active={lane === l} onClick={() => setLane(l)}>{l}</LocalButton>)}</div>}>
       <ol className={cx("divide-y divide-line overflow-auto", compact ? "max-h-[420px]" : "max-h-[620px]")} data-testid="timeline" aria-live="polite">

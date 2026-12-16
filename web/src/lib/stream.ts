@@ -12,7 +12,7 @@ export interface ScenarioEvent {
   payload: Record<string, any>;
 }
 
-export type StreamStatus = "connecting" | "live" | "reconnecting" | "polling" | "ended" | "error";
+export type StreamStatus = "connecting" | "live" | "reconnecting" | "polling" | "ended" | "recorded" | "error";
 
 /**
  * Live execution events over Server-Sent Events, read with fetch() so the session token travels in the
@@ -123,7 +123,7 @@ export function useExecutionEvents(executionId: string | null, onState?: () => v
       api<{ events: ScenarioEvent[] }>(`/api/scenario-executions/${executionId}/events`)
         .then((r) => {
           add(r.events);
-          setStatus("ended");
+          setStatus("recorded");
         })
         .catch((e) => {
           setStatus("error");
