@@ -47,6 +47,8 @@ def _principal_from_scope(container: Container, scope: Scope) -> Principal | Non
             "support",
             1,
             frozenset({"mcp:call"}),
+            container.environment,
+            "virtual_key",
         )
     return principal_from_token(container, token)
 

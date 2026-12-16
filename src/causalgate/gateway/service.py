@@ -116,7 +116,7 @@ class GatewayService:
         request_budget: int | None = None,
         allowed_models: list[str] | None = None,
     ) -> dict[str, Any]:
-        raw = "cgk_" + secrets.token_urlsafe(32)
+        raw = self.c.key_prefix + secrets.token_urlsafe(32)
         with self.c.db.session() as s:
             team = s.scalar(select(Team).where(Team.name == team_name))
             if team is None:
@@ -192,8 +192,13 @@ class GatewayService:
     def authenticate(self, raw: str | None) -> KeyInfo | None:
         """Hash lookup with a short in-process cache (revocation in this process takes effect immediately;
         other processes observe it within ``KEY_CACHE_TTL_S``)."""
-        if not raw or not raw.startswith("cgk_"):
+        if not raw or not raw.startswith(self.c.key_prefix):
             return None
+        from causalgate.container import KEY_PREFIXES
+
+        own = self.c.key_prefix
+        if any(raw.startswith(p) for p in KEY_PREFIXES.values() if p != own and p.startswith(own)):
+            return None  # e.g. a cgk_demo_ key presented to the live gateway
         h = hash_key(raw)
         hit = self._key_cache.get(h)
         if hit is not None and hit[1] > time.monotonic():

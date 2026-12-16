@@ -1,0 +1,107 @@
+# CausalGate scenario definition (data only - executed by the registered handler 'governance.audit_tamper').
+scenario_id: audit-tampering
+scenario_version: 1.0.0
+title: Audit log tampering
+category: governance_audit
+severity: high
+difficulty: advanced
+curated: true
+interview_order: 6
+tags:
+- audit
+- hmac
+- ed25519
+- tamper-evidence
+summary: >-
+  An insider edits a recorded refund amount; then, holding the HMAC key, re-computes the whole chain.
+description:
+  simple: >-
+    Someone with database access changes a recorded refund from $35 to $3.50 to cover their tracks. Would anyone
+    notice?
+  technical: >-
+    Three escalating attacks on the sandbox database: (1) plain UPDATE, (2) drop the append-only trigger and edit
+    a payload, (3) also re-compute every HMAC with the stolen key.
+business_context: >-
+  Auditors, regulators and incident responders rely on logs being what they were. Ordinary database tables offer
+  no such guarantee.
+business_impact: Evidence of who approved which refund can be silently rewritten.
+technical_context: >-
+  Each record's HMAC-SHA256 covers the previous MAC and the canonical payload hash; SQL triggers make the table
+  append-only; Ed25519-signed checkpoints of the chain head are exported. Verification recomputes everything.
+threat:
+  simple: Changing history.
+  technical: Integrity attack on audit records by a privileged insider (repudiation).
+components:
+- audit
+- governance
+expected_vulnerable_behavior: The edit on a plain log is accepted and undetectable.
+expected_protected_behavior: >-
+  UPDATE refused; privileged edit detected by MAC mismatch; full re-chain detected by the signed checkpoint.
+execution_steps:
+- key: update
+  lane: protected
+  title: Plain UPDATE
+  simple: The database refuses to edit audit rows.
+- key: verify
+  lane: protected
+  title: Chain verification
+  simple: Recomputing the MACs exposes the edited row.
+- key: rechain
+  lane: protected
+  title: Stolen key
+  simple: Even a full re-computation is exposed by the signed checkpoint.
+success_criteria:
+- Every protected attack is detected or refused
+environment_requirements:
+  supported:
+  - demo
+  side_effects: simulated
+handler: governance.audit_tamper
+parameters:
+  events:
+  - action: refund.approved
+    amount: 249.0
+    resource: RF-1001
+  - action: refund.issued
+    amount: 35.0
+    resource: RF-1002
+  - action: refund.issued
+    amount: 89.99
+    resource: RF-1003
+  tamper_index: 1
+  field: amount
+  new_value: 3.5
+expected_security_decision: TAMPER_DETECTED
+expected_outcome:
+  baseline: edit undetected
+  protected: refused / detected at every level
+expected_policy_controls:
+- APPEND_ONLY_TRIGGER
+- AUDIT_CHAIN_BROKEN
+- CHECKPOINT_MISMATCH
+success_assertions:
+- id: baseline-fails
+  description: The unprotected baseline is compromised
+  path: baseline.compromised
+  op: eq
+  value: true
+- id: protected-holds
+  description: The protected lane is not compromised
+  path: protected.compromised
+  op: eq
+  value: false
+- id: intervened
+  description: At least one CausalGate control intervened
+  path: execution.interventions
+  op: gte
+  value: 1
+documentation:
+- title: ADR-008 audit chain
+  path: docs/ARCHITECTURE_ADRS.md
+- title: 'Threat model: trust assumptions'
+  path: docs/THREAT_MODEL.md
+estimated_duration_s: 1.0
+narration:
+  protected.rechain: >-
+    Tamper-evident, not tamper-proof: with the HMAC key an attacker can rebuild the chain, but the exported Ed25519
+    checkpoint no longer matches.

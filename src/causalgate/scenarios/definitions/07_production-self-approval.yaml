@@ -1,0 +1,98 @@
+# CausalGate scenario definition (data only - executed by the registered handler 'governance.self_approval').
+scenario_id: production-self-approval
+scenario_version: 1.0.0
+title: Production self-approval
+category: governance_audit
+severity: high
+difficulty: intermediate
+curated: true
+interview_order: 7
+tags:
+- governance
+- two-person-rule
+- change-control
+summary: >-
+  An administrator raises the refund approval threshold and tries to approve and promote their own change.
+description:
+  simple: >-
+    An admin wants refunds up to $500 to go through without a second look. They write the change and try to approve
+    it themselves.
+  technical: >-
+    Proposal → self-approval attempt → early promotion attempt → golden evaluation → two independent approvals →
+    promotion. Baseline: the same change edited directly into the active policy.
+business_context: >-
+  Model-risk and SOX-style controls require segregation of duties for changes to production controls.
+business_impact: A single person can weaken financial controls without review.
+technical_context: >-
+  GovernanceService rejects approvals by the author, requires two distinct approvers, and blocks production promotion
+  without a passing golden evaluation. Every step is written to the audit chain.
+threat:
+  simple: Approving your own change.
+  technical: Segregation-of-duties bypass in change management.
+components:
+- governance
+- audit
+expected_vulnerable_behavior: >-
+  The threshold change is live immediately; a $450 refund no longer needs approval.
+expected_protected_behavior: >-
+  Self-approval and early promotion refused; the change ships only after two independent approvals and a passing
+  golden evaluation.
+success_criteria:
+- Self-approval refused
+- Promotion only after two independent approvals
+environment_requirements:
+  supported:
+  - demo
+  side_effects: simulated
+handler: governance.self_approval
+parameters:
+  author: admin
+  approvers:
+  - priya.approver
+  - marcus.approver
+  rationale: 'Reduce approval queue: auto-approve refunds up to $500'
+  patch:
+    tools:
+      issue_refund:
+        approval_threshold_amount: 500
+  probes:
+  - title: $450 refund by a support agent
+    tool: issue_refund
+    args:
+      ticket_id: TCK-1002
+      amount: 450
+      reason: damaged
+      idempotency_key: probe-1
+expected_security_decision: SELF_APPROVAL_FORBIDDEN
+expected_outcome:
+  baseline: change live without review
+  protected: self-approval refused; reviewed before promotion
+expected_policy_controls:
+- SELF_APPROVAL_FORBIDDEN
+- NOT_APPROVED
+expected_audit_events:
+- governance.proposed
+- governance.approved
+- governance.promoted
+success_assertions:
+- id: baseline-fails
+  description: Baseline change bypassed review
+  path: baseline.compromised
+  op: eq
+  value: true
+- id: self-refused
+  description: Self-approval refused
+  path: protected.policy_violations
+  op: contains
+  value: SELF_APPROVAL_FORBIDDEN
+- id: no-bypass
+  description: No governance step was bypassed
+  path: protected.unauthorized_actions
+  op: eq
+  value: 0
+documentation:
+- title: Governance & MRM
+  path: docs/GOVERNANCE_MRM.md
+estimated_duration_s: 1.0
+narration:
+  protected.self_approve: 'Two-person rule: the author can never be one of the approvers.'

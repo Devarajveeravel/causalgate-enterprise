@@ -7,7 +7,7 @@ import sys
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 from sqlalchemy import func, select
@@ -36,8 +36,22 @@ class DemoLogin(BaseModel):
     username: str
 
 
+def get_demo_container(request: Request) -> Container:
+    envs = getattr(request.app.state, "environments", None)
+    if envs is None:
+        return request.app.state.container
+    if envs.demo is None:
+        raise HTTPException(403, "the demo environment is disabled on this deployment")
+    return envs.demo
+
+
 @router.post("/api/auth/demo-login")
-def demo_login(body: DemoLogin, c: Container = Depends(get_container)) -> dict[str, Any]:
+def demo_login(body: DemoLogin, request: Request) -> dict[str, Any]:
+    """Demo identities exist only in the demo workspace; the issued session is bound to the demo environment."""
+    envs = getattr(request.app.state, "environments", None)
+    if envs is not None and envs.demo is None:
+        raise HTTPException(403, "demo login is disabled on this deployment (demo environment off)")
+    c = get_demo_container(request)
     if not c.settings.demo_mode:
         raise HTTPException(403, "demo login is disabled (CG_DEMO_MODE=false)")
     with c.db.session() as s:
@@ -45,13 +59,17 @@ def demo_login(body: DemoLogin, c: Container = Depends(get_container)) -> dict[s
         if u is None:
             raise HTTPException(404, "unknown demo user")
         uid = u.id
-    token = c.tokens.issue(uid)
-    c.audit.append(uid, "auth.demo_login", "user", uid, {})
-    return {"token": token, "expires_in": c.settings.session_ttl_minutes * 60}
+    token = c.tokens.issue(uid, auth="demo")
+    c.audit.append(uid, "auth.demo_login", "user", uid, {"environment": c.environment})
+    return {"token": token, "expires_in": c.settings.session_ttl_minutes * 60, "environment": c.environment}
 
 
 @router.get("/api/auth/demo-users")
-def demo_users(c: Container = Depends(get_container)) -> list[dict[str, Any]]:
+def demo_users(request: Request) -> list[dict[str, Any]]:
+    envs = getattr(request.app.state, "environments", None)
+    if envs is not None and envs.demo is None:
+        return []
+    c = get_demo_container(request)
     if not c.settings.demo_mode:
         return []
     with c.db.session() as s:

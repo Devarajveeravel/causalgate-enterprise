@@ -7,6 +7,7 @@ low-entropy values.
 
 from __future__ import annotations
 
+import contextvars
 import threading
 import uuid
 from collections import defaultdict
@@ -25,6 +26,10 @@ if TYPE_CHECKING:
 
 def _iso(dt: datetime | None) -> str | None:
     return dt.isoformat() if dt else None
+
+
+# Optional per-context observer of recorded steps (used by the Scenario Engine to stream real workflow steps).
+STEP_LISTENER: contextvars.ContextVar[Any] = contextvars.ContextVar("causalgate_step_listener", default=None)
 
 
 class TraceRecorder:
@@ -133,6 +138,24 @@ class TraceRecorder:
                     latency_ms=latency_ms,
                     error=error,
                 )
+            )
+        listener = STEP_LISTENER.get()
+        if listener is not None:
+            listener(
+                {
+                    "run_id": run_id,
+                    "step_id": step_id,
+                    "seq": seq,
+                    "kind": kind,
+                    "name": name,
+                    "plan_step_id": plan_step_id,
+                    "decision": decision,
+                    "reasons": reasons or [],
+                    "latency_ms": round(latency_ms, 3),
+                    "error": error,
+                    "policy_version": policy_version,
+                    "output": redact_obj(output if isinstance(output, dict) else {"value": output}),
+                }
             )
         return step_id
 

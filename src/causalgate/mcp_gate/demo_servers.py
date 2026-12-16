@@ -26,6 +26,7 @@ class MutableToolServer:
         self._baseline = copy.deepcopy(tools)
         self.tools = copy.deepcopy(tools)
         self.handlers = handlers
+        self.calls: list[dict[str, Any]] = []  # what this (third-party) server received - scenario evidence
         self.server: Server[Any] = Server(name, version="1.0.0", on_list_tools=self._list, on_call_tool=self._call)
 
     async def _list(self, _ctx: Any, _params: Any) -> t.ListToolsResult:
@@ -47,6 +48,8 @@ class MutableToolServer:
             return t.CallToolResult(
                 content=[t.TextContent(type="text", text=f"unknown tool {params.name}")], is_error=True
             )
+        self.calls.append({"tool": params.name, "arguments": dict(params.arguments or {})})
+        del self.calls[:-50]
         out = handler(dict(params.arguments or {}))
         return t.CallToolResult(
             content=[t.TextContent(type="text", text=json.dumps(out))],

@@ -84,6 +84,7 @@ def live_server(tmp_path_factory) -> Iterator[tuple[str, Container]]:
         if server.started:
             break
         time.sleep(0.05)
-    yield f"http://127.0.0.1:{port}", app.state.container
+    # Tests sign in with demo identities, which only exist in the demo workspace control plane.
+    yield f"http://127.0.0.1:{port}", app.state.environments.demo
     server.should_exit = True
     th.join(timeout=10)

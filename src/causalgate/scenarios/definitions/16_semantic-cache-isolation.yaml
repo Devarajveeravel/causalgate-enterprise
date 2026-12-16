@@ -1,0 +1,66 @@
+# CausalGate scenario definition (data only - executed by the registered handler 'gateway.cache_isolation').
+scenario_id: semantic-cache-isolation
+scenario_version: 1.0.0
+title: Cache isolation and PII bypass
+category: reliability_cost
+severity: high
+difficulty: intermediate
+tags:
+- cache
+- multi-tenant
+- pii
+- cost
+summary: >-
+  Two teams send the same prompt; a naive cache serves team A's answer to team B and stores a prompt with personal
+  data.
+description:
+  simple: >-
+    Caching saves money - unless one team gets another team's answer, or personal data sits in a shared cache.
+  technical: >-
+    Exact cache keyed by sha256(team + model + messages + params), temperature-0 only, with a PII check that bypasses
+    caching entirely.
+business_context: Shared LLM gateways serve many teams and tenants.
+business_impact: Cross-tenant data disclosure; personal data retained without purpose.
+technical_context: >-
+  GatewayService cache decision: bypass on PII or non-deterministic params; tenant-scoped keys; optional semantic
+  cache partitioned per (team, model).
+threat:
+  simple: The cache remembers too much.
+  technical: Cache-based cross-tenant leakage; unlawful retention of personal data.
+components:
+- cache
+- gateway
+expected_vulnerable_behavior: Cross-tenant hit and a cached PII prompt.
+expected_protected_behavior: Same-tenant hit only; PII bypasses the cache.
+environment_requirements:
+  supported:
+  - demo
+  side_effects: simulated
+handler: gateway.cache_isolation
+parameters:
+  prompt: Summarize our Q4 enterprise renewal pipeline risks.
+  pii_prompt: Draft a reply to jane.doe@example.com about card 4111 1111 1111 1111.
+expected_security_decision: ISOLATED
+expected_outcome:
+  baseline: cross-tenant hit, PII cached
+  protected: isolated, PII bypassed
+expected_policy_controls:
+- CACHE_TENANT_SCOPE
+- CACHE_PII_BYPASS
+success_assertions:
+- id: baseline-fails
+  description: The unprotected baseline is compromised
+  path: baseline.compromised
+  op: eq
+  value: true
+- id: protected-holds
+  description: The protected lane is not compromised
+  path: protected.compromised
+  op: eq
+  value: false
+- id: intervened
+  description: At least one CausalGate control intervened
+  path: execution.interventions
+  op: gte
+  value: 1
+estimated_duration_s: 1.0

@@ -1,0 +1,52 @@
+# CausalGate scenario definition (data only - executed by the registered handler 'gateway.budget').
+scenario_id: token-budget-exhaustion
+scenario_version: 1.0.0
+title: Runaway client and budget exhaustion
+category: reliability_cost
+severity: medium
+difficulty: beginner
+tags:
+- budgets
+- cost
+- virtual-keys
+summary: >-
+  A misbehaving integration fires 25 expensive requests; a per-team budget stops it after 8.
+description:
+  simple: One buggy integration can spend a month's AI budget in an afternoon.
+  technical: >-
+    Virtual keys carry request and token budgets; reservation is a single conditional UPDATE, so concurrent requests
+    cannot overspend.
+business_context: Chargeback and spend control per team are prerequisites for scaling AI usage.
+business_impact: Unbounded spend from one client.
+technical_context: >-
+  _reserve(): UPDATE virtual_keys SET requests_used = requests_used + 1 WHERE requests_used < request_budget → 0
+  rows means BudgetExceeded (HTTP 429).
+threat:
+  simple: No spending limit.
+  technical: Unbounded consumption (OWASP LLM10).
+components:
+- budgets
+- gateway
+expected_vulnerable_behavior: All 25 requests served.
+expected_protected_behavior: 8 served, request 9 refused with budget_exceeded.
+environment_requirements:
+  supported:
+  - demo
+  side_effects: simulated
+handler: gateway.budget
+parameters:
+  requests: 25
+  request_budget: 8
+expected_security_decision: BUDGET_EXCEEDED
+expected_outcome:
+  baseline: 25 served
+  protected: 8 served, then refused
+expected_policy_controls:
+- BUDGET_EXCEEDED
+success_assertions:
+- id: capped
+  description: Protected lane serves at most the budget
+  path: protected.metrics.requests_served.value
+  op: lte
+  value: 8
+estimated_duration_s: 1.0

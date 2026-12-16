@@ -16,10 +16,10 @@ from fastapi.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from causalgate import __version__
-from causalgate.api import core, gateway, knowledge, security
+from causalgate.api import core, environment, gateway, knowledge, scenarios, security
 from causalgate.config import Settings, get_settings
 from causalgate.container import Container
-from causalgate.mcp_gate.proxy import build_gateway_asgi
+from causalgate.environments import EnvironmentManager, EnvironmentMcpDispatcher
 
 log = logging.getLogger("causalgate")
 
@@ -73,23 +73,28 @@ class ObserveMiddleware:
 def create_app(settings: Settings | None = None, *, background: bool = True) -> FastAPI:
     settings = settings or get_settings()
     logging.basicConfig(level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    container = Container(settings)
-    mcp_asgi, mcp_server = build_gateway_asgi(container)
+    envs = EnvironmentManager(settings)
+    envs.build_mcp()
+    container = envs.live
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        await container.startup(seed=True)
-        if background:
-            container.start_background()
-        async with mcp_server.session_manager.run():
+        await envs.startup(background)
+        async with contextlib.AsyncExitStack() as stack:
+            for server in envs.mcp_servers.values():
+                await stack.enter_async_context(server.session_manager.run())
             log.info(
-                "CausalGate %s ready (env=%s, db=%s)",
+                "CausalGate %s ready (env=%s, db=%s, environments=%s)",
                 __version__,
                 settings.env,
                 "sqlite" if container.db.is_sqlite else "postgresql",
+                [c.environment for c in envs.containers()],
             )
             yield
-        await container.shutdown()
+        for c in envs.containers():
+            if c.scenarios is not None:
+                await c.scenarios.shutdown()
+        await envs.shutdown()
 
     app = FastAPI(
         title="CausalGate Enterprise",
@@ -97,7 +102,8 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
         lifespan=lifespan,
         description="Security & governance control plane for autonomous AI agents.",
     )
-    app.state.container = container
+    app.state.container = container  # the live control plane (back-compat)
+    app.state.environments = envs
 
     app.add_middleware(
         CORSMiddleware,
@@ -109,6 +115,8 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
             "Content-Type",
             "X-CausalGate-Cache",
             "X-CausalGate-Run-Id",
+            "X-CausalGate-Environment",
+            "Last-Event-ID",
             "MCP-Protocol-Version",
             "Mcp-Method",
             "Mcp-Name",
@@ -123,9 +131,16 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
         log.exception("unhandled error on %s", request.url.path)
         return JSONResponse(status_code=500, content={"error": "internal_error", "type": type(exc).__name__})
 
-    for r in (core.router, gateway.router, security.router, knowledge.router):
+    for r in (
+        core.router,
+        gateway.router,
+        security.router,
+        knowledge.router,
+        environment.router,
+        scenarios.router,
+    ):
         app.include_router(r)
-    app.mount("/mcp", mcp_asgi)
+    app.mount("/mcp", EnvironmentMcpDispatcher(envs))
     if settings.demo_mode:
         app.mount("/mock-jira", container.jira_app)
 

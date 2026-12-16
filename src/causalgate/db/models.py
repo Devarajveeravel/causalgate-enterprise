@@ -486,3 +486,82 @@ class AttackLabResult(Base):
     passed: Mapped[bool] = mapped_column(Boolean)
     explanation: Mapped[str] = mapped_column(Text)
     ts: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+# --------------------------------------------------------------------------- scenario engine
+class ScenarioDefinitionRecord(Base):
+    """Immutable snapshot of every scenario definition version that was ever executed or imported."""
+
+    __tablename__ = "scenario_definitions"
+    id: Mapped[str] = mapped_column(String(160), primary_key=True)  # <scenario_id>@<version>#<hash12>
+    scenario_id: Mapped[str] = mapped_column(String(64), index=True)
+    version: Mapped[str] = mapped_column(String(32))
+    content_hash: Mapped[str] = mapped_column(String(64))
+    source: Mapped[str] = mapped_column(String(16))  # builtin | benchmark | custom
+    definition: Mapped[dict[str, Any]] = mapped_column(JSON)
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class ScenarioExecution(Base):
+    __tablename__ = "scenario_executions"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    scenario_id: Mapped[str] = mapped_column(String(64), index=True)
+    scenario_version: Mapped[str] = mapped_column(String(32))
+    definition_id: Mapped[str] = mapped_column(String(160))
+    environment: Mapped[str] = mapped_column(String(16))  # demo | live
+    state: Mapped[str] = mapped_column(String(32), index=True)
+    state_detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+    requested_by: Mapped[str] = mapped_column(String(64), index=True)
+    options: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    replay_of: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    replay_mode: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    duration_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    verdict: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    assertions_passed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    result: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    evidence_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    last_seq: Mapped[int] = mapped_column(Integer, default=0)
+    sandbox_state: Mapped[str] = mapped_column(String(16), default="none")  # none | retained | discarded
+
+
+class ScenarioEvent(Base):
+    __tablename__ = "scenario_events"
+    __table_args__ = (UniqueConstraint("execution_id", "seq", name="uq_scenario_event_seq"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    execution_id: Mapped[str] = mapped_column(String(40), index=True)
+    seq: Mapped[int] = mapped_column(Integer)
+    event_id: Mapped[str] = mapped_column(String(40), unique=True)
+    ts: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    phase: Mapped[str] = mapped_column(String(32))
+    lane: Mapped[str] = mapped_column(String(16))  # system | baseline | protected | replay
+    type: Mapped[str] = mapped_column(String(32))
+    title: Mapped[str] = mapped_column(String(300))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
+class ScenarioFavorite(Base):
+    __tablename__ = "scenario_favorites"
+    user_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    scenario_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class BenchmarkRun(Base):
+    __tablename__ = "benchmark_runs"
+    id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    scope: Mapped[str] = mapped_column(String(16))  # scenario | category | full
+    params: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(16), index=True)
+    requested_by: Mapped[str] = mapped_column(String(64))
+    environment: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    summary: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    results: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -43,14 +43,22 @@ for _noisy in ("httpx", "httpx2", "mcp", "mcp.server", "mcp.client"):
 
 MOCK_JIRA_TOKEN = "mock-jira-local-token"
 
+# Virtual-key prefixes per environment. Keys are routed by prefix and every gateway rejects foreign prefixes, so a
+# demo or sandbox key can never authenticate against the live control plane.
+KEY_PREFIXES = {"live": "cgk_", "demo": "cgk_demo_", "sandbox": "cgk_sbx_"}
+
 
 class Container:
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings, environment: str = "live"):
+        if environment not in KEY_PREFIXES:
+            raise ValueError(f"unknown environment {environment}")
         self.settings = settings
+        self.environment = environment
+        self.key_prefix = KEY_PREFIXES[environment]
         settings.ensure_dirs()
         self.db = Database(settings.resolved_database_url)
         self.keys = load_keyring(settings)
-        self.tokens = TokenService(self.keys.session_secret, settings.session_ttl_minutes)
+        self.tokens = TokenService(self.keys.session_secret, settings.session_ttl_minutes, environment)
         self.principal_cache: dict[str, Principal] = {}
         self.metrics = Metrics()
         self.events = EventWriter(self.db)
@@ -75,6 +83,8 @@ class Container:
         self.replay = ReplayService(self)
         self.attacklab = AttackLab(self)
         self._internal_key: KeyInfo | None = None
+        self.sandboxes: Any = None  # SandboxFactory, attached by the EnvironmentManager (or created lazily)
+        self.scenarios: Any = None  # ScenarioService, attached lazily (see causalgate.scenarios)
         self._bg: list[asyncio.Task[Any]] = []
         self.seed_result: dict[str, Any] = {}
 

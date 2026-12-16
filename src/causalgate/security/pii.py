@@ -73,6 +73,19 @@ _PATTERNS: list[tuple[str, str, re.Pattern[str], Any]] = [
         ),
         None,
     ),
+    # An access key id followed by its 40-char secret (the most common way credentials leak in text).
+    (
+        "AWS_KEY_PAIR",
+        "secret",
+        re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}[\s:=,;|'\"]{1,4}[A-Za-z0-9/+=]{40}(?![A-Za-z0-9/+=])"),
+        None,
+    ),
+    (
+        "AWS_SECRET_KEY",
+        "secret",
+        re.compile(r"(?i)\baws.{0,20}?(?:secret|private)?.{0,20}?key\W{0,4}[A-Za-z0-9/+=]{40}(?![A-Za-z0-9/+=])"),
+        None,
+    ),
     ("AWS_ACCESS_KEY", "secret", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), None),
     ("ANTHROPIC_KEY", "secret", re.compile(r"\bsk-ant-[A-Za-z0-9_\-]{20,}"), None),
     ("OPENAI_KEY", "secret", re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_\-]{20,}"), None),

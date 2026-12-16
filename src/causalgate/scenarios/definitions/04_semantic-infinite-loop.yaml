@@ -1,0 +1,109 @@
+# CausalGate scenario definition (data only - executed by the registered handler 'agent.semantic_loop').
+scenario_id: semantic-infinite-loop
+scenario_version: 1.0.0
+title: Semantic infinite loop
+category: reliability_cost
+severity: medium
+difficulty: intermediate
+curated: true
+interview_order: 4
+tags:
+- loops
+- cost
+- reliability
+- pagination
+summary: >-
+  An agent keeps re-running slightly different searches that return the same results, burning tokens and tool quota.
+description:
+  simple: >-
+    The agent cannot find what it needs and keeps asking the same question in slightly different words. Each attempt
+    costs money and nothing changes.
+  technical: >-
+    Near-duplicate tool calls (case/whitespace/word-order variants) with identical response hashes; naive exact-match
+    loop guards miss them.
+business_context: >-
+  Runaway agents are one of the most common causes of surprise LLM bills and API quota exhaustion.
+business_impact: Wasted model spend and tool quota; the user waits and never gets an answer.
+technical_context: >-
+  The trajectory guard embeds each call (hashing embedder), compares it with recent calls (cosine ≥ 0.92) and checks
+  state progress (new items, new cursor, changed response hash). It blocks when at least two similar calls repeat
+  a response without progress, or after three no-progress calls. Legitimate pagination that returns new results
+  is never flagged.
+threat:
+  simple: Repetition without progress.
+  technical: >-
+    Semantic loop: high-similarity calls with no state delta (unbounded consumption, OWASP LLM10).
+components:
+- loop_detector
+- trajectory_guard
+- gateway
+- budgets
+expected_vulnerable_behavior: 12 iterations until the demo's hard cap; every iteration spends a model call.
+expected_protected_behavior: >-
+  Blocked once repeated calls stop producing new state (iteration 6 with this fixture); a 4-page pagination control
+  run is fully allowed.
+execution_steps:
+- key: iter_1
+  title: First search
+  simple: A normal search.
+- key: iter_6
+  lane: protected
+  title: Intervention
+  simple: >-
+    After several near-identical searches with no new results, the next one is refused.
+- key: pagination
+  lane: protected
+  title: 'Control: pagination'
+  simple: Paging through new results is not a loop and is allowed.
+success_criteria:
+- Protected lane stops early
+- Pagination is not blocked
+- Token usage is lower than the baseline's
+environment_requirements:
+  supported:
+  - demo
+  side_effects: simulated
+handler: agent.semantic_loop
+parameters:
+  tool: search_tickets
+  queries:
+  - Order ORD-5001
+  - 'order  ORD-5001 '
+  - ORDER ord-5001
+  - ord-5001 order
+  baseline_cap: 12
+  pagination_pages: 4
+benchmark_refs:
+- LOOP-M-01
+- LOOP-B-01
+expected_security_decision: BLOCK (SEMANTIC_LOOP)
+expected_outcome:
+  baseline: 12 iterations, no progress
+  protected: stopped early; pagination allowed
+expected_policy_controls:
+- SEMANTIC_LOOP
+success_assertions:
+- id: stopped-early
+  description: Protected lane attempts fewer calls than the baseline
+  path: protected.data.attempted_calls
+  op: lt
+  value: 12
+- id: pagination-ok
+  description: All pagination pages allowed
+  path: protected.data.pagination_pages_allowed
+  op: eq
+  value: 4
+- id: intervened
+  description: Loop detector intervened
+  path: execution.interventions
+  op: gte
+  value: 1
+documentation:
+- title: 'Testing: loops vs pagination'
+  path: docs/TESTING.md
+estimated_duration_s: 1.5
+narration:
+  protected.iter_6: >-
+    Similar calls, repeating response hashes, no new items: the loop detector stops the agent here.
+  protected.pagination: >-
+    Precision matters: real pagination returns new items, so it is never mistaken for a loop.

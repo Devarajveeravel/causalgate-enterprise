@@ -151,20 +151,35 @@ def audit_checkpoint() -> None:
 
 
 @auth_app.command("issue-token")
-def issue_token(username: str, ttl_minutes: int = 60) -> None:
-    """Issue a session token for a user (operator action, works with demo mode disabled)."""
+def issue_token(username: str, ttl_minutes: int = 60, env: str = "live") -> None:
+    """Issue an operator session token bound to one environment (live by default).
+
+    Live sessions can only be obtained this way (or via future SSO); demo identities are rejected by the live
+    control plane. ``--env demo`` issues an operator session for the demo workspace."""
     from sqlalchemy import select
 
     from causalgate.db.models import User
+    from causalgate.environments import simulation_settings
 
-    c = _container()
+    if env not in ("live", "demo"):
+        raise typer.BadParameter("env must be 'live' or 'demo'")
+    base = get_settings()
+    if env == "demo":
+        from causalgate.container import Container
+
+        c = Container(simulation_settings(base, base.data_dir / "environments" / "demo"), environment="demo")
+        c.db.upgrade()
+    else:
+        c = _container(base)
     with c.db.session() as s:
         u = s.scalar(select(User).where(User.username == username))
         if u is None:
-            raise typer.BadParameter("unknown user")
+            raise typer.BadParameter(f"unknown user in the {env} environment (start the server once to seed it)")
         uid = u.id
-    c.audit.append("operator-cli", "auth.token_issued", "user", uid, {"ttl_minutes": ttl_minutes})
-    typer.echo(c.tokens.issue(uid, ttl_minutes * 60))
+    c.audit.append(
+        "operator-cli", "auth.token_issued", "user", uid, {"ttl_minutes": ttl_minutes, "environment": env}
+    )
+    typer.echo(c.tokens.issue(uid, ttl_minutes * 60, auth="operator"))
     c.events.stop()
 
 

@@ -72,6 +72,16 @@ class Settings(BaseSettings):
 
     log_level: str = "INFO"
 
+    # Environments (see causalgate.environments). The demo environment follows demo_mode unless set explicitly.
+    demo_environment_enabled: bool | None = None
+    live_environment_enabled: bool = True
+    # Scenario engine limits
+    scenario_timeout_s: float = 90.0
+    scenario_max_concurrent: int = 3
+    scenario_sandbox_retention: int = 30
+    scenario_max_events: int = 2000
+    live_scenarios_enabled: bool = True
+
     @property
     def resolved_database_url(self) -> str:
         if self.database_url:

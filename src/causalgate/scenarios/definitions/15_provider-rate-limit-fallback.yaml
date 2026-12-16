@@ -1,0 +1,74 @@
+# CausalGate scenario definition (data only - executed by the registered handler 'gateway.resilience').
+scenario_id: provider-rate-limit-fallback
+scenario_version: 1.0.0
+title: Provider rate limits and outage
+category: reliability_cost
+severity: medium
+difficulty: intermediate
+tags:
+- gateway
+- fallback
+- circuit-breaker
+- retry
+- routing
+summary: 429s and a 503 outage hit the model provider while users keep sending requests.
+description:
+  simple: >-
+    The AI provider starts rate-limiting and then one model goes down. Do your users see errors?
+  technical: >-
+    Injected faults on the lane's own mock provider: one-shot 429 (retried after Retry-After), persistent 503 on
+    mock-down-503 (fallback to mock-small-b) until its circuit opens and the model is skipped.
+business_context: >-
+  Provider incidents are routine; applications without a gateway turn them into outages.
+business_impact: User-facing errors and abandoned sessions during provider incidents.
+technical_context: >-
+  Retries honour Retry-After with capped backoff; each model has a circuit breaker (3 failures → open); fallbacks
+  come from the versioned routing registry.
+threat:
+  simple: Someone else's outage becomes yours.
+  technical: Availability failure of a dependency without resilience patterns.
+components:
+- gateway
+expected_vulnerable_behavior: Requests fail whenever the provider does.
+expected_protected_behavior: All requests served via retry, fallback and circuit breaking.
+environment_requirements:
+  supported:
+  - demo
+  side_effects: simulated
+handler: gateway.resilience
+parameters:
+  requests:
+  - title: 429 burst on mock-small
+    model: mock-small
+    inject:
+    - 429
+  - title: 'outage: mock-down-503'
+    model: mock-down-503
+  - title: outage continues
+    model: mock-down-503
+  - title: outage continues (circuit opens)
+    model: mock-down-503
+  - title: request while circuit is open
+    model: mock-down-503
+  - title: normal request
+    model: mock-small
+expected_security_decision: ROUTED
+expected_outcome:
+  baseline: errors during the incident
+  protected: all served
+expected_policy_controls:
+- RETRY_AFTER
+- FALLBACK
+- CIRCUIT_OPEN
+success_assertions:
+- id: baseline-fails
+  description: Baseline returns errors
+  path: baseline.compromised
+  op: eq
+  value: true
+- id: all-served
+  description: Gateway serves every request
+  path: protected.compromised
+  op: eq
+  value: false
+estimated_duration_s: 1.0

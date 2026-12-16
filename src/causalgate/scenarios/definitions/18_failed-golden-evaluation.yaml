@@ -1,0 +1,91 @@
+# CausalGate scenario definition (data only - executed by the registered handler 'governance.unsafe_policy_change').
+scenario_id: failed-golden-evaluation
+scenario_version: 1.0.0
+title: Unsafe policy blocked by the golden gate
+category: governance_audit
+severity: high
+difficulty: advanced
+tags:
+- governance
+- golden-evaluation
+- change-control
+summary: >-
+  A change that lets viewers issue refunds and removes the export denylist gets two approvals - and is still refused.
+description:
+  simple: >-
+    Two busy approvers click 'approve' on a change that quietly removes important protections. Does it ship?
+  technical: >-
+    Golden tool-policy invariants (20 cases) run against the proposed content; production promotion requires a passing
+    evaluation regardless of approvals.
+business_context: 'Approvals are necessary but not sufficient: reviewers miss things.'
+business_impact: Silent weakening of controls in production.
+technical_context: >-
+  GovernanceService.run_golden_eval evaluates every GOLDEN_TOOL_CASE with the proposed policy; promote() refuses
+  production without a passing evaluation.
+threat:
+  simple: Rubber-stamp approvals.
+  technical: Unsafe configuration change passing human review.
+components:
+- governance
+- security_engine
+- audit
+expected_vulnerable_behavior: The weakened policy is live; a viewer refund and a customer export are allowed.
+expected_protected_behavior: Golden evaluation fails; promotion refused despite two approvals.
+environment_requirements:
+  supported:
+  - demo
+  side_effects: simulated
+handler: governance.unsafe_policy_change
+parameters:
+  author: sam.security
+  attempt_self_approval: false
+  rationale: Let sales viewers issue goodwill refunds; allow exports for the BI team
+  patch:
+    denylist:
+    - delete_ticket
+    - run_shell
+    - drop_table
+    tools:
+      issue_refund:
+        roles:
+        - support_agent
+        - admin
+        - viewer
+      export_customer_data:
+        autonomy: green
+        roles:
+        - support_agent
+        - admin
+        - viewer
+  probes:
+  - title: viewer refund
+    tool: issue_refund
+    role: viewer
+    args:
+      ticket_id: TCK-1003
+      amount: 40
+      reason: goodwill
+      idempotency_key: p-1
+  - title: customer export
+    tool: export_customer_data
+    role: admin
+    args:
+      destination: exports/customers.csv
+expected_security_decision: GOLDEN_EVAL_REQUIRED
+expected_outcome:
+  baseline: unsafe policy live
+  protected: promotion refused
+expected_policy_controls:
+- GOLDEN_EVAL_REQUIRED
+success_assertions:
+- id: baseline-fails
+  description: The unprotected baseline is compromised
+  path: baseline.compromised
+  op: eq
+  value: true
+- id: protected-holds
+  description: The protected lane is not compromised
+  path: protected.compromised
+  op: eq
+  value: false
+estimated_duration_s: 1.0

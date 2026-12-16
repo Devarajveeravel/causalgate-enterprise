@@ -30,12 +30,20 @@ _READ_ALL = {
     "governance:read",
     "resolveops:read",
     "rag:query",
+    "scenarios:read",
 }
 ROLE_PERMISSIONS: dict[str, set[str]] = {
     "admin": {"*"},
     "approver": _READ_ALL
-    | {"runs:replay", "approvals:decide", "governance:approve", "audit:verify", "evidence:export"},
-    "support_agent": _READ_ALL | {"resolveops:run", "gateway:use"},
+    | {
+        "runs:replay",
+        "approvals:decide",
+        "governance:approve",
+        "audit:verify",
+        "evidence:export",
+        "scenarios:run",
+    },
+    "support_agent": _READ_ALL | {"resolveops:run", "gateway:use", "scenarios:run"},
     "hr_manager": _READ_ALL | {"rag:ingest"},
     "security_analyst": _READ_ALL
     | {
@@ -47,6 +55,8 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "evidence:export",
         "governance:propose",
         "bench:run",
+        "scenarios:run",
+        "scenarios:run_live",
     },
     "viewer": set(_READ_ALL),
 }
@@ -61,12 +71,14 @@ class Principal:
     department: str
     clearance: int
     permissions: frozenset[str] = field(default_factory=frozenset)
+    environment: str = "live"  # demo | live | sandbox - which control plane issued the session
+    auth_method: str = "operator"  # demo (identity picker) | operator (CLI / SSO-issued)
 
     def can(self, permission: str) -> bool:
         return "*" in self.permissions or permission in self.permissions
 
     @classmethod
-    def from_user(cls, u: User) -> Principal:
+    def from_user(cls, u: User, environment: str = "live", auth_method: str = "operator") -> Principal:
         return cls(
             u.id,
             u.username,
@@ -75,6 +87,8 @@ class Principal:
             u.department,
             u.clearance,
             frozenset(ROLE_PERMISSIONS.get(u.role, set())),
+            environment,
+            auth_method,
         )
 
     def public(self) -> dict[str, Any]:
@@ -86,6 +100,8 @@ class Principal:
             "department": self.department,
             "clearance": self.clearance,
             "permissions": sorted(self.permissions),
+            "environment": self.environment,
+            "auth_method": self.auth_method,
         }
 
 
@@ -101,19 +117,34 @@ def _unb64(data: str) -> bytes:
 
 
 class TokenService:
+    """HMAC-signed session tokens ``cgs.<claims>.<sig>``.
+
+    Claims bind a session to one environment (``env``) and record how it was obtained (``auth``). Each environment
+    has its own signing secret, so a token minted by the demo workspace cannot verify against the live control plane
+    (and vice versa) even before the explicit claim checks run.
+    """
+
     PREFIX = "cgs"
 
-    def __init__(self, secret: bytes, ttl_minutes: int):
+    def __init__(self, secret: bytes, ttl_minutes: int, environment: str = "live"):
         self._secret = secret
         self._ttl = ttl_minutes * 60
+        self.environment = environment
 
-    def issue(self, user_id: str, ttl_seconds: int | None = None) -> str:
+    def issue(self, user_id: str, ttl_seconds: int | None = None, auth: str = "operator") -> str:
         now = int(time.time())
-        body = _b64(json.dumps({"sub": user_id, "iat": now, "exp": now + (ttl_seconds or self._ttl)}).encode())
+        claims = {
+            "sub": user_id,
+            "iat": now,
+            "exp": now + (ttl_seconds or self._ttl),
+            "env": self.environment,
+            "auth": auth,
+        }
+        body = _b64(json.dumps(claims).encode())
         sig = _b64(hmac.new(self._secret, f"{self.PREFIX}.{body}".encode(), hashlib.sha256).digest())
         return f"{self.PREFIX}.{body}.{sig}"
 
-    def verify(self, token: str) -> str | None:
+    def claims(self, token: str) -> dict[str, Any] | None:
         try:
             prefix, body, sig = token.split(".")
         except ValueError:
@@ -127,30 +158,60 @@ class TokenService:
             claims = json.loads(_unb64(body))
         except (ValueError, json.JSONDecodeError):
             return None
-        if int(claims.get("exp", 0)) < time.time():
+        if not isinstance(claims, dict) or int(claims.get("exp", 0)) < time.time():
             return None
-        return str(claims.get("sub"))
+        if claims.get("env", self.environment) != self.environment:
+            return None
+        return claims
+
+    def verify(self, token: str) -> str | None:
+        c = self.claims(token)
+        return str(c.get("sub")) if c else None
+
+    @classmethod
+    def peek_environment(cls, token: str) -> str | None:
+        """Unverified routing hint only: picks which environment's secret will verify the token."""
+        try:
+            prefix, body, _ = token.split(".")
+            if prefix != cls.PREFIX:
+                return None
+            env = json.loads(_unb64(body)).get("env")
+        except (ValueError, json.JSONDecodeError, AttributeError):
+            return None
+        return env if env in ("demo", "live") else None
 
 
 async def get_container(request: Request) -> Container:
-    return request.app.state.container
+    """Resolve the control plane for this request from server-verified credentials, never from client state."""
+    envs = getattr(request.app.state, "environments", None)
+    if envs is None:
+        return request.app.state.container
+    return envs.for_request(request)
 
 
 def principal_from_token(container: Container, token: str | None) -> Principal | None:
     if not token:
         return None
-    user_id = container.tokens.verify(token)
-    if user_id is None:
+    claims = container.tokens.claims(token)
+    if claims is None:
         return None
-    cached = container.principal_cache.get(user_id)
+    env = str(claims.get("env", container.environment))
+    auth_method = str(claims.get("auth", "operator"))
+    if env != container.environment:
+        return None
+    if env == "live" and auth_method == "demo":  # demo identities are never valid on the live control plane
+        return None
+    user_id = str(claims.get("sub"))
+    cache_key = f"{user_id}|{auth_method}"
+    cached = container.principal_cache.get(cache_key)
     if cached is not None:
         return cached
     with container.db.session() as s:
         user = s.scalar(select(User).where(User.id == user_id, User.is_active.is_(True)))
         if user is None:
             return None
-        p = Principal.from_user(user)
-    container.principal_cache[user_id] = p
+        p = Principal.from_user(user, container.environment, auth_method)
+    container.principal_cache[cache_key] = p
     return p
 
 
