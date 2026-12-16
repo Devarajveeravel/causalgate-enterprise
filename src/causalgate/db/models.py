@@ -16,6 +16,7 @@ from sqlalchemy import (
     LargeBinary,
     String,
     Text,
+    TypeDecorator,
     UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -23,6 +24,23 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 def utcnow() -> datetime:
     return datetime.now(UTC)
+
+
+class UTCDateTime(TypeDecorator[datetime]):
+    """Timezone-aware UTC datetimes on every backend (SQLite drops tzinfo; we re-attach it on load)."""
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value: datetime | None, dialect: Any) -> datetime | None:
+        if value is not None and value.tzinfo is None:
+            value = value.replace(tzinfo=UTC)
+        return value.astimezone(UTC) if value is not None else None
+
+    def process_result_value(self, value: datetime | None, dialect: Any) -> datetime | None:
+        if value is not None and value.tzinfo is None:
+            return value.replace(tzinfo=UTC)
+        return value
 
 
 class Base(DeclarativeBase):
@@ -39,14 +57,14 @@ class User(Base):
     department: Mapped[str] = mapped_column(String(32))
     clearance: Mapped[int] = mapped_column(Integer, default=1)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class Team(Base):
     __tablename__ = "teams"
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     name: Mapped[str] = mapped_column(String(128), unique=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class VirtualKey(Base):
@@ -57,8 +75,8 @@ class VirtualKey(Base):
     key_prefix: Mapped[str] = mapped_column(String(16))
     key_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     created_by: Mapped[str] = mapped_column(String(64))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     token_budget: Mapped[int | None] = mapped_column(Integer, nullable=True)
     request_budget: Mapped[int | None] = mapped_column(Integer, nullable=True)
     tokens_used: Mapped[int] = mapped_column(Integer, default=0)
@@ -69,7 +87,7 @@ class VirtualKey(Base):
 class UsageRecord(Base):
     __tablename__ = "usage_records"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    ts: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
     team_id: Mapped[str] = mapped_column(String(64), index=True)
     key_id: Mapped[str] = mapped_column(String(64))
     model_requested: Mapped[str] = mapped_column(String(128))
@@ -99,9 +117,9 @@ class McpServer(Base):
     target: Mapped[str] = mapped_column(String(512))
     status: Mapped[str] = mapped_column(String(16), default="active")  # active | quarantined
     quarantine_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
-    quarantined_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    quarantined_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    last_synced_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class ToolPin(Base):
@@ -115,13 +133,13 @@ class ToolPin(Base):
     status: Mapped[str] = mapped_column(String(16), default="pinned")  # pinned | rejected | removed
     rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     pinned_by: Mapped[str] = mapped_column(String(64))
-    pinned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    pinned_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class DriftEvent(Base):
     __tablename__ = "drift_events"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    ts: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     server_id: Mapped[str] = mapped_column(String(64), index=True)
     tool_name: Mapped[str] = mapped_column(String(128))
     change_type: Mapped[str] = mapped_column(String(16))  # added | removed | modified
@@ -130,13 +148,13 @@ class DriftEvent(Base):
     diff: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     action: Mapped[str] = mapped_column(String(32))
     resolved_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
 
 class SecurityEvent(Base):
     __tablename__ = "security_events"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    ts: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
     source: Mapped[str] = mapped_column(String(32), index=True)
     run_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     tool_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
@@ -166,8 +184,8 @@ class Run(Base):
     replay_of: Mapped[str | None] = mapped_column(String(64), nullable=True)
     replay_mode: Mapped[str | None] = mapped_column(String(32), nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
-    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
 
 class RunStep(Base):
@@ -189,7 +207,7 @@ class RunStep(Base):
     model_meta: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     latency_ms: Mapped[float] = mapped_column(Float, default=0.0)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
-    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    ts: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class Cassette(Base):
@@ -204,7 +222,7 @@ class Cassette(Base):
     input_hash: Mapped[str] = mapped_column(String(64))
     response: Mapped[dict[str, Any]] = mapped_column(JSON)
     is_error: Mapped[bool] = mapped_column(Boolean, default=False)
-    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    recorded_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class ApprovalRequest(Base):
@@ -219,10 +237,10 @@ class ApprovalRequest(Base):
     status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
     requested_by: Mapped[str] = mapped_column(String(64))
     decided_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     comment: Mapped[str | None] = mapped_column(Text, nullable=True)
     consumed: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 # --------------------------------------------------------------------------- RAG
@@ -245,7 +263,7 @@ class Document(Base):
     source_name: Mapped[str] = mapped_column(String(256))
     meta: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     created_by: Mapped[str] = mapped_column(String(64))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class Chunk(Base):
@@ -272,7 +290,7 @@ class RegistryVersion(Base):
     content_hash: Mapped[str] = mapped_column(String(64))
     change_note: Mapped[str] = mapped_column(Text, default="")
     created_by: Mapped[str] = mapped_column(String(64))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class Deployment(Base):
@@ -284,7 +302,7 @@ class Deployment(Base):
     environment: Mapped[str] = mapped_column(String(16))
     version: Mapped[int] = mapped_column(Integer)
     deployed_by: Mapped[str] = mapped_column(String(64))
-    deployed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deployed_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class ChangeProposal(Base):
@@ -300,8 +318,8 @@ class ChangeProposal(Base):
     rationale: Mapped[str] = mapped_column(Text, default="")
     resulting_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     golden_eval_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
 
 class ProposalApproval(Base):
@@ -312,7 +330,7 @@ class ProposalApproval(Base):
     approver: Mapped[str] = mapped_column(String(64))
     decision: Mapped[str] = mapped_column(String(16))
     comment: Mapped[str] = mapped_column(Text, default="")
-    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    ts: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class GoldenEvalRun(Base):
@@ -325,7 +343,7 @@ class GoldenEvalRun(Base):
     pass_rate: Mapped[float] = mapped_column(Float)
     total: Mapped[int] = mapped_column(Integer)
     details: Mapped[list[Any]] = mapped_column(JSON, default=list)
-    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    ts: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class AuditRecord(Base):
@@ -395,7 +413,7 @@ class TicketNote(Base):
     ticket_id: Mapped[str] = mapped_column(ForeignKey("hd_tickets.id"))
     author: Mapped[str] = mapped_column(String(64))
     body: Mapped[str] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class Refund(Base):
@@ -409,7 +427,7 @@ class Refund(Base):
     idempotency_key: Mapped[str] = mapped_column(String(128), unique=True)
     params_hash: Mapped[str] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(16), default="issued")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 # --------------------------------------------------------------------------- Mock Jira store (behind a Jira-shaped REST API)
@@ -437,7 +455,7 @@ class JiraComment(Base):
     body: Mapped[str] = mapped_column(Text)
     author: Mapped[str] = mapped_column(String(64))
     internal: Mapped[bool] = mapped_column(Boolean, default=True)
-    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class JiraRefund(Base):
@@ -449,7 +467,7 @@ class JiraRefund(Base):
     reason: Mapped[str] = mapped_column(Text)
     idempotency_key: Mapped[str] = mapped_column(String(128), unique=True)
     params_hash: Mapped[str] = mapped_column(String(64))
-    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 # --------------------------------------------------------------------------- attack lab / benchmarks
@@ -467,4 +485,4 @@ class AttackLabResult(Base):
     latency_ms: Mapped[float] = mapped_column(Float)
     passed: Mapped[bool] = mapped_column(Boolean)
     explanation: Mapped[str] = mapped_column(Text)
-    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    ts: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)

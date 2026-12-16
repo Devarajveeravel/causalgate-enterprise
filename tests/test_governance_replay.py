@@ -172,6 +172,10 @@ async def test_replay_with_new_policy_explains_changed_decision(fresh_container)
     assert "approval_threshold_amount: 100 -> 50" in row["explanation"]
     md = c.replay.report_markdown(cmp)
     assert "| tool:issue_refund#1 | ALLOW | REQUIRE_APPROVAL | yes |" in md
+    # an offline replay never opens a real approval request and can never be resumed against live systems
+    assert not [a for a in c.approvals.list() if a["run_id"] == res["replay_run_id"]]
+    with pytest.raises(ValueError, match="replay"):
+        await c.resolveops.resume(res["replay_run_id"], AGENT)
 
 
 async def test_cassette_miss_reported(fresh_container) -> None:

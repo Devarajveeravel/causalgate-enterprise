@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from causalgate.agent.approvals import ApprovalError
@@ -277,6 +277,30 @@ def bench_latest(_: Principal = Depends(require("bench:read"))) -> dict[str, Any
     if not latest.exists():
         return {"available": False, "detail": "no benchmark has been executed yet - run `make bench`"}
     return {"available": True, **json.loads(latest.read_text())}
+
+
+_BENCH_FILES = {
+    "results.json": "application/json",
+    "scenarios.csv": "text/csv",
+    "summary.csv": "text/csv",
+    "report.md": "text/markdown",
+    "asr_fpr.png": "image/png",
+    "per_category.png": "image/png",
+}
+
+
+@router.get("/api/benchmarks/latest/files/{name}")
+def bench_file(name: str, _: Principal = Depends(require("bench:read"))) -> Response:
+    if name not in _BENCH_FILES:  # fixed allowlist: no path input reaches the filesystem
+        raise HTTPException(404, "unknown file")
+    path = _results_dir() / "latest" / name
+    if not path.exists():
+        raise HTTPException(404, "no benchmark output yet")
+    return Response(
+        path.read_bytes(),
+        media_type=_BENCH_FILES[name],
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
 
 
 @router.post("/api/benchmarks/run")

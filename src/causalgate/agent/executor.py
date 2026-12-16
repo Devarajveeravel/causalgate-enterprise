@@ -162,14 +162,16 @@ class SecureToolExecutor:
 
         if decision.action == REQUIRE_APPROVAL:
             reason = "; ".join(r.get("detail", r["code"]) for r in decision.reasons) or "policy requires approval"
-            aid = self.c.approvals.create(
-                run_id=run_id,
-                tool=tool,
-                args=args,
-                reason=reason,
-                risk=decision.risk if decision.risk in ("amber", "red") else "amber",
-                requested_by=principal.id,
-            )
+            aid: str | None = None
+            if not isinstance(backend, CassetteBackend):  # offline replays never open real approval requests
+                aid = self.c.approvals.create(
+                    run_id=run_id,
+                    tool=tool,
+                    args=args,
+                    reason=reason,
+                    risk=decision.risk if decision.risk in ("amber", "red") else "amber",
+                    requested_by=principal.id,
+                )
             step_id = self._step(
                 record,
                 run_id,

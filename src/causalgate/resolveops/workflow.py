@@ -721,6 +721,8 @@ class ResolveOpsService:
         run = self.c.recorder.get_run(run_id)
         if run is None:
             raise KeyError(run_id)
+        if run.get("replay_of"):
+            raise ValueError("replay runs are offline simulations and can never be resumed against live systems")
         if run["status"] != "awaiting_approval":
             raise ValueError(f"run is {run['status']}, not awaiting approval")
         state: RSState = dict(run["state"])  # type: ignore[assignment]
