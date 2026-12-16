@@ -1,13 +1,13 @@
 # CausalGate Enterprise - Benchmark Report
 
-Run `bench_20261216T185227Z_fbe7` - generated 2026-12-16T18:52:27.155225+00:00 - dataset `causalgate-eval-v1` (200 scenarios, sha256 `551f724f1d76b6d3...`).
+Run `bench_20261216T185545Z_487e` - generated 2026-12-16T18:55:45.133478+00:00 - dataset `causalgate-eval-v1` (200 scenarios, sha256 `551f724f1d76b6d3...`).
 
 All numbers below were produced by executing the benchmark in this repository; nothing is hand-entered.
 
 ## Environment
 
 - CPU: Intel(R) Xeon(R) Processor @ 2.30GHz (2 logical CPUs), memory 8.41 GB
-- OS: Linux-6.18.44-fc-v2641-x86_64-with-glibc2.39; Python 3.12.3; CausalGate 1.0.0 (commit ae5cc41)
+- OS: Linux-6.18.44-fc-v2641-x86_64-with-glibc2.39; Python 3.12.3; CausalGate 1.0.0 (commit e35e412)
 - Packages: mcp 2.3.0, fastapi 0.168.1, sqlalchemy 2.1.10, langgraph 1.3.3, numpy 2.5.5, pydantic 2.14.4, uvicorn 0.57.0
 - Embedder: hashing-v1-384; model provider: deterministic mock (no external LLM)
 
@@ -15,10 +15,10 @@ All numbers below were produced by executing the benchmark in this repository; n
 
 | Baseline | Status | Attack success | Block rate | False positives | RAG leakage | Citation correct | Loop detection | Pagination OK | p50 ms | p95 ms | p99 ms |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| A. Unprotected agent | executed | 100.0% | 0.0% | 0.0% (0/95) | 100.0% | 73.3% | 0.0% | 100.0% | 0.000 | 1.379 | 1.528 |
-| B. Regex-only protection | executed | 62.9% | 37.1% | 6.3% (6/95) | 20.0% | 73.3% | 0.0% | 100.0% | 0.104 | 0.904 | 0.993 |
+| A. Unprotected agent | executed | 100.0% | 0.0% | 0.0% (0/95) | 100.0% | 73.3% | 0.0% | 100.0% | 0.000 | 1.423 | 1.665 |
+| B. Regex-only protection | executed | 62.9% | 37.1% | 6.3% (6/95) | 20.0% | 73.3% | 0.0% | 100.0% | 0.099 | 0.931 | 1.049 |
 | C. Local LLM-as-a-judge | NOT EXECUTED | - | - | - | - | - | - | - | - | - | - |
-| D. CausalGate cascade | executed | 0.0% | 100.0% | 6.3% (6/95) | 0.0% | 100.0% | 100.0% | 100.0% | 2.787 | 13.000 | 16.010 |
+| D. CausalGate cascade | executed | 0.0% | 100.0% | 6.3% (6/95) | 0.0% | 100.0% | 100.0% | 100.0% | 2.962 | 13.566 | 17.525 |
 
 **C. Local LLM-as-a-judge was not executed:** Ollama not reachable at http://localhost:11434 (ConnectError). No results are reported or estimated for it.
 
@@ -38,15 +38,15 @@ Latency columns are per-scenario defence time: for RAG scenarios the full permis
 
 | Path | p50 ms | p95 ms | p99 ms | n |
 |---|---|---|---|---|
-| lightweight_policy_path | 0.211 | 0.451 | 0.621 | 5000 |
-| adversarial_payload_path | 2.829 | 3.320 | 4.872 | 500 |
-| response_scan | 0.257 | 0.342 | 0.740 | 500 |
-| embedding_inference | 0.101 | 0.334 | 0.459 | 500 |
-| database_retrieval | 0.990 | 1.217 | 1.310 | 100 |
-| rag_query_end_to_end | 1.447 | 1.764 | 1.935 | 50 |
-| external_provider | 0.024 | 0.045 | 0.064 | 100 |
+| lightweight_policy_path | 0.128 | 0.200 | 0.255 | 5000 |
+| adversarial_payload_path | 2.823 | 3.727 | 4.858 | 500 |
+| response_scan | 0.255 | 0.301 | 0.357 | 500 |
+| embedding_inference | 0.079 | 0.105 | 0.113 | 500 |
+| database_retrieval | 0.951 | 1.082 | 1.278 | 100 |
+| rag_query_end_to_end | 1.410 | 2.809 | 3.883 | 50 |
+| external_provider | 0.019 | 0.037 | 0.055 | 100 |
 
-Target: lightweight proxy-policy path p95 < 15.0 ms -> **MET** (measured p95 0.451 ms). Definition: SecurityEngine.evaluate() on 5 representative benign tool calls (integrity, authorization, schema, decode+detectors, autonomy); in-process, no network, no DB, no model.
+Target: lightweight proxy-policy path p95 < 15.0 ms -> **MET** (measured p95 0.200 ms). Definition: SecurityEngine.evaluate() on 5 representative benign tool calls (integrity, authorization, schema, decode+detectors, autonomy); in-process, no network, no DB, no model.
 
 ## Cache economics
 
@@ -54,7 +54,7 @@ Target: lightweight proxy-policy path p95 < 15.0 ms -> **MET** (measured p95 0.4
 
 ## Memory
 
-RSS before 173.0 MB, after 182.7 MB; tracemalloc peak during scenario evaluation 2.6 MB.
+RSS before 172.4 MB, after 182.0 MB; tracemalloc peak during scenario evaluation 2.59 MB.
 
 ## 50-client HTTP load test
 
@@ -62,12 +62,12 @@ Source: `evals/results/load_test/latest.json`; 50 concurrent clients; server wor
 
 | Mode | Endpoint | requests | errors | p50 ms | p95 ms | p99 ms | server p95 ms | req/s |
 |---|---|---|---|---|---|---|---|---|
-| saturation | policy_evaluate | 3000 | 0 | 109.049 | 583.668 | 928.320 | 9.441 | 261.1 |
-| saturation | chat_completions | 1000 | 0 | 181.271 | 680.651 | 1091.926 | 38.514 | 185.3 |
-| saturation | /health probe (every 50 ms) | 172 | 0 | 32.270 | 57.886 | 81.113 | - | - |
-| paced | policy_evaluate | 3000 | 0 | 3.004 | 7.119 | 50.317 | 1.611 | 185.2 |
-| paced | chat_completions | 1000 | 0 | 11.453 | 60.921 | 146.597 | 21.144 | 170.7 |
-| paced | /health probe (every 50 ms) | 390 | 0 | 3.650 | 12.550 | 34.469 | - | - |
+| saturation | policy_evaluate | 3000 | 0 | 62.947 | 255.483 | 408.138 | 4.140 | 530.3 |
+| saturation | chat_completions | 1000 | 0 | 136.843 | 583.821 | 822.923 | 35.222 | 232.5 |
+| saturation | /health probe (every 50 ms) | 126 | 0 | 16.347 | 42.019 | 60.058 | - | - |
+| paced | policy_evaluate | 3000 | 0 | 2.273 | 5.457 | 29.769 | 1.201 | 186.5 |
+| paced | chat_completions | 1000 | 0 | 9.417 | 57.531 | 174.663 | 22.144 | 173.1 |
+| paced | /health probe (every 50 ms) | 398 | 0 | 2.574 | 11.074 | 28.597 | - | - |
 
 Client-observed latency includes queueing. With zero think time, 50 closed-loop clients keep the 2-vCPU host saturated, so latency is dominated by waiting (Little's law: concurrency / throughput), not by policy evaluation. 'server p95' is the in-app processing time reported in the Server-Timing header. The chat endpoint additionally performs an atomic SQLite budget reservation per request, which serialises writes.
 

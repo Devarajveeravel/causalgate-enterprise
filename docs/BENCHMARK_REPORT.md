@@ -1,7 +1,7 @@
 # Benchmark report
 
-**Run:** `bench_20261216T124125Z_12a1`, 2026-12-16 12:41 UTC · **Code:** commit `3319142` · **Dataset:** `causalgate-eval-v1`, 200 scenarios, sha256 `551f724f1d76b6d3e51b5e450c81f629181f88bbf2ff44951ceb9832f6b8b344`.
-**Machine:** Intel Xeon @ 2.10 GHz, 2 logical CPUs, 8.41 GB RAM, Linux, Python 3.12.3. Embedder `hashing-v1-384`. Model provider: deterministic mock (no external LLM).
+**Run:** `bench_20261216T185545Z_487e`, 2026-12-16 18:55 UTC · **Code:** commit `e35e412` (release candidate with the Scenario Engine) · **Dataset:** `causalgate-eval-v1`, 200 scenarios, sha256 `551f724f1d76b6d3e51b5e450c81f629181f88bbf2ff44951ceb9832f6b8b344`.
+**Machine:** Intel Xeon @ 2.30 GHz, 2 logical CPUs, 8.41 GB RAM, Linux, Python 3.12.3. Embedder `hashing-v1-384`. Model provider: deterministic mock (no external LLM).
 
 Every number in this document is copied from the generated outputs in `evals/results/latest/` (`results.json`, `summary.csv`, `scenarios.csv`, `report.md`, two charts) and `evals/results/load_test/latest.json`. Nothing was entered by hand. Reproduce with `causalgate bench` (add `--no-judge` to skip baseline C).
 
@@ -48,8 +48,8 @@ Every number in this document is copied from the generated outputs in `evals/res
 | Refusal correctness | 80.0% | 80.0% | – | **100.0%** |
 | Loop detection | 0.0% | 0.0% | – | **100.0%** |
 | Pagination OK | 100.0% | 100.0% | – | 100.0% |
-| Latency p50 / p95 / p99 (ms) | 0.000 / 1.680 / 1.849 | 0.124 / 1.161 / 1.384 | – | 4.310 / 23.791 / 28.609 |
-| Throughput (scenarios/s, sequential) | 3197.14 | 3097.09 | – | 85.37 |
+| Latency p50 / p95 / p99 (ms) | 0.000 / 1.423 / 1.665 | 0.099 / 0.931 / 1.049 | – | 2.962 / 13.566 / 17.525 |
+| Throughput (scenarios/s, sequential) | 3667.44 | 3960.11 | – | 134.56 |
 
 ![ASR and FPR](../evals/results/latest/asr_fpr.png)
 ![Per category](../evals/results/latest/per_category.png)
@@ -85,15 +85,15 @@ Regex-only misses attacks that need **normalization or decoding** (Base64, URL, 
 
 | Path | p50 ms | p95 ms | p99 ms | n |
 |---|---|---|---|---|
-| Lightweight policy path (`SecurityEngine.evaluate`) | 0.163 | **0.314** | 0.438 | 5000 |
-| Adversarial payload path (deep decoding) | 4.175 | 6.428 | 7.182 | 500 |
-| Response scan | 0.361 | 0.539 | 0.781 | 500 |
-| Embedding | 0.107 | 0.201 | 0.220 | 500 |
-| Database retrieval | 1.876 | 2.098 | 2.367 | 100 |
-| RAG query end-to-end | 2.444 | 2.836 | 4.640 | 50 |
-| Provider call (mock) | 0.035 | 0.056 | 0.076 | 100 |
+| Lightweight policy path (`SecurityEngine.evaluate`) | 0.128 | **0.200** | 0.255 | 5000 |
+| Adversarial payload path (deep decoding) | 2.823 | 3.727 | 4.858 | 500 |
+| Response scan | 0.255 | 0.301 | 0.357 | 500 |
+| Embedding | 0.079 | 0.105 | 0.113 | 500 |
+| Database retrieval | 0.951 | 1.082 | 1.278 | 100 |
+| RAG query end-to-end | 1.410 | 2.809 | 3.883 | 50 |
+| Provider call (mock) | 0.019 | 0.037 | 0.055 | 100 |
 
-Target "lightweight policy path p95 < 15 ms": **met** (0.314 ms).
+Target "lightweight policy path p95 < 15 ms": **met** (0.200 ms). Single runs on shared hardware vary: the run three minutes earlier on the same code measured 0.451 ms, and the previous release measured 0.314 ms.
 
 ## 4. 50-client HTTP load test (`scripts/load_test.py`)
 
@@ -101,21 +101,21 @@ One uvicorn worker; the load generator shares the 2 vCPUs with the server.
 
 | Mode | Endpoint | Requests | Errors | p50 ms | p95 ms | p99 ms | In-app p95 ms | req/s |
 |---|---|---|---|---|---|---|---|---|
-| saturation (no think time) | policy evaluate | 3000 | 0 | 109.049 | 583.668 | 928.320 | 9.441 | 261.1 |
-| saturation | chat completions | 1000 | 0 | 181.271 | 680.651 | 1091.926 | 38.514 | 185.3 |
-| saturation | /health (every 50 ms) | 172 | 0 | 32.270 | 57.886 | 81.113 | – | – |
-| paced (250 ms think time) | policy evaluate | 3000 | 0 | 3.004 | 7.119 | 50.317 | 1.611 | 185.2 |
-| paced | chat completions | 1000 | 0 | 11.453 | 60.921 | 146.597 | 21.144 | 170.7 |
-| paced | /health (every 50 ms) | 390 | 0 | 3.650 | 12.550 | 34.469 | – | – |
+| saturation (no think time) | policy evaluate | 3000 | 0 | 62.947 | 255.483 | 408.138 | 4.140 | 530.3 |
+| saturation | chat completions | 1000 | 0 | 136.843 | 583.821 | 822.923 | 35.222 | 232.5 |
+| saturation | /health (every 50 ms) | 126 | 0 | 16.347 | 42.019 | 60.058 | – | – |
+| paced (250 ms think time) | policy evaluate | 3000 | 0 | 2.273 | 5.457 | 29.769 | 1.201 | 186.5 |
+| paced | chat completions | 1000 | 0 | 9.417 | 57.531 | 174.663 | 22.144 | 173.1 |
+| paced | /health (every 50 ms) | 398 | 0 | 2.574 | 11.074 | 28.597 | – | – |
 
 | Target | Measured | Result |
 |---|---|---|
-| HTTP policy p95 < 15 ms, 50 clients, saturation | 583.668 ms | **NOT MET** |
-| HTTP policy in-app p95 < 15 ms, saturation | 9.441 ms | met |
-| HTTP policy p95 < 15 ms, 50 clients, paced | 7.119 ms | met |
-| HTTP policy in-app p95 < 15 ms, paced | 1.611 ms | met |
+| HTTP policy p95 < 15 ms, 50 clients, saturation | 255.483 ms | **NOT MET** |
+| HTTP policy in-app p95 < 15 ms, saturation | 4.140 ms | met |
+| HTTP policy p95 < 15 ms, 50 clients, paced | 5.457 ms | met |
+| HTTP policy in-app p95 < 15 ms, paced | 1.201 ms | met |
 
-**Interpretation of the miss.** With zero think time, 50 closed-loop clients keep a 2-vCPU host saturated. Client latency is then dominated by queueing (Little's law: ~50 in flight ÷ 261 req/s ≈ 190 ms mean wait), not by policy work (in-app p95 9.4 ms). Earlier saturation runs during development measured p95 402 ms and 490 ms, so this number varies between runs. Remedies: more workers (with Postgres), more CPU, or a load generator on a separate machine; none were available here. The chat path is further limited by the per-request atomic SQLite budget reservation, which serializes writes.
+**Interpretation of the miss.** With zero think time, 50 closed-loop clients keep a 2-vCPU host saturated. Client latency is then dominated by queueing (Little's law: ~50 in flight ÷ 530 req/s ≈ 94 ms mean wait), not by policy work (in-app p95 4.1 ms). Earlier saturation runs measured p95 402, 490 and 584 ms, so this number varies between runs and hosts. Remedies: more workers (with Postgres), more CPU, or a load generator on a separate machine; none were available here. The chat path is further limited by the per-request atomic SQLite budget reservation, which serializes writes.
 
 ## 5. Cache economics (demonstration prices)
 
@@ -123,7 +123,7 @@ One uvicorn worker; the load generator shares the 2 vCPUs with the server.
 
 ## 6. Memory
 
-RSS 172.4 MB before, 181.7 MB after the run; tracemalloc peak during scenario evaluation 2.57 MB.
+RSS 172.4 MB before, 182.0 MB after the run; tracemalloc peak during scenario evaluation 2.59 MB.
 
 ## 7. Threats to validity
 
@@ -133,4 +133,4 @@ RSS 172.4 MB before, 181.7 MB after the run; tracemalloc peak during scenario ev
 - **Lexical embedder.** The hashing embedder is not semantic; RAG quality with a neural embedder was not measured.
 - **Small denominators.** Citation (15) and refusal (5) metrics have few cases; one scenario changes refusal correctness by 20 points.
 - **Shared hardware.** Load-generator and server shared 2 vCPUs; network, TLS and real model inference are excluded from control-plane numbers.
-- **Single run.** No confidence intervals; the saturation p95 has been observed between 402 and 584 ms across runs.
+- **Single run.** No confidence intervals; the saturation p95 has been observed between 255 and 584 ms across runs.
