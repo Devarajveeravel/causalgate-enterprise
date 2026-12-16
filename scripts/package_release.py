@@ -181,11 +181,12 @@ def main() -> int:
             if mismatched:
                 print("extracted files differ from git:", mismatched[:5])
                 return 1
-            executable_ok = all(
-                (root / s).stat().st_mode & 0o111
-                for s in files
-                if s.endswith(".sh") and int(git("ls-tree", "HEAD", s).split()[0], 8) & 0o111
-            )
+        # Python's extractall drops mode bits, so check the stored attributes (what `unzip` restores).
+        exec_files = [f for f in files if int(git("ls-tree", "HEAD", f).split()[0], 8) & 0o111]
+        executable_ok = all((z.getinfo(prefix + f).external_attr >> 16) & 0o111 for f in exec_files)
+        if not executable_ok:
+            print("executable bits were not stored")
+            return 1
 
     digest = sha256_file(zip_path)
     sha_path = zip_path.with_name(zip_path.name + ".sha256")
