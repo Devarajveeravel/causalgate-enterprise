@@ -1,0 +1,92 @@
+# Architecture
+
+CausalGate is a modular monolith: one FastAPI process with logically separated planes, one database, and in-process MCP upstreams for the demo connectors. That gives the smallest deployable unit that still shows every control. Planes talk through the `Container` (`src/causalgate/container.py`), never through globals, so each can be tested in isolation and split out later. See ADR-001.
+
+## Component map
+
+| Package | Plane | Responsibility |
+|---|---|---|
+| `gateway/` | A | `providers.py` (mock, Ollama, OpenAI-compatible), `router.py` (complexity scoring, default routing registry), `resilience.py` (circuit breakers, exact/semantic/Redis caches), `service.py` (virtual keys, atomic budget reservation, fallback loop, cost attribution, batched usage writes) |
+| `mcp_gate/` | B | `fingerprint.py` (canonical SHA-256), `decoding.py` (normalization + bounded recursive decoding), `detectors.py` (SSRF, path, shell, secrets, prompt injection, tool poisoning), `policy.py` (default Green/Amber/Red policy), `engine.py` (7-stage cascade + response scanning), `registry.py` (pinning, drift, quarantine), `upstream.py` (official SDK `Client`), `proxy.py` (CausalGate MCP server), `demo_servers.py` |
+| `agent/` | C | `trajectory.py` (plan DAG, prerequisites, argument binding, loop detection), `approvals.py` (independent single-use approvals), `executor.py` (the single secure tool-execution path; live or cassette backend) |
+| `rag/` | C | `embeddings.py` (hashing embedder, optional FastEmbed), `service.py` (ingestion, versioning, ACL-in-SQL BM25 + dense + RRF, confidence, extractive grounded answers, citation verification) |
+| `governance/` | D | `registry.py` (versioned registries and per-environment deployments), `proposals.py` (two-person approval, golden evaluation, promotion), `audit.py` (HMAC chain, Ed25519 checkpoints, verification) |
+| `recorder/` | D | `traces.py` (runs, steps, cassettes with keyed input hashes), `replay.py` (offline replay, comparison, step re-evaluation, Markdown reports) |
+| `resolveops/` | E | `connectors/` (contract + SQLite), `mock_jira.py` (Jira-shaped REST API + HTTP connector), `mcp_server.py` (the 4 tools as an SDK `MCPServer`), `workflow.py` (LangGraph graph + resume) |
+| `attacklab/` | – | 51 executable scenarios against live components |
+| `bench/` | – | dataset generator, 4 baselines, runner, reports |
+| `api/` | – | HTTP routers; every endpoint checks permissions server-side |
+| `security/` | – | canonical JSON, PII/secret redaction, key loading |
+| `observability/` | – | metrics, Prometheus text, batched event writer |
+
+## Request flows
+
+### 1. Agent tool call (ResolveOps or an external MCP client)
+
+```mermaid
+sequenceDiagram
+  participant Agent
+  participant Exec as SecureToolExecutor
+  participant Reg as McpRegistry
+  participant Eng as SecurityEngine
+  participant Traj as TrajectoryState
+  participant Up as MCP upstream (SDK Client)
+  participant Rec as Recorder / Audit
+  Agent->>Exec: call(tool, args, run_id)
+  Exec->>Reg: ensure_fresh(server) (list_tools ≤ every 5 s, drift → quarantine)
+  Exec->>Eng: evaluate(ctx + trajectory)
+  Eng->>Eng: integrity → authz → run limits → schema(pinned) → decode+detect → trajectory → autonomy
+  alt BLOCK
+    Exec->>Rec: step(BLOCK, reasons) + security event
+  else REQUIRE_APPROVAL
+    Exec->>Rec: approval request (single use, bound to args hash + run)
+  else ALLOW (or approved)
+    Exec->>Up: tools/call (2026-07-28 stateless envelope)
+    Up-->>Exec: result
+    Exec->>Eng: scan_response (sanitize injection, redact PII/secrets)
+    Exec->>Traj: record(result) (progress, prerequisites, refund totals)
+    Exec->>Rec: step + redacted cassette + event
+  end
+```
+
+The MCP gateway (`/mcp/`) is the same path exposed to external clients. Its tools are named `<server>__<tool>`, and it lists **pinned** definitions only, so a mutated upstream description never reaches a client's model.
+
+### 2. RAG query
+
+`principal → SQL ACL predicate (clearance, department, allowed roles, status='active')` is applied **inside** the FTS5 query and the dense-vector candidate query. Then: RRF (k = 60) → drop chunks whose ingestion-time injection score ≥ policy threshold → confidence (60% lexical coverage + 40% dense similarity) → extractive answer with `[S#]` markers → citation verification (markers must exist and each cited sentence must overlap its source ≥ 50%) → `ANSWERED` or `INSUFFICIENT_EVIDENCE`.
+
+### 3. LLM request
+
+Virtual key (SHA-256 lookup, 30 s process cache) → model validation → atomic budget reservation (`UPDATE … WHERE requests_used < budget`) → cache decision (bypass on PII, on non-zero temperature, or on request; key = team + model + messages + params) → candidates (`auto` → complexity tier; explicit → model + fallbacks) → circuit breaker → retries with `Retry-After`-aware backoff → cost from the routing registry → batched usage write.
+
+### 4. Change management
+
+Proposal (author) → two distinct approvers, author excluded → golden evaluation (security invariants for tool policies, servability for routing, golden RAG questions for prompts) → promotion creates a new registry version and deploys it to one environment. Every step is audited.
+
+### 5. Replay
+
+Original run → its tool cassettes (redacted responses keyed by an HMAC of the raw arguments) and recorded LLM outputs → the same workflow re-runs with a `CassetteBackend` (no live tools, no approval requests, never resumable), optionally under a different policy or prompt version and with the original `as_of` time → step-aligned comparison with explanations derived from reason codes and the policy diff.
+
+## Data model (main tables)
+
+`users, teams, virtual_keys, usage_records` · `mcp_servers, tool_pins, drift_events, security_events` · `runs, run_steps, cassettes, approval_requests` · `documents, chunks (+ chunks_fts FTS5 / tsvector + chunk_vectors pgvector)` · `registry_versions, deployments, change_proposals, proposal_approvals, golden_eval_runs` · `audit_log (append-only triggers), audit_checkpoints` · `hd_* (SQLite helpdesk), jira_* (mock Jira store)` · `attack_lab_results`.
+
+Migrations: Alembic `0001` (autogenerated schema) and `0002` (dialect-specific FTS5 / tsvector + pgvector and append-only triggers). `causalgate init` runs them.
+
+## Concurrency and performance design
+
+- The security engine is pure in-memory CPU work. Policy and pins are cached and invalidated when deployed. Validators are compiled once per schema hash.
+- Security events and gateway usage are written by background batch writers (100 ms / 256 items), so the hot path never waits on SQLite.
+- Gateway budgets use one conditional `UPDATE`, which is race-free across processes.
+- Auth dependencies are `async`, so a request does not hop through the thread pool for authentication. Together with the pure-ASGI middleware, key caching and batched writes, this took the saturated policy endpoint from 183 req/s (first load-test run) to 261 req/s (final run). The individual contribution of each change was not measured separately.
+- SQLite runs in WAL mode with `busy_timeout`. Use PostgreSQL for more than one worker or replica (ADR-003).
+
+## Deployment topologies
+
+| Topology | Use |
+|---|---|
+| Single container + SQLite volume | demos, single-team pilots |
+| Container + PostgreSQL/pgvector (`--profile postgres`) | multiple workers, larger corpora |
+| + Redis (`CG_REDIS_URL`) | shared exact cache across replicas |
+| + Ollama (`--profile ollama`) | real local models, LLM-judge baseline |
+| Vercel static demo | read-only recorded snapshot; no backend, no secrets |
