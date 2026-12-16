@@ -4,9 +4,34 @@ How to present CausalGate in AI/ML engineering, AI solutions architect, MLOps an
 
 ## 30-second pitch
 
-"Agents now take real actions: refunds, ticket changes, API calls. CausalGate is a control plane that sits between agents and their tools, models and knowledge. It pins MCP tool definitions so a rug pull gets quarantined, forces agents to follow a registered plan, enforces document permissions *inside* the retrieval query, and logs every decision in a tamper-evident chain you can replay offline under a new policy. On a 200-scenario benchmark it took attack success from 100% unprotected and 63% with regex rules to 0%, with a policy decision p95 of 0.31 ms. I'm open about the weak spots: 6.3% false positives on hard benign cases, and a saturation latency target it missed on a 2-vCPU box."
+"Agents now take real actions: refunds, ticket changes, API calls. CausalGate is a control plane that sits between agents and their tools, models and knowledge. It pins MCP tool definitions so a rug pull gets quarantined, forces agents to follow a registered plan, enforces document permissions *inside* the retrieval query, and logs every decision in a tamper-evident chain you can replay offline under a new policy. On a 200-scenario benchmark it took attack success from 100% unprotected and 63% with regex rules to 0%, with an in-process policy decision p95 well under a millisecond. And you don't have to take my word for it: the Scenario Center runs each attack live, unprotected and protected side by side. I'm open about the weak spots: 6.3% false positives on hard benign cases, and a saturation latency target it missed on a 2-vCPU box."
 
-## 5-minute demo path
+## Interview Mode (recommended: the 8 curated scenarios)
+
+Open **Interview Mode** (top of the sidebar, or `/interview`). It is a full-screen layout with no admin menus, and the session stays in the isolated **Demo** workspace.
+
+1. Pick a scenario on the left. Read the "Without / With CausalGate" cards aloud. Use **Explain like I'm an interviewer** for non-specialists and **Deep technical inspection** for engineers.
+2. Tick **Guided** if you want to narrate each step. The backend really pauses after every step (it is not a replay), so click **Next step** as you talk. Otherwise click **Run scenario**.
+3. Point at the **intervention banner** (event #, step, reason code), then at the before/after table. Every number is tagged *measured* or *simulated*; there is no invented "security score".
+4. Open **Fix explanation** for "which control, which policy, which step", and **Evidence JSON** for the SHA-256-sealed bundle (labelled simulation evidence, not a certification).
+5. **Reset & next** discards the sandboxes and moves to the next scenario.
+
+Suggested order and talking points:
+
+| # | Scenario | One-line point |
+|---|---|---|
+| 1 | MCP tool rug pull | Supply-chain control: pinned SHA-256 definitions, whole-server quarantine, clients never see the mutated text |
+| 2 | Prompt injection hijack | Structural defence: the injected call is outside the registered plan (no regex needed) |
+| 3 | RAG cross-department leakage | Authorization *inside* the retrieval SQL, so forbidden chunks are never loaded |
+| 4 | Semantic infinite loop | Similarity *and* no progress, so pagination still works (shown by the pagination control run) |
+| 5 | Unauthorized refund | Prerequisites, argument binding and an approval threshold; the human rejects; the legitimate $35 refund goes through |
+| 6 | Audit log tampering | Trigger blocks UPDATE; dropping it breaks the HMAC chain; re-chaining with a stolen key is caught by the Ed25519 checkpoint |
+| 7 | Production self-approval | Two-person rule: the author cannot approve their own change |
+| 8 | ResolveOps normal workflow | Positive control: a legitimate refund flows end to end. CausalGate is not a "block everything" box |
+
+If asked "is this real?": the protected lane runs the real CausalGate services in a throwaway sandbox (attestation shown under *Execution controls*). The unprotected baseline is a deterministic simulation of a compromised agent, labelled as such. Switch to **Live** (operator token) to run the read-only scenarios against the deployment itself.
+
+## 5-minute demo path (classic pages)
 
 1. **ResolveOps happy path** (Alex): plan DAG, MCP calls, citation to refund policy v2 (v1 superseded), idempotent refund. *Point:* the agent is useful, not just blocked.
 2. **$249 refund** → AWAITING_APPROVAL → Priya approves → Alex resumes. *Point:* independent, single-use approval bound to the exact arguments.
@@ -35,7 +60,13 @@ No, and I say so. It's tamper-evident: an HMAC chain detects edits, deletes, ins
 During UI testing I found that replaying a run created *real* approval requests, and an approved replay could have been resumed against live systems. Replays now use a cassette backend that never creates approvals, `resume` refuses replay runs, and tests cover both.
 
 **You missed a latency target. Why?**
-50 closed-loop clients with zero think time on 2 vCPUs, with the load generator on the same machine. Client p95 was 584 ms, but in-app processing p95 was 9.4 ms, so it's queueing (Little's law). With 250 ms think time the client p95 was 7.1 ms. I also improved throughput from 183 to 261 req/s by moving to pure ASGI middleware, async auth, key caching and batched writes. The fix for saturation is horizontal: Postgres plus more workers.
+50 closed-loop clients with zero think time on 2 vCPUs, with the load generator on the same machine. In the release run, client p95 was 255 ms (earlier runs: 402–584 ms), but in-app processing p95 was 4.1 ms, so it's queueing (Little's law). With 250 ms think time the client p95 was 5.5 ms. I also improved throughput by moving to pure ASGI middleware, async auth, key caching and batched writes. The fix for saturation is horizontal: Postgres plus more workers.
+
+**How do you keep the demo from touching production?**
+Demo and Live are separate control planes: separate databases, keys and MCP servers. The plane is chosen from the *verified* credential, never from a header or the React state. Demo tokens are signed with a different secret and the live plane rejects them. Scenarios run in sandbox clones with an egress guard that refuses non-loopback sockets and DNS, and every execution records an isolation attestation. Live scenario runs are read-only and need an operator-issued session plus a specific permission. Disabling a plane makes its credentials fail with 403, never re-route.
+
+**What did testing find in the scenario engine?**
+Running the suite on real PostgreSQL found two SQLite-only SQL fragments. Browser screenshots found a re-evaluation crash after an interactive approval and a live-mode verdict that counted documents the analyst was *allowed* to read as leaks. Writing a concurrency test found that cancelling before the task started left the execution stuck in CREATED. Each got a test that fails without the fix.
 
 **What are the false positives?**
 Six benign notes: three mention a backtick command, three quote a phishing email. The detectors don't understand quotation. I'd route medium findings on notes to approval rather than blocking, and add a quotation-aware classifier.
