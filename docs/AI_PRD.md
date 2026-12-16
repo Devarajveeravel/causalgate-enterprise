@@ -55,7 +55,9 @@ The result: security teams block agent rollouts, or agents ship with broad stand
 | FR-9 | Recording, cassettes, offline replay, diff and Markdown report | `recorder/` |
 | FR-10 | ResolveOps support agent over two interchangeable connectors | `resolveops/` |
 | FR-11 | Executable Attack Lab and 200-scenario benchmark | `attacklab/`, `bench/` |
-| FR-12 | Dashboard with 11 pages and role-aware UI | `web/` |
+| FR-12 | Dashboard with 12 pages (incl. the Scenario Center), Interview Mode and role-aware UI | `web/` |
+| FR-13 | Interactive Scenario Demonstration Engine: 19 scenarios with baseline vs. protected execution, live events, comparison, fix explanation, replay and evidence | `scenarios/`, `api/scenarios.py` |
+| FR-14 | Demo / Live environments with server-side isolation and operator-only live sessions | `environments.py`, `auth.py` |
 
 ## 5. Non-functional requirements
 

@@ -217,7 +217,7 @@ Walkthrough: INTERVIEW_GUIDE.md → "Interview Mode".
 
 ## 14. Known bugs
 
-None open. The 13 defects found during this release are fixed and covered by tests (TEST_REPORT §6). Known *limitations* are listed in LIMITATIONS.md → "Scenario Demonstration Engine".
+None open. The 14 defects found during this release are fixed and covered by tests (TEST_REPORT §6). Known *limitations* are listed in LIMITATIONS.md → "Scenario Demonstration Engine".
 
 ## 15. Performance results and test conditions
 
@@ -233,7 +233,7 @@ These are single runs on shared hardware. See BENCHMARK_REPORT.
 
 ## 16. Git commit hash
 
-Recorded in `RELEASE_MANIFEST.json` inside the ZIP and in the delivery message. This file is part of the commit, so it cannot contain its own hash. Application code was verified at `26b0660`.
+Recorded in `RELEASE_MANIFEST.json` inside the ZIP and in the delivery message. This file is part of the commit, so it cannot contain its own hash. Code verified at `db61d4c`.
 
 ## 17. Updated ZIP
 

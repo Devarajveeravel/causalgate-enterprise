@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-16/17 (IST) · **Release:** v1.1, the Scenario Demonstration Engine release.
 
-**Code under test:** application code, tests and browser tests at commit `26b0660`. Later commits change only documentation, screenshots, the static-demo data and helper scripts (`git diff 26b0660..HEAD -- src web/src tests web/e2e` is empty). The benchmark and load test ran at `e35e412`. The only application changes after it are two fixes listed in §6 (disabled-environment refusal and cancel-before-start), and neither touches the benchmarked paths.
+**Code under test:** commit `db61d4c`. Application code is identical to `b850236`, where the two full pytest runs were made; `db61d4c` only hardens the e2e login helper and the packaging list. Browser tests, the Attack Lab and the Docker image used `db61d4c`. The benchmark and load test ran at `e35e412`. The application changes after it are the disabled-environment refusal, cancel-before-start and the version bump (§6); none of them touches the benchmarked paths. Later commits change only documentation.
 
 **Environment:** Linux, Intel Xeon @ 2.30 GHz × 2 vCPU, 8.41 GB RAM, Python 3.12.3, Node 22.23, system Chrome for Playwright, PostgreSQL 16.15 + pgvector 0.6.0, Redis 7, Docker 29.10.
 
@@ -12,14 +12,14 @@ Each line below is a command that was actually executed, with its actual result.
 
 | Check | Command | Result |
 |---|---|---|
-| Backend tests (SQLite) | `pytest -q --cov=causalgate` | **265 passed, 1 skipped** in 119.8 s. The skip is the real-Redis test, which needs `CG_TEST_REDIS_URL`. |
-| Coverage | same run | **93%** (10,137 statements, 732 missed) |
-| Backend tests (PostgreSQL + Redis) | `CG_TEST_POSTGRES_URL=… CG_TEST_REDIS_URL=… pytest -q` | **266 passed**, 0 skipped, in 105.4 s |
+| Backend tests (SQLite) | `pytest -q --cov=causalgate` | **265 passed, 1 skipped** in 117.8 s. The skip is the real-Redis test, which needs `CG_TEST_REDIS_URL`. |
+| Coverage | same run | **93%** (10,138 statements, 734 missed) |
+| Backend tests (PostgreSQL + Redis) | `CG_TEST_POSTGRES_URL=… CG_TEST_REDIS_URL=… pytest -q` | **266 passed**, 0 skipped, in 106.2 s |
 | Lint | `ruff check` + `ruff format --check` (src, tests, scripts, evals) | clean (113 files) |
 | Types (Python) | `mypy src` | `Success: no issues found in 81 source files` |
 | Types (TypeScript) | `tsc --noEmit` | clean |
 | Frontend builds | `npm run build`, `npm run build:static` | OK. Route-level code splitting: entry chunk 311 kB, charts chunk loaded on demand. |
-| End-to-end (backend) | `npx playwright test` (Chrome) | **18/18 passed** in 46.0 s |
+| End-to-end (backend) | `npx playwright test` (Chrome) | **18/18 passed** in 44 s, three consecutive runs |
 | End-to-end (static Vercel build) | `npx playwright test -c playwright.static.config.ts` | **3/3 passed** |
 | Security regression | `causalgate attack-lab` | **51/51 passed**: 39/39 malicious stopped, 0/12 benign false positives |
 | Interactive scenarios | every scenario through the engine (`test_scenario_executes_and_meets_its_assertions` + static-demo recording) | **19/19 COMPLETED, all assertions met**: 17 `CONTAINED`, 2 positive controls `AS_EXPECTED` |
@@ -27,7 +27,8 @@ Each line below is a command that was actually executed, with its actual result.
 | Load test | `scripts/load_test.py --clients 50 --requests 60` | 8,000 requests, **0 errors**; 1 of 5 latency targets not met (§4) |
 | Python dependencies | `pip-audit --skip-editable` | `No known vulnerabilities found` (now including psycopg and pgvector) |
 | JS dependencies | `npm audit`, `npm audit --omit=dev` | 0 vulnerabilities |
-| Docker image | `docker build` with substitute base images (`make docker-local-base`) | **built** (586 MB). The official Docker Hub bases were not reachable (HTTP 403 from the proxy). |
+| Docker image | `docker build` with substitute base images (`make docker-local-base`) | **built** `causalgate-enterprise:1.1.0` (586 MB). The official Docker Hub bases were not reachable (HTTP 403 from the proxy). |
+| CI container smoke steps | the commands of the CI `docker` job, verbatim, on the 1.1.0 image (`--read-only --tmpfs /tmp`) | `/health` reports version 1.1.0; `/ready` ok; `mcp-rug-pull` → `COMPLETED CONTAINED` |
 | Container: production on PostgreSQL + Redis | `docker run` with `CG_ENV=production`, external keys, `CG_DATABASE_URL`, `CG_REDIS_URL` | healthy; uid 10001; demo and live scenarios `CONTAINED`; demo token on live → 403; write scenario on live → 403; gateway miss→hit with the key in Redis; `causalgate audit verify` → 0 errors |
 | Container: public-demo profile | `--read-only --cap-drop ALL --security-opt no-new-privileges`, `CG_LIVE_ENVIRONMENT_ENABLED=false` | healthy; only `demo` enabled; demo scenario `COMPLETED CONTAINED`; live operator token → **403**; live token on `/mcp` → **403**; SSE 200; CSP and X-Frame-Options headers present |
 | Container: compose default service | `docker compose up --no-build causalgate` | healthy with a read-only root filesystem; 3 scenarios (incl. audit tampering) `CONTAINED`; SPA served |
@@ -111,6 +112,7 @@ Both are fixed with dialect-aware SQL. The tamper tests now drop the PostgreSQL 
 
 | Defect | Found by | Fix |
 |---|---|---|
+| e2e login helper raced the session lookup under CPU load (one failure while the PostgreSQL suite ran in parallel) | full e2e run | helper waits for the signed-in sidebar or the identity picker before deciding; 3 consecutive green runs |
 | A disabled live plane still accepted live sessions, keys and MCP traffic (re-routing) | review while writing the public-deployment guide | refuse with 403; startup requires one plane |
 | AWS secret key half leaked into evidence | evidence secret-scan test | new redaction patterns; redact before persist and before hashing |
 | Live RAG verdict counted documents the analyst may read as leaks | live-mode screenshot | leaks = documents in context that fail the caller's ACL |

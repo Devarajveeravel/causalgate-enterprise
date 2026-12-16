@@ -1,7 +1,7 @@
 # Implementation completion report
 
 **Project:** CausalGate Enterprise · **Author:** Devaraj Veeravel · **Releases:** v1.0.0 (2026-12-16) and the v1.1 Scenario Demonstration Engine update (2026-12-17)
-**Source commit:** recorded in `RELEASE_MANIFEST.json` inside the release ZIP. The report is part of the commit, so it cannot contain its own hash. Application code was verified at `26b0660` (v1.1).
+**Source commit:** recorded in `RELEASE_MANIFEST.json` inside the release ZIP. The report is part of the commit, so it cannot contain its own hash. Code verified at `db61d4c` (v1.1.0).
 **Release checksum:** in the `.sha256` file next to the ZIP. A ZIP cannot contain its own checksum.
 
 ## 0. v1.1 update: Scenario Demonstration Engine, Demo/Live environments, verified deployment paths
@@ -13,7 +13,7 @@
 | Frontend | Scenario Center (library, detail, control center, comparison, fix, replay, trace, log, performance), full-screen Interview Mode with guided execution, environment switch with confirmation and operator-only live sessions, benchmark harness UI, route-level code splitting, a mobile layout without overflow, and a static demo with recorded executions of all 19 scenarios |
 | Verification closed since v1.0 | **Docker image built and run** (from locally bootstrapped base images); **PostgreSQL 16 + pgvector**: the full suite passes; **real Redis**: integration test and container. The `docker compose` default service runs with a read-only root filesystem. |
 | Tests | 266 backend (also on PostgreSQL) · 93% coverage · 18 + 3 browser tests · Attack Lab 51/51 · benchmark and load test re-run |
-| Defects found and fixed | 13, each with a regression test (TEST_REPORT §6), including two security issues (disabled-environment re-routing, AWS secret leakage into evidence) |
+| Defects found and fixed | 14, each with a regression test or a stability fix (TEST_REPORT §6), including two security issues (disabled-environment re-routing, AWS secret leakage into evidence) |
 | Still not executed | Official Docker Hub base images, the LLM-judge baseline, Kubernetes, GitHub-hosted CI, Vercel itself, a real Jira, real LLM providers |
 
 The sections below describe the v1.0 baseline. Where v1.1 changed a status, the row says so.
