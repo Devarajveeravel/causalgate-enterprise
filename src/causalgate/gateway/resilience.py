@@ -173,7 +173,7 @@ class ExactCache:
         return len(self._data)
 
 
-class RedisExactCache(ExactCache):  # pragma: no cover - exercised only with the optional redis profile
+class RedisExactCache(ExactCache):
     """Same semantics backed by Redis (optional deployment profile)."""
 
     def __init__(self, url: str, ttl_s: float = 3600.0):

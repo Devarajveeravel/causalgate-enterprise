@@ -1,6 +1,6 @@
 # Test report
 
-**Date:** 2026-12-16 · **Code under test:** commit `3319142` (application code is unchanged in later commits, which add documentation, results and packaging only) · **Environment:** Linux, Intel Xeon @ 2.10 GHz × 2 vCPU, 8.41 GB RAM, Python 3.12.3, Node 22, system Chrome for Playwright.
+**Date:** 2026-12-16 · **Code under test:** commit `55eeade` for tests, lint, types, e2e and the Attack Lab; commit `3319142` for the benchmark and load test (the only application change between them is the Content-Security-Policy header and its test) · **Environment:** Linux, Intel Xeon @ 2.10 GHz × 2 vCPU, 8.41 GB RAM, Python 3.12.3, Node 22, system Chrome for Playwright.
 
 Each line below records a command that was actually executed and its actual result.
 
@@ -8,13 +8,13 @@ Each line below records a command that was actually executed and its actual resu
 
 | Check | Command | Result |
 |---|---|---|
-| Backend tests | `python -m pytest -o addopts="" -q -p no:cacheprovider` | **200 passed** in 25.56 s, 0 failed, 0 skipped |
-| Coverage | `pytest --cov=causalgate` | **92%** (6546 statements, 531 missed) |
-| Lint | `ruff check` and `ruff format --check` on src, tests, scripts, evals | clean (89 files) |
+| Backend tests | `python -m pytest -o addopts="" -q -p no:cacheprovider` | **201 passed** in 24.03 s, 0 failed, 0 skipped |
+| Coverage | `pytest --cov=causalgate` | **92%** (6550 statements, 531 missed) |
+| Lint | `ruff check` and `ruff format --check` on src, tests, scripts, evals | clean (90 files) |
 | Types (Python) | `mypy src` | `Success: no issues found in 62 source files` |
 | Types (TypeScript) | `tsc --noEmit` | clean |
 | Frontend build | `npm run build` and `npm run build:static` | OK |
-| End-to-end | `npx playwright test` (Chrome) | **11/11 passed** in 35.1 s |
+| End-to-end | `npx playwright test` (Chrome) | **11/11 passed** in 30.7 s |
 | Security regression | `causalgate attack-lab` | **51/51 passed**: 39/39 malicious stopped, 0/12 benign false positives |
 | Benchmark | `causalgate bench` | completed; run `bench_20261216T124125Z_12a1`; baseline C NOT EXECUTED (Ollama unreachable) |
 | Load test | `scripts/load_test.py --clients 50` | completed; 0 errors in all phases; 1 of 5 latency targets not met (see below) |
@@ -26,14 +26,14 @@ Each line below records a command that was actually executed and its actual resu
 | Production mode smoke | production env with external keys: `init`, `serve`, `auth issue-token`, `/ready`, demo login | ready; token works; demo login returns 403; security headers present |
 | **Docker image build** | `docker build` | **Not executed**: registry blocked by the sandbox network proxy (HTTP 403) |
 
-## Backend test inventory (200)
+## Backend test inventory (201)
 
 | File | Tests |
 |---|---|
 | `test_security_primitives.py` | 66 |
 | `test_engine_and_trajectory.py` | 22 |
 | `test_resolveops.py` | 21 |
-| `test_api.py` | 18 |
+| `test_api.py` | 19 |
 | `test_mcp.py` | 17 |
 | `test_rag.py` | 15 |
 | `test_governance_replay.py` | 15 |
@@ -42,7 +42,7 @@ Each line below records a command that was actually executed and its actual resu
 
 ## End-to-end tests (11)
 
-1. every navigation page renders without errors
+1. every navigation page renders without errors (fails on page errors and CSP violations)
 2. ResolveOps resolves a damaged-item refund with a policy citation
 3. refund above threshold needs an independent approver, then resumes
 4. attack lab executes every scenario against the live engine

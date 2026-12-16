@@ -148,7 +148,7 @@ src/causalgate/   gateway/ mcp_gate/ agent/ rag/ governance/ recorder/ resolveop
 web/              React dashboard (11 pages), Playwright e2e, Vercel config, recorded static-demo data
 evals/            200-scenario dataset + latest benchmark outputs (JSON, CSV, Markdown, charts)
 scripts/          load_test.py, export_static_demo.py, verify_container_stages.sh, package_release.py
-tests/            200 backend tests (unit, integration, protocol, HTTP, CLI)
+tests/            201 backend tests (unit, integration, protocol, HTTP, CLI)
 docs/             architecture, threat model, PRD, ADRs, governance mapping, rollout/ROI, deployment, testing,
                   benchmark report, limitations, interview guide, final reports
 k8s/  .github/    deployment manifests and CI

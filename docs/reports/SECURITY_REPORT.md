@@ -1,6 +1,6 @@
 # Security report
 
-**Scope:** CausalGate Enterprise v1.0 (commit `3319142`), all five planes, HTTP API, MCP gateway and dashboard. **Method:** threat modelling (THREAT_MODEL.md), 51 executable Attack Lab scenarios, a 200-scenario four-way benchmark, 200 automated tests, dependency audits, and review of defects found during the build. This is a self-assessment by the author, **not** an independent penetration test or certification.
+**Scope:** CausalGate Enterprise v1.0 (commit `55eeade`), all five planes, HTTP API, MCP gateway and dashboard. **Method:** threat modelling (THREAT_MODEL.md), 51 executable Attack Lab scenarios, a 200-scenario four-way benchmark, 201 automated tests, dependency audits, and review of defects found during the build. This is a self-assessment by the author, **not** an independent penetration test or certification.
 
 ## 1. Results
 
@@ -39,7 +39,7 @@ Rule-based detectors can be evaded by novel or non-English phrasing. Quoted atta
 - Production refuses to start without externally supplied session, audit-HMAC and checkpoint keys (verified by running it).
 - Demo login returns 403 when demo mode is off (verified).
 - `/api/settings` exposes no secrets; virtual keys stored hashed and shown once; provider keys never serialized.
-- Security headers on every API response, set by the ASGI middleware: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`. No Content-Security-Policy is set yet (a gap; add one at the ingress or in the middleware).
+- Security headers on every API response, set by the ASGI middleware: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and a strict `Content-Security-Policy` (`default-src 'self'`, no inline scripts, `frame-ancestors 'none'`, `object-src 'none'`; styles allow `'unsafe-inline'` because the chart library sets inline styles). FastAPI's `/docs` and `/redoc` are exempt because they load Swagger UI from a CDN; disable them in production if not needed. The e2e suite fails on any CSP violation.
 - MCP endpoint requires a bearer token and validates Origin, Host and protocol version before the SDK handles the request.
 - Container (by recipe and compose/k8s config): non-root UID 10001, read-only root filesystem, all capabilities dropped, `no-new-privileges`, k8s seccomp `RuntimeDefault` and a NetworkPolicy.
 - No real secrets, keys or personal data in the repository; all data is synthetic (`example.com` domains, fictional people, canary strings).

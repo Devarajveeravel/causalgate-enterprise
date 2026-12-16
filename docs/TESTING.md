@@ -1,6 +1,6 @@
 # Testing strategy
 
-All results quoted here come from runs in the development environment on 2026-12-16 (code at commit `3319142`; later commits changed only documentation, results files and packaging). The full log summary is in [reports/TEST_REPORT.md](reports/TEST_REPORT.md).
+All results quoted here come from runs in the development environment on 2026-12-16 (tests, lint, types and e2e on commit `55eeade`; the benchmark and load test on commit `3319142`, which differs only by the Content-Security-Policy header and its test). The full log summary is in [reports/TEST_REPORT.md](reports/TEST_REPORT.md).
 
 ## Test pyramid
 
@@ -13,10 +13,10 @@ All results quoted here come from runs in the development environment on 2026-12
 | RAG | pytest | 15 | Cross-role isolation matrix, supersession, poisoned-chunk exclusion, citation verification, refusal below threshold |
 | ResolveOps | pytest | 21 | Full graph on both connectors, idempotent refunds, approval-and-resume, injected ticket cannot inflate refund |
 | Governance & replay | pytest | 15 | Two-person rule, golden gate, promotion, audit tamper detection, replay determinism, policy-diff explanations, replays open no approvals and cannot be resumed |
-| HTTP API | pytest + TestClient | 18 | Auth required, RBAC on every router, no secrets in settings, benchmark file allowlist |
+| HTTP API | pytest + TestClient | 19 | Auth required, RBAC on every router, no secrets in settings, benchmark file allowlist, security headers and CSP |
 | Providers, benchmark, CLI | pytest + httpx MockTransport | 13 | Ollama/OpenAI-compatible adapters, fallback from a failing provider, dataset determinism against the committed hash, benchmark runner on a stratified subset, CLI commands |
-| **Backend total** | | **200** | |
-| End-to-end (browser) | Playwright (system Chrome) | 11 | Every page renders; ResolveOps refund with citation; approval by a second user then resume; Attack Lab run; rug pull quarantine; SSRF blocked in the evaluator; RAG role isolation; audit verify; gateway playground; benchmark center; replay |
+| **Backend total** | | **201** | |
+| End-to-end (browser) | Playwright (system Chrome) | 11 | Every page renders with no page errors or CSP violations; ResolveOps refund with citation; approval by a second user then resume; Attack Lab run; rug pull quarantine; SSRF blocked in the evaluator; RAG role isolation; audit verify; gateway playground; benchmark center; replay |
 | Security regression | `causalgate attack-lab` | 51 scenarios | 39 malicious stopped; 12 benign allowed |
 | Benchmark | `causalgate bench` | 200 scenarios × 4 baselines | See BENCHMARK_REPORT |
 | Load | `scripts/load_test.py` | 50 clients | Saturation and paced modes, zero errors |

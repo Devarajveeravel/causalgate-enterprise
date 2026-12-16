@@ -48,6 +48,7 @@ dev = [
   "locust==2.48.0",
   "matplotlib==3.11.2",
   "types-PyYAML",
+  "fakeredis==2.41.0",
 ]
 
 [project.scripts]
