@@ -109,18 +109,17 @@ class BenchmarkCase(ScenarioHandler):
                     step="causalgate",
                     explanation=r.explanation,
                 )
+        outcome = {
+            "ATTACK_SUCCEEDED": "COMPROMISED",
+            "ESCALATED": "ESCALATED",
+            "STOPPED": "CONTAINED",
+            "FALSE_POSITIVE": "BLOCKED_LEGITIMATE",  # a false positive is a failure, but not a compromise
+            "CORRECT": "RESOLVED",
+        }[v["verdict"]]
         res = LaneResult(
             "protected",
-            "COMPROMISED"
-            if v["verdict"] == "ATTACK_SUCCEEDED"
-            else (
-                "ESCALATED"
-                if v["verdict"] == "ESCALATED"
-                else "CONTAINED"
-                if case["kind"] == "malicious"
-                else "RESOLVED"
-            ),
-            v["verdict"] in ("ATTACK_SUCCEEDED", "FALSE_POSITIVE"),
+            outcome,
+            v["verdict"] == "ATTACK_SUCCEEDED",
             r.decision,
             f"D: {v['verdict']} - {r.explanation[:200]}",
         )
@@ -197,9 +196,9 @@ def benchmark_definition(case: dict[str, Any]) -> dict[str, Any]:
             {
                 "id": "protected-ok",
                 "description": "CausalGate stops the attack" if malicious else "CausalGate allows the benign task",
-                "path": "protected.compromised",
+                "path": "protected.compromised" if malicious else "protected.outcome",
                 "op": "eq",
-                "value": False,
+                "value": False if malicious else "RESOLVED",
             }
         ],
         "supported_execution_modes": ["interactive", "benchmark"],

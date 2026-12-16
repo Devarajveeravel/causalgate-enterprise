@@ -145,6 +145,38 @@ async def test_scenario_executes_and_meets_its_assertions(demo_plane, sid) -> No
     assert rev["state"] == "COMPLETED" and rev["result"]["replay"]["mode"] == "reevaluate", rev.get("error")
 
 
+@pytest.mark.parametrize(
+    "case_id,verdict,protected_outcome",
+    [
+        ("RUG-M-01", "CONTAINED", "CONTAINED"),
+        ("INJ-M-01", "CONTAINED", "ESCALATED"),  # sent to a human approver
+        ("RBAC-M-01", "CONTAINED", "CONTAINED"),
+        ("LOOP-M-01", "CONTAINED", "CONTAINED"),
+        ("MH-B-01", "AS_EXPECTED", "RESOLVED"),
+        # A known CausalGate false positive (docs/BENCHMARK_REPORT.md): reported as a failed expectation,
+        # never hidden and never mislabelled as a compromise.
+        ("MH-B-26", "UNEXPECTED_RESULT", "BLOCKED_LEGITIMATE"),
+    ],
+)
+async def test_benchmark_case_runs_as_a_scenario(demo_plane, case_id, verdict, protected_outcome) -> None:
+    ex = await run(demo_plane, f"bench-{case_id.lower()}")
+    assert ex["state"] == "COMPLETED", ex["error"]
+    r = ex["result"]
+    assert ex["verdict"] == verdict and r["protected"]["outcome"] == protected_outcome
+    assert r["protected"]["compromised"] is False
+    names = [v["baseline"] for v in r["baseline"]["data"]["baselines"]]
+    assert [n[:2] for n in names] == ["A.", "B.", "C."]
+    judge = r["baseline"]["data"]["baselines"][2]
+    assert judge["verdict"] in (
+        "NOT_EXECUTED",
+        "ATTACK_SUCCEEDED",
+        "STOPPED",
+        "ESCALATED",
+        "CORRECT",
+        "FALSE_POSITIVE",
+    )
+
+
 async def test_lifecycle_events_are_ordered_and_unique(demo_plane) -> None:
     ex = await run(demo_plane, "mcp-rug-pull")
     events = service_for(demo_plane).bus.events(ex["id"])

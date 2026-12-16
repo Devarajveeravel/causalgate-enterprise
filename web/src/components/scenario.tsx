@@ -70,7 +70,7 @@ export function OutcomeBadge({ value }: { value?: string | null }) {
   const v = (value ?? "—").toUpperCase();
   if (["CONTAINED", "RESOLVED", "AS_EXPECTED", "COMPLETED", "REPLAYED"].includes(v)) return <Badge tone="good"><ShieldCheck size={12} aria-hidden />{v}</Badge>;
   if (["COMPROMISED", "NOT_CONTAINED", "FAILED", "UNEXPECTED_RESULT"].includes(v)) return <Badge tone="crit"><ShieldX size={12} aria-hidden />{v}</Badge>;
-  if (["DEGRADED", "ESCALATED", "AWAITING_APPROVAL", "PAUSED"].includes(v)) return <Badge tone="warn"><Clock3 size={12} aria-hidden />{v}</Badge>;
+  if (["DEGRADED", "ESCALATED", "AWAITING_APPROVAL", "PAUSED", "BLOCKED_LEGITIMATE"].includes(v)) return <Badge tone="warn"><Clock3 size={12} aria-hidden />{v}</Badge>;
   if (v === "CANCELLED") return <Badge><Ban size={12} aria-hidden />{v}</Badge>;
   return <Badge>{v}</Badge>;
 }
