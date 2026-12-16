@@ -6,12 +6,24 @@ Every path below runs without paid services. Commands are given exactly. Where a
 |---|---|
 | Local (venv + npm) | **Yes**: tests, e2e, load test, benchmark all ran this way |
 | Production mode with external keys (local) | **Yes**: init, token issuance, `/ready`, demo login refused (403) |
-| Container stages (`scripts/verify_container_stages.sh`) | **Yes**: clean `npm ci` build, non-editable wheel install with migrations, runtime as an unprivileged user with read-only app dir, HEALTHCHECK command, `/ready`, SPA, a ResolveOps run |
+| `docker build` (real image) | **Yes, with substitute base images.** Docker Hub is blocked here, so the image was built with `--build-arg PYTHON_IMAGE/NODE_IMAGE` pointing at locally bootstrapped Ubuntu 24.04 + CPython 3.12 and Node 22 images (§2.1). The official base images were not pulled. |
+| Running the image | **Yes**: `CG_ENV=production` with external keys against PostgreSQL 16 + Redis 7 (healthy, uid 10001, demo + live scenarios, gateway cache hit in Redis, audit chain verified). It refuses to start without keys. |
+| `docker compose up` (default service) | **Yes** with `--no-build` on the locally built image: read-only root FS, `cap_drop: ALL`, `no-new-privileges`, healthy, scenarios run |
 | `docker compose config` (all profiles) | **Yes**: valid |
-| `docker build` / `docker compose up` | **No**: Docker Hub was blocked by the sandbox network proxy, so base images could not be pulled. Run it where the registry is reachable. |
-| PostgreSQL + pgvector profile | **No**: migrations and the compose profile exist; not executed |
+| PostgreSQL 16 + pgvector | **Yes**: full test suite (`make test-postgres`) and the production container on a real server. The compose `postgres` profile image itself was not pulled. |
+| Redis | **Yes**: integration test and production container against a real Redis 7 |
 | Kubernetes manifest | **No**: manifest provided; not applied to a cluster |
-| Vercel static demo | Built locally (`npm run build:static`); not deployed to Vercel from here |
+| Vercel static demo | Built locally (`npm run build:static`) and served with the same rewrites/headers by `npm run preview:static` (3 browser tests). Not deployed to Vercel from here. |
+
+## 0. Choosing a public deployment profile
+
+| Profile | What the public sees | Settings | Risk |
+|---|---|---|---|
+| **A. Static showcase** (recommended for a public link) | The full dashboard and Scenario Center with recorded executions of all 19 scenarios; actions disabled | Vercel, `web/` (§5) | No backend, no secrets, nothing to attack |
+| **B. Public interactive demo** | Anyone can pick a demo identity and run scenarios in the isolated demo workspace | `CG_LIVE_ENVIRONMENT_ENABLED=false`, demo enabled, production keys, rate limiting at the proxy | Demo workspace only. Live sessions, live virtual keys and live MCP traffic are refused (403). Executions are bounded (3 concurrent per plane, 500 retained). Add proxy rate limits against abuse. |
+| **C. Internal deployment** | Operators use the live plane with operator-issued sessions; the demo workspace is optional | `CG_ENV=production`, `CG_DEMO_ENVIRONMENT_ENABLED=false` or keep it for training, SSO proxy | Standard production checklist (§3) |
+
+The demo workspace is a separate control plane (own SQLite database, keys and MCP servers), and its tokens are rejected by the live plane. Anyone who signs in to the demo can act as any *demo* identity, including the demo admin, but only inside that synthetic workspace.
 
 ## 1. Local (recommended first run)
 
@@ -66,6 +78,25 @@ docker compose --profile ollama up --build      # adds Ollama on :11434
 
 The app container runs as UID 10001 with a read-only root filesystem, `no-new-privileges` and all capabilities dropped. Data lives in the `cg-data` volume.
 
+### 2.1 Building without Docker Hub (air-gapped or mirror-only hosts)
+
+The Dockerfile takes its base images as build arguments; the defaults are the official `node:22-bookworm-slim` and `python:3.12-slim-bookworm`. Where those cannot be pulled:
+
+```bash
+sudo make docker-local-base      # debootstrap Ubuntu 24.04 + CPython 3.12 (from the Ubuntu archive) and copy the host Node 22,
+                                 # then: docker build --build-arg NODE_IMAGE=cg-local/node:22-noble \
+                                 #                     --build-arg PYTHON_IMAGE=cg-local/ubuntu-python:3.12-noble ...
+```
+
+Behind a TLS-intercepting proxy, pass its CA as a BuildKit secret. It is mounted only for the download steps and never written to a layer:
+
+```bash
+BUILD_CA=/path/to/proxy-ca.pem make docker-local-base
+# equivalent: docker build --network host --build-arg HTTPS_PROXY=$HTTPS_PROXY --secret id=build_ca,src=/path/to/proxy-ca.pem ...
+```
+
+The Python dependencies are installed with `-c requirements.lock`, so the image uses the exact pinned versions.
+
 **Using Ollama for real models (and benchmark baseline C):** the profile starts Ollama but does not switch the app to it. Pull a model and enable the provider:
 
 ```bash
@@ -96,6 +127,12 @@ causalgate auth issue-token priya.approver --ttl-minutes 60   # operator-issued 
 
 `causalgate init` also seeds the synthetic demo dataset. For a real deployment, remove or replace the seeded users and knowledge base. There is no built-in SSO; put an authenticating reverse proxy in front, or extend `auth.py` (see LIMITATIONS).
 
+**Environments.** `CG_LIVE_ENVIRONMENT_ENABLED` (default `true`) and `CG_DEMO_ENVIRONMENT_ENABLED` (default: follows `CG_DEMO_MODE`) select the planes. At least one must be on. A credential for a disabled plane is refused, never re-routed. Live scenario runs additionally need `CG_LIVE_SCENARIOS_ENABLED=true` (default) and the `scenarios:run_live` permission. Engine limits: `CG_SCENARIO_TIMEOUT_S` (90), `CG_SCENARIO_MAX_CONCURRENT` (3), `CG_SCENARIO_SANDBOX_RETENTION` (30), `CG_SCENARIO_MAX_EVENTS` (2000), `CG_SCENARIO_EXECUTION_RETENTION` (0 = keep all on live; the demo workspace keeps 500).
+
+```bash
+causalgate auth issue-token sam.security --env live --ttl-minutes 60   # live operator session (paste into Login → Live)
+```
+
 Production checklist: externalized keys · demo mode off · Origin/Host allowlists · TLS at the ingress · Postgres with backups · signed checkpoints exported to write-once storage · per-tool egress allowlists · `CG_SSRF_RESOLVE_DNS=true` with an egress proxy · approver role assignments reviewed.
 
 ## 4. Kubernetes
@@ -116,20 +153,22 @@ The manifest uses one replica because SQLite is single-writer. For more replicas
 ## 5. Vercel static demo (free, no backend, no secrets)
 
 ```bash
-make static-demo        # records 44 API responses from a seeded run, then builds web/dist with VITE_STATIC_DEMO=true
+make static-demo        # records 328 API responses from a seeded run (incl. one real execution of each of the 19
+                        # scenarios, a replay and a benchmark run), then builds web/dist with VITE_STATIC_DEMO=true
+(cd web && npm run preview:static)   # serve dist exactly like vercel.json (rewrites + headers) on :4180
 ```
 
-Deploy `web/` as a Vercel project. `web/vercel.json` sets `buildCommand: npm run build:static`, `outputDirectory: dist`, SPA rewrites and security headers. The site shows a banner explaining that every view is recorded data and actions are disabled.
+Deploy `web/` as a Vercel project (framework preset "Other", root directory `web`). `web/vercel.json` sets `buildCommand: npm run build:static`, `outputDirectory: dist`, the SPA rewrite and security headers (CSP, HSTS, `X-Frame-Options: DENY`, `nosniff`, referrer and permissions policies, immutable caching for hashed assets). The site shows a banner explaining that every view is recorded data and actions are disabled.
 
 **Frontend on Vercel with a live backend:** build with `VITE_API_BASE_URL=https://<your-backend>` (without `VITE_STATIC_DEMO`) and add the Vercel origin to `CG_CORS_ORIGINS` and `CG_MCP_ALLOWED_ORIGINS` on the backend.
 
 ## 6. Hosting the backend at low or no cost
 
-Any host that runs a container with a persistent volume works (a small VM, a container platform with a free or hobby tier, or a home server behind a tunnel). Free tiers change often and may sleep idle containers or wipe ephemeral disks; check the provider's current terms. SQLite needs a **persistent volume**, otherwise the audit chain and data are lost on restart. Do not run with `CG_DEMO_MODE=true` on a public URL: anyone could sign in as any identity.
+Any host that runs a container with a persistent volume works (a small VM, a container platform with a free or hobby tier, or a home server behind a tunnel). Free tiers change often and may sleep idle containers or wipe ephemeral disks; check the provider's current terms. SQLite needs a **persistent volume**, otherwise the audit chain and data are lost on restart. For a public URL use profile A or B (§0): never expose the live plane with demo identities. The demo identity picker only ever issues demo-workspace sessions, which the live plane rejects.
 
 ## 7. CI
 
-`.github/workflows/ci.yml`: backend (ruff, mypy, pytest with coverage, pip-audit, attack lab, benchmark with `--no-judge`), frontend (typecheck, build, static build, npm audit), e2e (Playwright), docker (image build). The workflow has not been run on GitHub from this environment; every individual command in it was run locally.
+`.github/workflows/ci.yml`: backend (ruff, mypy, pytest with coverage, pip-audit, attack lab, benchmark with `--no-judge`), postgres-redis (the full suite against `pgvector/pgvector:pg16` and `redis:7` service containers), frontend (typecheck, build, static build, npm audit), e2e (Playwright on the backend, then on the static build), docker (image build, health, and a scenario execution inside the container). The workflow has not been run on GitHub from this environment; every individual command in it was run locally.
 
 ## 8. Verifying a deployment
 

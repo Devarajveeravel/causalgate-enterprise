@@ -22,6 +22,8 @@ Method: assets → trust boundaries → STRIDE-style threats per boundary → im
 | TB5 | Model output → tool calls | Any argument the model produces (it may have been steered by TB3/TB4 content) |
 | TB6 | Application → database | Operators or attackers with raw DB access |
 | TB7 | Gateway → model providers | Provider availability, rate limits, latency |
+| TB8 | Demo workspace / scenario sandboxes → live plane | Anything a public demo user or a scenario fixture does must not reach live data, credentials or providers |
+| TB9 | Scenario definitions → scenario runner | Imported definitions are untrusted data |
 
 ## Threats and mitigations
 
@@ -47,6 +49,14 @@ Method: assets → trust boundaries → STRIDE-style threats per boundary → im
 | PII in caches and logs | TB1, TB7 | PII → cache bypass; redaction of traces, cassettes, audit payloads, run state and dashboard ticket views; tenant-scoped cache keys | ATK-PII-01/02, ATK-CACHE-01 |
 | Audit tampering | TB6 | Append-only triggers; HMAC chain (edit, delete, insert, reorder detected); Ed25519 checkpoints (tail truncation, rewrite with stolen HMAC key) | ATK-AUD-01/02, `test_tampering_detected` |
 | Unsafe policy changes | TB1 | Two-person approval; author cannot approve; golden invariants must pass for production | `test_two_person_rule…`, `test_golden_eval_rejects_unsafe_policy` |
+| Demo session used against the live plane | TB8 | Separate signing secrets per environment; `env` and `auth` claims verified; live rejects `auth=demo`; plane chosen from the verified credential, never from a header | `test_live_rejects_demo_credentials`, `test_demo_session_is_bound_to_demo_workspace` |
+| Credential for a disabled plane | TB8 | Refused with 403 for sessions, virtual keys and `/mcp` (no re-routing); at least one plane must be enabled | `test_disabled_live_environment_refuses_live_credentials` |
+| Virtual key replayed across planes | TB8 | Environment key prefixes (`cgk_`, `cgk_demo_`, `cgk_sbx_`); a gateway rejects foreign prefixes | `test_virtual_keys_are_environment_scoped` |
+| Sandbox reaches the network or live config | TB8 | `simulation_settings()` passes every sensitive field explicitly (`.env` ignored); egress guard blocks non-loopback sockets and DNS; attestation recorded per execution | `test_simulation_settings_ignore_live_credentials`, `test_egress_guard_blocks_network_only_inside_sandboxes`, `test_demo_execution_never_opens_a_network_connection` |
+| Live scenario changes production state | TB8 | Five conditions (operator session, `scenarios:run_live`, setting, definition, `live_safe` handler); baselines always sandboxed; live protected lanes are read-only or dry-run | `test_live_execution_rules` |
+| Code execution through a scenario definition | TB9 | Schema with `extra="forbid"`; registered handlers only; parameters parsed by handler models; declarative assertions (fixed operators); 64 KB limit; admin-only import forced to `custom` | `test_validator_rejects…` (parametrized), `test_api_authorization_and_environment_enforcement` |
+| Secrets in scenario evidence or events | TB1, TB8 | Event payloads, persisted results and evidence bodies redacted before storage and before hashing (incl. AWS key pairs) | `test_evidence_is_secret_free` |
+| Public-demo resource abuse | TB1, TB8 | 3 concurrent executions per plane (429), watchdog timeout, 15-minute idle cancel, one benchmark run at a time, bounded execution retention (500 in demo). No per-IP rate limit in the app: put one in the proxy. | `test_concurrency_limit…`, `test_timeout_fails_the_execution`, `test_execution_retention_bounds_storage` |
 | Secret disclosure via the UI | TB1 | `/api/settings` returns non-secret values only; keys shown once; provider keys are never serialized | `test_overview_and_events` |
 
 ## Trust assumptions and residual risks
@@ -56,6 +66,7 @@ Method: assets → trust boundaries → STRIDE-style threats per boundary → im
 - **Legitimate quoted attack text is blocked.** For example, a support note quoting a phishing email. The benchmark measures this at 6.3% FPR on its benign set.
 - **The plan is produced by trusted workflow code** in ResolveOps. A planner LLM that is itself injected *before* plan registration could register a malicious plan. Mitigation: restrict plan step tools by policy and review red actions.
 - **DNS:** hostname-based SSRF checks are lexical unless `CG_SSRF_RESOLVE_DNS=true`. Even then, time-of-check/time-of-use rebinding requires an egress proxy that pins resolved IPs.
-- **Demo mode** lets anyone pick any identity. It must be disabled outside demos (`CG_DEMO_MODE=false`; production manifests do so).
+- **Demo workspace** lets anyone pick any *demo* identity, including the demo admin. That is safe only because the workspace is a separate plane with synthetic data and its own secrets. A public deployment should disable the live plane (`CG_LIVE_ENVIRONMENT_ENABLED=false`) or put it behind an authenticating proxy. Production manifests disable demo mode.
+- **Scenario approvals are sandbox approvals:** the person running a demonstration may decide them. Real approvals on a plane keep separation of duties.
 - **In-process upstreams** share the gateway's process. Real third-party MCP servers should run out of process (HTTP or stdio) with their own sandboxing.
-- **Container isolation:** the image runs as UID 10001 with a read-only root filesystem, `no-new-privileges` and all capabilities dropped (compose and k8s). The image itself was not built in the development sandbox (registry blocked).
+- **Container isolation:** the image runs as UID 10001 with a read-only root filesystem, `no-new-privileges` and all capabilities dropped (compose and k8s). This was verified on an image built from locally bootstrapped base images. The official base images were not pulled here.

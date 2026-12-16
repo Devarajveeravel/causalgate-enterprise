@@ -59,6 +59,7 @@ class _Running:
         self.active_s = 0.0
         self.idle_s = 0.0
         self.timeout_reason: str | None = None
+        self.started = False  # set when _run is entered; a task cancelled before that would skip all cleanup
 
 
 def _iso(d: datetime | None) -> str | None:
@@ -350,7 +351,9 @@ class ScenarioService:
         run.control.resume()
         if run.control.approval_future and not run.control.approval_future.done():
             run.control.approval_future.set_result("rejected")
-        if run.task and not run.task.done():
+        if run.task and not run.task.done() and run.started:
+            # Not started yet: the cooperative flag is enough, and _run then records CANCELLED and cleans up.
+            # Cancelling an unstarted task would skip _run entirely and leave the execution stuck in CREATED.
             run.task.cancel()
 
     async def _lane(
@@ -441,6 +444,7 @@ class ScenarioService:
         principal: Principal,
     ) -> None:
         run = self.running[exec_id]
+        run.started = True
         control = run.control
         t0 = time.perf_counter()
         self._update(exec_id, started_at=datetime.now(UTC))
@@ -453,6 +457,8 @@ class ScenarioService:
         error: str | None = None
         try:
             # ---------------------------------------------------------- VALIDATING
+            if control.cancelled:  # cancelled before the task got its first turn
+                raise ExecutionCancelled()
             self._set_state(exec_id, "VALIDATING", None)
             handler = HANDLERS.get(d.handler)
             if handler is None:

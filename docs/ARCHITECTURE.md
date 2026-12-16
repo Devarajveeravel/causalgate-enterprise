@@ -1,6 +1,6 @@
 # Architecture
 
-CausalGate is a modular monolith: one FastAPI process with logically separated planes, one database, and in-process MCP upstreams for the demo connectors. That gives the smallest deployable unit that still shows every control. Planes talk through the `Container` (`src/causalgate/container.py`), never through globals, so each can be tested in isolation and split out later. See ADR-001.
+CausalGate is a modular monolith: one FastAPI process with logically separated planes, one database per environment (live, and an optional isolated demo workspace), and in-process MCP upstreams for the demo connectors. That gives the smallest deployable unit that still shows every control. Planes talk through the `Container` (`src/causalgate/container.py`), never through globals, so each can be tested in isolation and split out later. See ADR-001.
 
 ## Component map
 
@@ -13,6 +13,8 @@ CausalGate is a modular monolith: one FastAPI process with logically separated p
 | `governance/` | D | `registry.py` (versioned registries and per-environment deployments), `proposals.py` (two-person approval, golden evaluation, promotion), `audit.py` (HMAC chain, Ed25519 checkpoints, verification) |
 | `recorder/` | D | `traces.py` (runs, steps, cassettes with keyed input hashes), `replay.py` (offline replay, comparison, step re-evaluation, Markdown reports) |
 | `resolveops/` | E | `connectors/` (contract + SQLite), `mock_jira.py` (Jira-shaped REST API + HTTP connector), `mcp_server.py` (the 4 tools as an SDK `MCPServer`), `workflow.py` (LangGraph graph + resume) |
+| `environments.py` | – | Demo/Live planes (`EnvironmentManager`), credential-based routing, `simulation_settings()`, sandbox factory (template clone), egress guard, isolation attestation, per-environment MCP dispatch |
+| `scenarios/` | – | Interactive Scenario Demonstration Engine: versioned definition schema and registry, 18 registered handlers, execution service (lifecycle, controls, approvals, watchdog), persisted event bus + SSE, comparison/verdict/fix explanation, evidence bundles, replay, benchmark-run harness. See [SCENARIO_ENGINE.md](SCENARIO_ENGINE.md) |
 | `attacklab/` | – | 51 executable scenarios against live components |
 | `bench/` | – | dataset generator, 4 baselines, runner, reports |
 | `api/` | – | HTTP routers; every endpoint checks permissions server-side |
@@ -67,11 +69,33 @@ Proposal (author) → two distinct approvers, author excluded → golden evaluat
 
 Original run → its tool cassettes (redacted responses keyed by an HMAC of the raw arguments) and recorded LLM outputs → the same workflow re-runs with a `CassetteBackend` (no live tools, no approval requests, never resumable), optionally under a different policy or prompt version and with the original `as_of` time → step-aligned comparison with explanations derived from reason codes and the policy diff.
 
+### 6. Scenario execution (Demo and Live)
+
+```mermaid
+sequenceDiagram
+  participant UI as Scenario Center
+  participant API as /api/scenarios
+  participant Svc as ScenarioService (plane of the credential)
+  participant SB as SandboxFactory
+  participant Bus as EventBus (scenario_events)
+  UI->>API: POST /{id}/execute (session token → plane)
+  API->>Svc: authorize (role, environment, live rules) → validate definition snapshot
+  Svc->>SB: clone baseline sandbox (+ protected sandbox in Demo)
+  Svc->>Bus: VALIDATING → INITIALIZING → attestation
+  Svc->>Svc: baseline lane in sandbox (egress guard on)
+  Svc->>Svc: protected lane: real CausalGate services (sandbox in Demo, live plane read-only in Live)
+  Svc->>Bus: steps, interventions, approvals, results, COMPARISON, COMPLETED
+  UI-->>API: GET /{exec}/stream (SSE, resume with Last-Event-ID)
+  API-->>UI: persisted events in seq order
+```
+
+Planes are separate `Container`s with their own database, keys, MCP servers and scenario service. The credential decides the plane; a disabled plane refuses its credentials. Scenario sandboxes are third-class containers (environment `sandbox`) that are never reachable through the API.
+
 ## Data model (main tables)
 
-`users, teams, virtual_keys, usage_records` · `mcp_servers, tool_pins, drift_events, security_events` · `runs, run_steps, cassettes, approval_requests` · `documents, chunks (+ chunks_fts FTS5 / tsvector + chunk_vectors pgvector)` · `registry_versions, deployments, change_proposals, proposal_approvals, golden_eval_runs` · `audit_log (append-only triggers), audit_checkpoints` · `hd_* (SQLite helpdesk), jira_* (mock Jira store)` · `attack_lab_results`.
+`users, teams, virtual_keys, usage_records` · `mcp_servers, tool_pins, drift_events, security_events` · `runs, run_steps, cassettes, approval_requests` · `documents, chunks (+ chunks_fts FTS5 / tsvector + chunk_vectors pgvector)` · `registry_versions, deployments, change_proposals, proposal_approvals, golden_eval_runs` · `audit_log (append-only triggers), audit_checkpoints` · `hd_* (SQLite helpdesk), jira_* (mock Jira store)` · `attack_lab_results` · `scenario_definitions, scenario_executions, scenario_events, scenario_favorites, benchmark_runs`.
 
-Migrations: Alembic `0001` (autogenerated schema) and `0002` (dialect-specific FTS5 / tsvector + pgvector and append-only triggers). `causalgate init` runs them.
+Migrations: Alembic `0001` (autogenerated schema), `0002` (dialect-specific FTS5 / tsvector + pgvector and append-only triggers) and `0003` (scenario engine). `causalgate init` runs them. All three are verified on SQLite and PostgreSQL 16 + pgvector.
 
 ## Concurrency and performance design
 
@@ -89,4 +113,5 @@ Migrations: Alembic `0001` (autogenerated schema) and `0002` (dialect-specific F
 | Container + PostgreSQL/pgvector (`--profile postgres`) | multiple workers, larger corpora |
 | + Redis (`CG_REDIS_URL`) | shared exact cache across replicas |
 | + Ollama (`--profile ollama`) | real local models, LLM-judge baseline |
-| Vercel static demo | read-only recorded snapshot; no backend, no secrets |
+| Vercel static demo | read-only recorded snapshot (including recorded executions of all 19 scenarios); no backend, no secrets |
+| Public interactive demo | demo workspace only (`CG_LIVE_ENVIRONMENT_ENABLED=false`); see DEPLOYMENT §0 |

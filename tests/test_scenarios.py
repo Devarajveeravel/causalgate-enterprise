@@ -330,6 +330,19 @@ async def test_concurrent_executions_are_isolated(demo_plane) -> None:
 
 
 # ------------------------------------------------------------------ replay
+async def test_concurrency_limit_rejects_excess_executions(demo_plane) -> None:
+    demo_plane.settings.scenario_max_concurrent = 1
+    svc = service_for(demo_plane)
+    first = await svc.execute("semantic-infinite-loop", admin(), environment="demo", options={"step_mode": True})
+    with pytest.raises(ScenarioError) as e:
+        await svc.execute("mcp-rug-pull", admin(), environment="demo", options={})
+    assert e.value.code == "BUSY" and e.value.status == 429
+    svc.cancel(first["id"], admin())
+    assert (await svc.wait(first["id"]))["state"] == "CANCELLED"
+    done = await run(demo_plane, "mcp-rug-pull")  # capacity is released when an execution ends
+    assert done["state"] == "COMPLETED"
+
+
 async def test_replay_modes(demo_plane) -> None:
     svc = service_for(demo_plane)
     orig = await run(demo_plane, "resolveops-normal-workflow")
