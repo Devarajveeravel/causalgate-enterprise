@@ -140,6 +140,8 @@ class ScenarioService:
                 .order_by(ScenarioExecution.created_at.desc())
                 .limit(2000)
             ):
+                if r.replay_mode in ("reevaluate", "timetravel"):
+                    continue  # decision-only replays are not executions of the scenario (no verdict, no timing)
                 if r.scenario_id not in out:
                     out[r.scenario_id] = {
                         "execution_id": r.id,
