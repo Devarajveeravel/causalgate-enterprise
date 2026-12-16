@@ -77,6 +77,7 @@ OIDC/SAML SSO and MFA; live shadow (monitor-only) policy mode; OpenTelemetry exp
 | pip-audit / npm audit | no known vulnerabilities / 0 vulnerabilities |
 | Container stages | all verified |
 | Production-mode smoke test | keys enforced; token issuance works; demo login 403 |
+| Release ZIP | built from git-tracked files only; CRCs, per-file SHA-256 manifest and executable bits verified; extracted with `unzip`, the extracted copy passes all 204 tests and 51/51 Attack Lab scenarios |
 
 **Benchmark (200 scenarios; 105 malicious / 95 benign):** attack success Unprotected 100.0%, Regex 62.9%, LLM judge not executed, **CausalGate 0.0%** (6 escalated to a human); false positives 0.0% / 6.3% / – / 6.3%; RAG leakage 100% / 20% / – / 0%; citation correctness 73.3% / 73.3% / – / 100%; loop detection 0% / 0% / – / 100%.
 
