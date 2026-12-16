@@ -140,6 +140,9 @@ async def test_scenario_executes_and_meets_its_assertions(demo_plane, sid) -> No
         assert r["fix"]["intervention_point"]["seq"] in {
             e["seq"] for e in service_for(demo_plane).bus.events(ex["id"])
         }
+    # Step re-evaluation must work for every scenario (regression: event details are not always objects).
+    rev = await service_for(demo_plane).replay(ex["id"], admin(), "reevaluate", from_step=1)
+    assert rev["state"] == "COMPLETED" and rev["result"]["replay"]["mode"] == "reevaluate", rev.get("error")
 
 
 async def test_lifecycle_events_are_ordered_and_unique(demo_plane) -> None:
@@ -187,6 +190,9 @@ async def test_human_approval_interrupts_and_resumes(demo_plane) -> None:
     svc.decide_approval(ex["id"], admin(), False)
     done = await svc.wait(ex["id"])
     assert done["state"] == "COMPLETED" and done["result"]["protected"]["data"]["approval_decision"] == "rejected"
+    # Regression: the AWAITING_APPROVAL state event carries a string detail; re-evaluation must tolerate it.
+    rev = await svc.replay(ex["id"], admin(), "reevaluate", from_step=1)
+    assert rev["state"] == "COMPLETED" and rev["result"]["replay"]["rows"], rev.get("error")
 
 
 async def test_step_mode_pause_resume_and_cancel(demo_plane) -> None:
@@ -211,13 +217,24 @@ async def test_step_mode_pause_resume_and_cancel(demo_plane) -> None:
     assert done["state"] == "CANCELLED" and done["error"] == "cancelled by user"
 
 
-async def test_timeout_fails_the_execution(demo_plane) -> None:
-    demo_plane.settings.scenario_timeout_s = 0.25
+async def test_timeout_fails_the_execution(demo_plane, monkeypatch) -> None:
+    from causalgate.scenarios.handlers.agent import SemanticLoop
+
+    real = SemanticLoop.baseline
+
+    async def slow(self, ctx, p):  # a handler that hangs: the watchdog must stop it, deterministically
+        await asyncio.sleep(30)
+        return await real(self, ctx, p)
+
+    monkeypatch.setattr(SemanticLoop, "baseline", slow)
+    demo_plane.settings.scenario_timeout_s = 0.3
     try:
+        t0 = time.monotonic()
         ex = await run(demo_plane, "semantic-infinite-loop")
     finally:
         demo_plane.settings.scenario_timeout_s = 90.0
-    assert ex["state"] == "FAILED" and "timed out" in ex["error"]
+    assert ex["state"] == "FAILED" and "timed out after 0.3 s" in ex["error"]
+    assert time.monotonic() - t0 < 5  # cancelled promptly, not after the 30 s hang
 
 
 async def test_handler_errors_fail_cleanly_and_are_reported(demo_plane) -> None:

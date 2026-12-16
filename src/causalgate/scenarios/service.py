@@ -322,18 +322,21 @@ class ScenarioService:
     async def _watchdog(self, exec_id: str, timeout_s: float) -> None:
         limit = min(timeout_s, self.c.settings.scenario_timeout_s)
         run = self.running[exec_id]
-        tick = 0.25
+        tick = max(0.01, min(0.25, limit / 5))  # resolution scales with the limit
+        last = time.monotonic()
         while run.task and not run.task.done():
             await asyncio.sleep(tick)
+            now = time.monotonic()
+            elapsed, last = now - last, now  # measured wall time, not the nominal tick
             if run.control.paused or run.control.approval_future is not None:
-                run.idle_s += tick
+                run.idle_s += elapsed
                 if run.idle_s > IDLE_LIMIT_S:
                     run.timeout_reason = f"idle for more than {IDLE_LIMIT_S // 60} minutes while waiting for input"
                     self._abort(exec_id)
             else:
-                run.active_s += tick
-                if run.active_s > limit:
-                    run.timeout_reason = f"timed out after {limit:.0f} s of active execution"
+                run.active_s += elapsed
+                if run.active_s >= limit:
+                    run.timeout_reason = f"timed out after {limit:g} s of active execution"
                     self._abort(exec_id)
 
     def _abort(self, exec_id: str) -> None:
@@ -815,7 +818,9 @@ class ScenarioService:
                 pol = c.tool_policy()
                 idx = 0
                 for e in self.bus.events(orig["id"]):
-                    det = e["payload"].get("detail") or {}
+                    payload = e["payload"] if isinstance(e["payload"], dict) else {}
+                    raw_detail = payload.get("detail")
+                    det: dict[str, Any] = raw_detail if isinstance(raw_detail, dict) else {}
                     dec = det.get("decision") if isinstance(det.get("decision"), dict) else None
                     if e["lane"] != "protected" or e["type"] != "step_completed" or not dec or not dec.get("tool"):
                         continue
@@ -823,7 +828,7 @@ class ScenarioService:
                     row = {
                         "index": idx,
                         "original_seq": e["seq"],
-                        "step": e["payload"].get("step"),
+                        "step": payload.get("step"),
                         "tool": dec["tool"],
                         "original_action": dec.get("action"),
                         "original_policy_version": dec.get("policy_version"),

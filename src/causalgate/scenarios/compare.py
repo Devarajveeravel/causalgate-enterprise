@@ -248,7 +248,7 @@ def evidence_bundle(
             "seq": e["seq"],
             "lane": e["lane"],
             "step": e["payload"].get("step"),
-            "decision": (e["payload"].get("detail") or {}).get("decision"),
+            "decision": d.get("decision") if isinstance(d := e["payload"].get("detail"), dict) else None,
             "status": e["payload"].get("status"),
         }
         for e in events
