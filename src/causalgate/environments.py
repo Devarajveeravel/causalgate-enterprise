@@ -341,6 +341,10 @@ class EnvironmentManager:
                 simulation_settings(live_settings, live_settings.data_dir / "environments" / "demo"),
                 environment="demo",
             )
+        if self.demo is None and not live_settings.live_environment_enabled:
+            raise ValueError(
+                "at least one environment must be enabled (CG_DEMO_ENVIRONMENT_ENABLED / CG_LIVE_...)"
+            )
         self.sandboxes = SandboxFactory(live_settings, live_settings.data_dir / "sim")
         for c in self.containers():
             c.sandboxes = self.sandboxes
@@ -364,7 +368,7 @@ class EnvironmentManager:
 
     @property
     def default_environment(self) -> str:
-        return "demo" if self.demo is not None else "live"
+        return "demo" if self.demo is not None else "live"  # at least one is enabled (checked at startup)
 
     def build_mcp(self) -> None:
         from causalgate.mcp_gate.proxy import build_gateway_asgi
@@ -388,17 +392,24 @@ class EnvironmentManager:
             return "demo"
         return "live"
 
+    def enabled(self, env: str) -> bool:
+        if env == "demo":
+            return self.demo is not None
+        return env == "live" and bool(self.settings.live_environment_enabled)
+
     def for_request(self, request: Request) -> Container:
+        from fastapi import HTTPException
+
         from causalgate.auth import bearer_token
 
         env = self.env_for_credential(bearer_token(request))
+        if env is not None and not self.enabled(env):
+            # A credential for a disabled environment is refused outright - never re-routed to another plane.
+            raise HTTPException(403, f"the {env} environment is disabled on this deployment")
         if env is None:
             hinted = request.headers.get("x-causalgate-environment", "").lower()
-            env = hinted if hinted in ENVIRONMENTS else self.default_environment
-        try:
-            c = self.get(env)
-        except LookupError:
-            c = self.live  # credential will fail verification against live; never silently "upgrade" access
+            env = hinted if hinted in ENVIRONMENTS and self.enabled(hinted) else self.default_environment
+        c = self.get(env)
         request.state.environment = c.environment
         return c
 
@@ -470,5 +481,20 @@ class EnvironmentMcpDispatcher:
             auth = headers.get("authorization", "")
             raw = auth[7:].strip() if auth.lower().startswith("bearer ") else None
             env = self.m.env_for_credential(raw) or self.m.default_environment
-        app = self.m.mcp_apps.get(env) or self.m.mcp_apps["live"]
-        await app(scope, receive, send)
+        if not self.m.enabled(env) or env not in self.m.mcp_apps:
+            if scope["type"] != "http":
+                return
+            body = b'{"detail":"this environment is disabled on this deployment"}'
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": 403,
+                    "headers": [
+                        (b"content-type", b"application/json"),
+                        (b"content-length", str(len(body)).encode()),
+                    ],
+                }
+            )
+            await send({"type": "http.response.body", "body": body})
+            return
+        await self.m.mcp_apps[env](scope, receive, send)

@@ -164,3 +164,39 @@ async def test_sandboxes_are_isolated_clones(tmp_path) -> None:
         await f.close(b)
     assert f.destroy("exec-a") and not f.exists("exec-a") and f.exists("exec-b")
     assert f.prune(keep=set()) == 1
+
+
+def test_disabled_live_environment_refuses_live_credentials(tmp_path) -> None:
+    """Public-demo profile: CG_LIVE_ENVIRONMENT_ENABLED=false must refuse live sessions, keys and MCP traffic -
+    a disabled environment is never reached by re-routing."""
+    app = create_app(make_settings(tmp_path, live_environment_enabled=False), background=False)
+    with TestClient(app) as tc:
+        envs = app.state.environments
+        assert [e["name"] for e in tc.get("/api/environment").json()["environments"] if e["enabled"]] == ["demo"]
+        live_tok = {"Authorization": f"Bearer {envs.live.tokens.issue('u_admin', auth='operator')}"}
+        assert tc.get("/api/auth/me", headers=live_tok).status_code == 403
+        live_key = envs.live.gateway.create_key("support", "probe", "u_admin")["key"]  # a real live virtual key
+        r = tc.post(
+            "/v1/chat/completions",
+            headers={"Authorization": f"Bearer {live_key}"},
+            json={"model": "mock-small", "messages": [{"role": "user", "content": "hi"}]},
+        )
+        assert r.status_code == 403
+        mcp = tc.post("/mcp/", headers={**live_tok, "Content-Type": "application/json"}, json={})
+        assert mcp.status_code == 403
+        assert (
+            tc.post(
+                "/api/environment/switch", headers=login(tc, "admin"), json={"target": "live", "confirm": True}
+            ).status_code
+            == 403
+        )
+        # the demo workspace keeps working, and an unauthenticated "live" hint falls back to the default (demo)
+        assert tc.get("/api/auth/me", headers=login(tc, "sam.security")).json()["environment"] == "demo"
+
+
+def test_at_least_one_environment_must_be_enabled(tmp_path) -> None:
+    with pytest.raises(ValueError, match="at least one environment"):
+        create_app(
+            make_settings(tmp_path, live_environment_enabled=False, demo_environment_enabled=False),
+            background=False,
+        )
