@@ -1,86 +1,130 @@
 # Test report
 
-**Date:** 2026-12-16 · **Code under test:** commit `49713fa` for tests, lint, types, e2e, Attack Lab, audits and container-stage checks; commit `3319142` for the benchmark and load test (application changes in between: the Content-Security-Policy header; everything else is tests, docs and packaging) · **Environment:** Linux, Intel Xeon @ 2.10 GHz × 2 vCPU, 8.41 GB RAM, Python 3.12.3, Node 22, system Chrome for Playwright.
+**Date:** 2026-12-16/17 (IST) · **Release:** v1.1, the Scenario Demonstration Engine release.
 
-Each line below records a command that was actually executed and its actual result.
+**Code under test:** application code, tests and browser tests at commit `26b0660`. Later commits change only documentation, screenshots, the static-demo data and helper scripts (`git diff 26b0660..HEAD -- src web/src tests web/e2e` is empty). The benchmark and load test ran at `e35e412`. The only application changes after it are two fixes listed in §6 (disabled-environment refusal and cancel-before-start), and neither touches the benchmarked paths.
 
-## Summary
+**Environment:** Linux, Intel Xeon @ 2.30 GHz × 2 vCPU, 8.41 GB RAM, Python 3.12.3, Node 22.23, system Chrome for Playwright, PostgreSQL 16.15 + pgvector 0.6.0, Redis 7, Docker 29.10.
+
+Each line below is a command that was actually executed, with its actual result.
+
+## 1. Summary
 
 | Check | Command | Result |
 |---|---|---|
-| Backend tests | `python -m pytest -o addopts="" -q -p no:cacheprovider` | **204 passed** in 23.83 s, 0 failed, 0 skipped |
-| Coverage | `pytest --cov=causalgate` | **92%** (6570 statements, 507 missed) |
-| Lint | `ruff check` and `ruff format --check` on src, tests, scripts, evals | clean (91 files) |
-| Types (Python) | `mypy src` | `Success: no issues found in 62 source files` |
+| Backend tests (SQLite) | `pytest -q --cov=causalgate` | **265 passed, 1 skipped** in 119.8 s. The skip is the real-Redis test, which needs `CG_TEST_REDIS_URL`. |
+| Coverage | same run | **93%** (10,137 statements, 732 missed) |
+| Backend tests (PostgreSQL + Redis) | `CG_TEST_POSTGRES_URL=… CG_TEST_REDIS_URL=… pytest -q` | **266 passed**, 0 skipped, in 105.4 s |
+| Lint | `ruff check` + `ruff format --check` (src, tests, scripts, evals) | clean (113 files) |
+| Types (Python) | `mypy src` | `Success: no issues found in 81 source files` |
 | Types (TypeScript) | `tsc --noEmit` | clean |
-| Frontend build | `npm run build` and `npm run build:static` | OK |
-| End-to-end | `npx playwright test` (Chrome) | **11/11 passed** in 30.1 s |
+| Frontend builds | `npm run build`, `npm run build:static` | OK. Route-level code splitting: entry chunk 311 kB, charts chunk loaded on demand. |
+| End-to-end (backend) | `npx playwright test` (Chrome) | **18/18 passed** in 46.0 s |
+| End-to-end (static Vercel build) | `npx playwright test -c playwright.static.config.ts` | **3/3 passed** |
 | Security regression | `causalgate attack-lab` | **51/51 passed**: 39/39 malicious stopped, 0/12 benign false positives |
-| Benchmark | `causalgate bench` | completed; run `bench_20261216T124125Z_12a1`; baseline C NOT EXECUTED (Ollama unreachable) |
-| Load test | `scripts/load_test.py --clients 50` | completed; 0 errors in all phases; 1 of 5 latency targets not met (see below) |
-| Python dependencies | `pip-audit` | `No known vulnerabilities found` (local editable package skipped) |
-| JS dependencies | `npm audit` and `npm audit --omit=dev` | 0 vulnerabilities |
-| Container stages | `bash scripts/verify_container_stages.sh` | all stages verified |
-| Compose files | `docker compose config -q` (default + all profiles) | valid |
-| Production key guard | `CG_ENV=production causalgate init` without a session key | refused: `session key must be provided explicitly in production` |
-| Production mode smoke | production env with external keys: `init`, `serve`, `auth issue-token`, `/ready`, demo login | ready; token works; demo login returns 403; security headers present |
-| **Docker image build** | `docker build` | **Not executed**: registry blocked by the sandbox network proxy (HTTP 403) |
+| Interactive scenarios | every scenario through the engine (`test_scenario_executes_and_meets_its_assertions` + static-demo recording) | **19/19 COMPLETED, all assertions met**: 17 `CONTAINED`, 2 positive controls `AS_EXPECTED` |
+| Benchmark | `causalgate bench` | run `bench_20261216T185545Z_487e`. Quality metrics identical to v1.0. Baseline C NOT EXECUTED (Ollama unreachable). |
+| Load test | `scripts/load_test.py --clients 50 --requests 60` | 8,000 requests, **0 errors**; 1 of 5 latency targets not met (§4) |
+| Python dependencies | `pip-audit --skip-editable` | `No known vulnerabilities found` (now including psycopg and pgvector) |
+| JS dependencies | `npm audit`, `npm audit --omit=dev` | 0 vulnerabilities |
+| Docker image | `docker build` with substitute base images (`make docker-local-base`) | **built** (586 MB). The official Docker Hub bases were not reachable (HTTP 403 from the proxy). |
+| Container: production on PostgreSQL + Redis | `docker run` with `CG_ENV=production`, external keys, `CG_DATABASE_URL`, `CG_REDIS_URL` | healthy; uid 10001; demo and live scenarios `CONTAINED`; demo token on live → 403; write scenario on live → 403; gateway miss→hit with the key in Redis; `causalgate audit verify` → 0 errors |
+| Container: public-demo profile | `--read-only --cap-drop ALL --security-opt no-new-privileges`, `CG_LIVE_ENVIRONMENT_ENABLED=false` | healthy; only `demo` enabled; demo scenario `COMPLETED CONTAINED`; live operator token → **403**; live token on `/mcp` → **403**; SSE 200; CSP and X-Frame-Options headers present |
+| Container: compose default service | `docker compose up --no-build causalgate` | healthy with a read-only root filesystem; 3 scenarios (incl. audit tampering) `CONTAINED`; SPA served |
+| Container: no key in production | `docker run -e CG_ENV=production` without keys | refused: `audit HMAC key must be provided explicitly in production` |
+| Build-time CA not in image | grep of the proxy CA in `/opt /app /etc /usr/local /tmp /data` and `docker history` | absent |
+| Compose files | `docker compose config -q` (default and all profiles) | valid |
+| CI workflow | YAML parse | valid; not run on GitHub from here |
 
-## Backend test inventory (204)
+## 2. Backend test inventory (266)
 
-| File | Tests |
-|---|---|
-| `test_security_primitives.py` | 66 |
-| `test_engine_and_trajectory.py` | 22 |
-| `test_resolveops.py` | 21 |
-| `test_api.py` | 19 |
-| `test_mcp.py` | 17 |
-| `test_rag.py` | 15 |
-| `test_governance_replay.py` | 15 |
-| `test_gateway.py` | 13 |
-| `test_providers_bench_cli.py` | 13 |
-| `test_caches.py` | 3 |
+| File | Tests | New in this release |
+|---|---|---|
+| `test_security_primitives.py` | 66 | |
+| `test_scenarios.py` | 51 | all |
+| `test_engine_and_trajectory.py` | 22 | |
+| `test_resolveops.py` | 21 | |
+| `test_api.py` | 19 | |
+| `test_mcp.py` | 17 | |
+| `test_rag.py` | 15 | |
+| `test_governance_replay.py` | 15 | tamper helper made dialect-agnostic |
+| `test_gateway.py` | 13 | |
+| `test_providers_bench_cli.py` | 13 | |
+| `test_environments.py` | 10 | all |
+| `test_caches.py` | 4 | +1 (real Redis) |
 
-## End-to-end tests (11)
+## 3. Browser tests (21)
 
-1. every navigation page renders without errors (fails on page errors and CSP violations)
-2. ResolveOps resolves a damaged-item refund with a policy citation
-3. refund above threshold needs an independent approver, then resumes
-4. attack lab executes every scenario against the live engine
-5. MCP rug pull is detected and the server quarantined
-6. tool-call evaluator blocks SSRF and shows the detector
-7. RAG enforces role-based access before retrieval
-8. audit chain verifies in the governance center
-9. gateway playground sends a request through routing and cache
-10. benchmark center shows the executed four-way comparison
-11. replay debugger replays a run offline
+Backend (18):
 
-## Performance targets
+1. Every page (12) renders with no page errors or CSP violations.
+2. ResolveOps refund with citation.
+3. Approval by a second user, then resume.
+4. Attack Lab run.
+5. Rug-pull quarantine.
+6. SSRF blocked in the evaluator.
+7. RAG role isolation.
+8. Audit verify.
+9. Gateway playground.
+10. Benchmark center.
+11. Replay.
+12. *Scenario library:* search, filter and open.
+13. *Run:* live timeline, intervention, before/after, fix and trace.
+14. *Human approval:* interrupts the run and the decision is enforced.
+15. *Replay:* re-evaluation, and a re-run in a new execution.
+16. *Interview Mode:* guided step-by-step execution with real pauses.
+17. *Environment switch:* confirmation, forged token rejected, operator-issued live session, live run.
+18. *Benchmark harness:* category run from the UI.
+
+Static (3):
+
+19. Every page and deep link renders from snapshots.
+20. A recorded scenario execution with comparison, fix, timeline and replays.
+21. Read-only Interview Mode.
+
+## 4. Performance targets
 
 | Target | Measured | Result |
 |---|---|---|
-| Lightweight policy path p95 < 15 ms (in-process, n = 5000) | 0.314 ms | met |
-| HTTP policy p95 < 15 ms, 50 clients, saturation | 583.668 ms | **not met** (queueing on 2 vCPUs shared with the load generator) |
-| HTTP policy in-app p95 < 15 ms, saturation | 9.441 ms | met |
-| HTTP policy p95 < 15 ms, 50 clients, 250 ms think time | 7.119 ms | met |
-| HTTP policy in-app p95 < 15 ms, paced | 1.611 ms | met |
+| Lightweight policy path p95 < 15 ms (in-process, n = 5000) | 0.200 ms (0.451 ms in the run 3 minutes earlier) | met |
+| HTTP policy p95 < 15 ms, 50 clients, saturation | 255.483 ms | **not met** (queueing on 2 vCPUs shared with the load generator) |
+| HTTP policy in-app p95 < 15 ms, saturation | 4.140 ms | met |
+| HTTP policy p95 < 15 ms, 50 clients, 250 ms think time | 5.457 ms | met |
+| HTTP policy in-app p95 < 15 ms, paced | 1.201 ms | met |
 
-## Defects found by testing and fixed during the build
+Scenario engine (measured on recorded runs, single-process, 2 vCPU):
+
+- Sandbox template build: about 0.6 s, once per process.
+- Sandbox clone: about 40 ms.
+- A full two-lane execution: 169–759 ms depending on the scenario (median of the 19: 377.7 ms).
+
+## 5. PostgreSQL verification
+
+The first full run on PostgreSQL produced 15 failures, all caused by two SQLite-only SQL fragments:
+
+- `instr()` in the RAG ACL predicate (it failed closed: an error, not a leak);
+- FTS5 `MATCH` in the naive-retriever benchmark baseline.
+
+Both are fixed with dialect-aware SQL. The tamper tests now drop the PostgreSQL trigger (`audit_log_append_only`) as well as the SQLite ones. Final result: 266/266 on PostgreSQL 16 + pgvector with a real Redis.
+
+## 6. Defects found by testing in this release (each has a regression test that fails without the fix)
 
 | Defect | Found by | Fix |
 |---|---|---|
-| Replays opened real approval requests; an approved replay could be resumed live | UI testing (Replay page) | Cassette backend creates no approvals; `resume` refuses replays; tests added |
-| Backslash URL parser differential (`http://example.com\@127.0.0.1`) | Attack Lab design | `check_url` evaluates both parser readings |
-| Explicit non-allowlisted model reachable via fallbacks | gateway tests | raises `ModelNotAllowed` |
-| Rejected requests consumed budget | gateway tests | reservation moved after validation |
-| Empty pages counted as progress in loop detection | trajectory tests | no list structure → no progress |
-| Shell detector false positives on prose | benchmark benign set | patterns require command + flag/path/end |
-| Timestamps shifted by the local offset | UI review | `UTCDateTime` column type |
-| Wheel build failed (duplicate file from `force-include`) | container-stage script | removed `force-include` |
-| No Content-Security-Policy header | final security review | strict CSP added (docs exempt); unit test plus an e2e check that fails on any CSP violation |
-| Semantic and Redis caches had no tests | final coverage review | 3 tests added (fakeredis for Redis) |
-| Throughput 183 req/s, p95 763 ms on first load test | load test | pure ASGI middleware, async auth, key cache, batched writes, atomic budget (final run: 261 req/s) |
+| A disabled live plane still accepted live sessions, keys and MCP traffic (re-routing) | review while writing the public-deployment guide | refuse with 403; startup requires one plane |
+| AWS secret key half leaked into evidence | evidence secret-scan test | new redaction patterns; redact before persist and before hashing |
+| Live RAG verdict counted documents the analyst may read as leaks | live-mode screenshot | leaks = documents in context that fail the caller's ACL |
+| Re-evaluation returned 500 after an interactive approval | screenshot script | type-checked event details |
+| Cancelling before the task starts left the execution in `CREATED` | concurrency-limit test | cooperative cancel for unstarted tasks |
+| `instr()` / FTS5 `MATCH` on PostgreSQL | PostgreSQL test run | dialect-aware SQL |
+| Timeout test flaky (scenario sometimes faster than the limit) | repeated runs | watchdog measures real elapsed time; test uses a hanging handler |
+| Replay tab stayed selected when navigating to the new execution | e2e | panel remounts per execution |
+| `/benchmarks` deep link 404 on Vercel (rewrite excluded `benchmark*`) | static e2e design | rewrite excludes only `assets/` and `demo-data/` |
+| Human approval wait counted as system execution time | screenshot review | `human_wait_ms` measured separately and excluded |
+| Benchmark false positives labelled as "compromised" | benchmark-case tests | `BLOCKED_LEGITIMATE` outcome |
+| Decision-only replays shown as the scenario's latest result | interview screenshot | excluded from library/interview status |
+| Demo workspace retained executions without bound | public-deployment review | retention 500 in demo |
 
-## Not tested
+## 7. Not tested
 
-Docker image build and run; PostgreSQL/pgvector; a real Redis server; Kubernetes; multi-worker; real Jira; real model providers; LLM-judge baseline; non-Chrome browsers; accessibility.
+The official Docker Hub base images; Kubernetes; GitHub-hosted CI; Vercel itself; multi-worker deployments (SSE streams are per process); a real Jira; real LLM providers; the LLM-judge baseline; browsers other than Chrome; an accessibility audit.

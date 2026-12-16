@@ -8,7 +8,7 @@ name: causalgate
 
 x-app: &app
   build: .
-  image: causalgate-enterprise:1.0.0
+  image: causalgate-enterprise:1.1.0
   restart: unless-stopped
   ports: ["8000:8000"]
   read_only: true

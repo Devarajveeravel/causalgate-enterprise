@@ -1,8 +1,22 @@
 # Implementation completion report
 
-**Project:** CausalGate Enterprise v1.0.0 · **Author:** Devaraj Veeravel · **Date:** 2026-12-16
-**Source commit:** recorded in `RELEASE_MANIFEST.json` inside the release ZIP (the report is part of the commit, so it cannot contain its own hash). Code verified at `49713fa`; benchmark and load test produced at `3319142`.
-**Release checksum:** in the `.sha256` file next to the ZIP (a ZIP cannot contain its own checksum).
+**Project:** CausalGate Enterprise · **Author:** Devaraj Veeravel · **Releases:** v1.0.0 (2026-12-16) and the v1.1 Scenario Demonstration Engine update (2026-12-17)
+**Source commit:** recorded in `RELEASE_MANIFEST.json` inside the release ZIP. The report is part of the commit, so it cannot contain its own hash. Application code was verified at `26b0660` (v1.1).
+**Release checksum:** in the `.sha256` file next to the ZIP. A ZIP cannot contain its own checksum.
+
+## 0. v1.1 update: Scenario Demonstration Engine, Demo/Live environments, verified deployment paths
+
+| Area | Result |
+|---|---|
+| Scenario engine | 19 interactive scenarios (the 8 requested plus 11 more covering every control), 200 benchmark cases from the same dataset, and admin-imported custom definitions. Full lifecycle with pause, step, resume, cancel, reset, replay (4 modes) and run again. Persisted events streamed over SSE with resume. Before/after with metric provenance, fix explanation, sealed evidence bundles, and benchmark runs with history and CSV. Details: [SCENARIO_ENGINE.md](../SCENARIO_ENGINE.md); feature-by-feature status: [SCENARIO_ENGINE_DELIVERY_REPORT.md](SCENARIO_ENGINE_DELIVERY_REPORT.md). |
+| Environments | Demo workspace and live plane separated on the server by credential: secrets, databases, key prefixes and MCP routing. Sandboxes have an egress guard and per-run attestation. Disabled planes refuse their credentials. |
+| Frontend | Scenario Center (library, detail, control center, comparison, fix, replay, trace, log, performance), full-screen Interview Mode with guided execution, environment switch with confirmation and operator-only live sessions, benchmark harness UI, route-level code splitting, a mobile layout without overflow, and a static demo with recorded executions of all 19 scenarios |
+| Verification closed since v1.0 | **Docker image built and run** (from locally bootstrapped base images); **PostgreSQL 16 + pgvector**: the full suite passes; **real Redis**: integration test and container. The `docker compose` default service runs with a read-only root filesystem. |
+| Tests | 266 backend (also on PostgreSQL) · 93% coverage · 18 + 3 browser tests · Attack Lab 51/51 · benchmark and load test re-run |
+| Defects found and fixed | 13, each with a regression test (TEST_REPORT §6), including two security issues (disabled-environment re-routing, AWS secret leakage into evidence) |
+| Still not executed | Official Docker Hub base images, the LLM-judge baseline, Kubernetes, GitHub-hosted CI, Vercel itself, a real Jira, real LLM providers |
+
+The sections below describe the v1.0 baseline. Where v1.1 changed a status, the row says so.
 
 ## 1. Outcome
 
@@ -52,11 +66,11 @@ A modular FastAPI monolith with five planes wired through a dependency container
 
 | Feature | Status |
 |---|---|
-| Docker image and `docker compose up` | Dockerfile and compose written; compose config validated; **image build not executed** (Docker Hub blocked). Stage-equivalent checks passed. |
-| PostgreSQL + pgvector | Migrations, dialect-specific DDL and compose profile written; **not executed**. |
+| Docker image and `docker compose up` | **v1.1: built and run** from locally bootstrapped base images (production on PostgreSQL + Redis, public-demo profile, compose default service with a read-only root filesystem). The official base images were not pulled (Docker Hub blocked). |
+| PostgreSQL + pgvector | **v1.1: verified.** The full suite passes on PostgreSQL 16.15 + pgvector 0.6.0, after fixing two SQLite-only SQL fragments. The compose profile image itself was not pulled. |
 | Benchmark baseline C (LLM judge) | Implemented; **NOT EXECUTED** (Ollama unreachable); no numbers reported. |
 | Ollama / OpenAI-compatible providers | Tested with mocked HTTP transports only. |
-| Redis exact cache | Tested with fakeredis only. |
+| Redis exact cache | **v1.1: verified** against a real Redis 7 (integration test and container). |
 | FastEmbed embedder | Optional adapter; not exercised (model download blocked). |
 | Kubernetes manifest, GitHub Actions, Vercel | Written; not applied, run or deployed from this environment (each CI command was run locally). |
 | Jira connector | Works against the in-process mock Jira REST API only. |
@@ -117,4 +131,4 @@ Parser-differential SSRF check; replay safety (no approvals, no resume) after fi
 
 ## 9. Remaining work and next milestone
 
-**Next milestone (v1.1):** build and publish the image in CI; run the full suite on PostgreSQL; run baseline C with a local Ollama model; reduce the 6 false positives (approval instead of block for medium findings on notes, quotation-aware detection) and re-run the benchmark; OIDC via an authenticating proxy; load test with a separate load generator and multiple workers on Postgres.
+**Done in v1.1:** image built and run; full suite on PostgreSQL; real Redis; Scenario Engine. **Next milestone (v1.2):** publish the image from CI with the official base images; run baseline C with a local Ollama model; reduce the 6 false positives (approval instead of block for medium findings on notes, quotation-aware detection) and re-run the benchmark; OIDC via an authenticating proxy; load test with a separate load generator and multiple workers on Postgres.

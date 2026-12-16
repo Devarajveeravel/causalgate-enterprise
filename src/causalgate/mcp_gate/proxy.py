@@ -21,6 +21,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from causalgate import __version__
 from causalgate.auth import Principal, principal_from_token
 
 if TYPE_CHECKING:
@@ -171,7 +172,7 @@ def build_gateway_server(c: Container) -> Server[Any]:
 
     return Server(
         "causalgate-gateway",
-        version="1.0.0",
+        version=__version__,
         instructions="CausalGate MCP security gateway. Every tool call is policy-checked and audited.",
         on_list_tools=on_list_tools,
         on_call_tool=on_call_tool,
