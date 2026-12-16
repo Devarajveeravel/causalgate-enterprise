@@ -15,7 +15,7 @@
 | C7 Privacy | PII/secret redaction in traces, cassettes, audit and UI; cache bypass on PII | Redaction counts in run metadata |
 | C8 Record keeping | Append-only HMAC chain, Ed25519 checkpoints, evidence bundle export | `POST /api/governance/audit/verify`, `POST /api/governance/audit/checkpoint`, `GET /api/governance/evidence` |
 | C9 Reproducibility | Cassettes, deterministic replay, policy-diff explanations | Replay runs and Markdown replay reports |
-| C10 Testing and monitoring | Attack Lab (51), benchmark (200), unit/integration tests (201), drift detection | `evals/results/latest`, Attack Lab results table, drift events |
+| C10 Testing and monitoring | Attack Lab (51), benchmark (200), unit/integration tests (204), drift detection | `evals/results/latest`, Attack Lab results table, drift events |
 
 ## 2. NIST AI RMF 1.0 mapping
 

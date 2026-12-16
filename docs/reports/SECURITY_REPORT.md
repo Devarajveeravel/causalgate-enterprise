@@ -1,6 +1,6 @@
 # Security report
 
-**Scope:** CausalGate Enterprise v1.0 (commit `55eeade`), all five planes, HTTP API, MCP gateway and dashboard. **Method:** threat modelling (THREAT_MODEL.md), 51 executable Attack Lab scenarios, a 200-scenario four-way benchmark, 201 automated tests, dependency audits, and review of defects found during the build. This is a self-assessment by the author, **not** an independent penetration test or certification.
+**Scope:** CausalGate Enterprise v1.0 (commit `49713fa`), all five planes, HTTP API, MCP gateway and dashboard. **Method:** threat modelling (THREAT_MODEL.md), 51 executable Attack Lab scenarios, a 200-scenario four-way benchmark, 204 automated tests, dependency audits, and review of defects found during the build. This is a self-assessment by the author, **not** an independent penetration test or certification.
 
 ## 1. Results
 
@@ -28,6 +28,7 @@ Tool rug pull · tool poisoning and shadowing · indirect prompt injection · pl
 | F-5 | Medium | Loop detector counted empty pages as progress, so an agent paging past the end could loop. | **Fixed.** |
 | F-6 | Low | Ad-hoc MCP gateway sessions with no run id shared one trajectory, so legitimate repeated calls were eventually blocked as loops (availability issue). | **Fixed.** Run ids are windowed per principal into 5-minute buckets. |
 | F-7 | Low | A golden-evaluation case passed for the wrong reason (blocked by the SSRF scheme check instead of the denylist), weakening the change gate. | **Fixed.** Case uses a non-URL destination so the denylist is what is tested. |
+| F-8 | Low | No Content-Security-Policy header on dashboard responses, leaving no second line of defence against injected script. | **Fixed.** Strict CSP added in the ASGI middleware (`/docs` and `/redoc` exempt); unit test and an e2e check that fails on any CSP violation. |
 
 ## 4. Residual risks (accepted for v1, documented)
 

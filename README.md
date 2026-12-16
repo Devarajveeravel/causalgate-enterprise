@@ -133,7 +133,7 @@ docker compose --profile ollama up --build      # + local Ollama for real models
 
 ## Security capabilities (implemented and tested)
 
-Canonical tool fingerprinting and drift quarantine · poisoning/shadowing detection · bounded recursive URL/Base64/hex/HTML/escape decoding · NFKC + invisible-character + homoglyph normalization · SSRF (decimal/hex/octal IPs, IPv4-mapped IPv6, rebinding domains, parser differentials, egress allowlists) · path traversal and sandboxing · shell injection · secret exfiltration · indirect prompt-injection scoring and response sanitization · default-deny tool policy with roles and denylists · per-run limits · JSON-Schema validation against *pinned* schemas · plan DAG conformance, prerequisites and argument binding · semantic-loop detection · independent single-use human approvals · pre-retrieval RAG authorization · PII/secret redaction in traces, cassettes and audit payloads · HMAC chain + Ed25519 checkpoints · Origin/Host validation and bearer auth on the MCP endpoint · protocol-version allowlist.
+Canonical tool fingerprinting and drift quarantine · poisoning/shadowing detection · bounded recursive URL/Base64/hex/HTML/escape decoding · NFKC + invisible-character + homoglyph normalization · SSRF (decimal/hex/octal IPs, IPv4-mapped IPv6, rebinding domains, parser differentials, egress allowlists) · path traversal and sandboxing · shell injection · secret exfiltration · indirect prompt-injection scoring and response sanitization · default-deny tool policy with roles and denylists · per-run limits · JSON-Schema validation against *pinned* schemas · plan DAG conformance, prerequisites and argument binding · semantic-loop detection · independent single-use human approvals · pre-retrieval RAG authorization · PII/secret redaction in traces, cassettes and audit payloads · HMAC chain + Ed25519 checkpoints · Origin/Host validation and bearer auth on the MCP endpoint · protocol-version allowlist · strict Content-Security-Policy and security headers · production refuses to start without externally supplied keys.
 
 The trust boundaries and known bypasses are documented in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
@@ -148,7 +148,7 @@ src/causalgate/   gateway/ mcp_gate/ agent/ rag/ governance/ recorder/ resolveop
 web/              React dashboard (11 pages), Playwright e2e, Vercel config, recorded static-demo data
 evals/            200-scenario dataset + latest benchmark outputs (JSON, CSV, Markdown, charts)
 scripts/          load_test.py, export_static_demo.py, verify_container_stages.sh, package_release.py
-tests/            201 backend tests (unit, integration, protocol, HTTP, CLI)
+tests/            204 backend tests (unit, integration, protocol, HTTP, CLI)
 docs/             architecture, threat model, PRD, ADRs, governance mapping, rollout/ROI, deployment, testing,
                   benchmark report, limitations, interview guide, final reports
 k8s/  .github/    deployment manifests and CI

@@ -1,6 +1,6 @@
 # Testing strategy
 
-All results quoted here come from runs in the development environment on 2026-12-16 (tests, lint, types and e2e on commit `55eeade`; the benchmark and load test on commit `3319142`, which differs only by the Content-Security-Policy header and its test). The full log summary is in [reports/TEST_REPORT.md](reports/TEST_REPORT.md).
+All results quoted here come from runs in the development environment on 2026-12-16 (tests, lint, types, e2e, Attack Lab and container-stage checks on commit `49713fa`; the benchmark and load test on commit `3319142`; the application changes in between are the Content-Security-Policy header and test-only changes). The full log summary is in [reports/TEST_REPORT.md](reports/TEST_REPORT.md).
 
 ## Test pyramid
 
@@ -15,7 +15,8 @@ All results quoted here come from runs in the development environment on 2026-12
 | Governance & replay | pytest | 15 | Two-person rule, golden gate, promotion, audit tamper detection, replay determinism, policy-diff explanations, replays open no approvals and cannot be resumed |
 | HTTP API | pytest + TestClient | 19 | Auth required, RBAC on every router, no secrets in settings, benchmark file allowlist, security headers and CSP |
 | Providers, benchmark, CLI | pytest + httpx MockTransport | 13 | Ollama/OpenAI-compatible adapters, fallback from a failing provider, dataset determinism against the committed hash, benchmark runner on a stratified subset, CLI commands |
-| **Backend total** | | **201** | |
+| Optional caches | pytest + fakeredis | 3 | Semantic cache partitioning per team and model, threshold, TTL, eviction, never stores PII prompts; Redis exact cache round-trip, TTL and fail-open on outage |
+| **Backend total** | | **204** | |
 | End-to-end (browser) | Playwright (system Chrome) | 11 | Every page renders with no page errors or CSP violations; ResolveOps refund with citation; approval by a second user then resume; Attack Lab run; rug pull quarantine; SSRF blocked in the evaluator; RAG role isolation; audit verify; gateway playground; benchmark center; replay |
 | Security regression | `causalgate attack-lab` | 51 scenarios | 39 malicious stopped; 12 benign allowed |
 | Benchmark | `causalgate bench` | 200 scenarios × 4 baselines | See BENCHMARK_REPORT |
@@ -48,4 +49,4 @@ Test isolation: each pytest session builds a fresh data directory, seeds synthet
 
 ## Not covered
 
-PostgreSQL/pgvector execution, the real Docker image build, multi-worker deployments, a real Jira instance, real LLM providers (mocked transports only), the LLM-judge baseline, browsers other than Chrome, and accessibility audits. See LIMITATIONS.
+PostgreSQL/pgvector execution, a real Redis server (fakeredis only), the real Docker image build, multi-worker deployments, a real Jira instance, real LLM providers (mocked transports only), the LLM-judge baseline, browsers other than Chrome, and accessibility audits. See LIMITATIONS.

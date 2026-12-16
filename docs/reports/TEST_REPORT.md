@@ -1,6 +1,6 @@
 # Test report
 
-**Date:** 2026-12-16 · **Code under test:** commit `55eeade` for tests, lint, types, e2e and the Attack Lab; commit `3319142` for the benchmark and load test (the only application change between them is the Content-Security-Policy header and its test) · **Environment:** Linux, Intel Xeon @ 2.10 GHz × 2 vCPU, 8.41 GB RAM, Python 3.12.3, Node 22, system Chrome for Playwright.
+**Date:** 2026-12-16 · **Code under test:** commit `49713fa` for tests, lint, types, e2e, Attack Lab, audits and container-stage checks; commit `3319142` for the benchmark and load test (application changes in between: the Content-Security-Policy header; everything else is tests, docs and packaging) · **Environment:** Linux, Intel Xeon @ 2.10 GHz × 2 vCPU, 8.41 GB RAM, Python 3.12.3, Node 22, system Chrome for Playwright.
 
 Each line below records a command that was actually executed and its actual result.
 
@@ -8,13 +8,13 @@ Each line below records a command that was actually executed and its actual resu
 
 | Check | Command | Result |
 |---|---|---|
-| Backend tests | `python -m pytest -o addopts="" -q -p no:cacheprovider` | **201 passed** in 24.03 s, 0 failed, 0 skipped |
-| Coverage | `pytest --cov=causalgate` | **92%** (6550 statements, 531 missed) |
-| Lint | `ruff check` and `ruff format --check` on src, tests, scripts, evals | clean (90 files) |
+| Backend tests | `python -m pytest -o addopts="" -q -p no:cacheprovider` | **204 passed** in 23.83 s, 0 failed, 0 skipped |
+| Coverage | `pytest --cov=causalgate` | **92%** (6570 statements, 507 missed) |
+| Lint | `ruff check` and `ruff format --check` on src, tests, scripts, evals | clean (91 files) |
 | Types (Python) | `mypy src` | `Success: no issues found in 62 source files` |
 | Types (TypeScript) | `tsc --noEmit` | clean |
 | Frontend build | `npm run build` and `npm run build:static` | OK |
-| End-to-end | `npx playwright test` (Chrome) | **11/11 passed** in 30.7 s |
+| End-to-end | `npx playwright test` (Chrome) | **11/11 passed** in 30.1 s |
 | Security regression | `causalgate attack-lab` | **51/51 passed**: 39/39 malicious stopped, 0/12 benign false positives |
 | Benchmark | `causalgate bench` | completed; run `bench_20261216T124125Z_12a1`; baseline C NOT EXECUTED (Ollama unreachable) |
 | Load test | `scripts/load_test.py --clients 50` | completed; 0 errors in all phases; 1 of 5 latency targets not met (see below) |
@@ -26,7 +26,7 @@ Each line below records a command that was actually executed and its actual resu
 | Production mode smoke | production env with external keys: `init`, `serve`, `auth issue-token`, `/ready`, demo login | ready; token works; demo login returns 403; security headers present |
 | **Docker image build** | `docker build` | **Not executed**: registry blocked by the sandbox network proxy (HTTP 403) |
 
-## Backend test inventory (201)
+## Backend test inventory (204)
 
 | File | Tests |
 |---|---|
@@ -39,6 +39,7 @@ Each line below records a command that was actually executed and its actual resu
 | `test_governance_replay.py` | 15 |
 | `test_gateway.py` | 13 |
 | `test_providers_bench_cli.py` | 13 |
+| `test_caches.py` | 3 |
 
 ## End-to-end tests (11)
 
@@ -76,8 +77,10 @@ Each line below records a command that was actually executed and its actual resu
 | Shell detector false positives on prose | benchmark benign set | patterns require command + flag/path/end |
 | Timestamps shifted by the local offset | UI review | `UTCDateTime` column type |
 | Wheel build failed (duplicate file from `force-include`) | container-stage script | removed `force-include` |
+| No Content-Security-Policy header | final security review | strict CSP added (docs exempt); unit test plus an e2e check that fails on any CSP violation |
+| Semantic and Redis caches had no tests | final coverage review | 3 tests added (fakeredis for Redis) |
 | Throughput 183 req/s, p95 763 ms on first load test | load test | pure ASGI middleware, async auth, key cache, batched writes, atomic budget (final run: 261 req/s) |
 
 ## Not tested
 
-Docker image build and run; PostgreSQL/pgvector; Kubernetes; multi-worker; real Jira; real model providers; LLM-judge baseline; non-Chrome browsers; accessibility.
+Docker image build and run; PostgreSQL/pgvector; a real Redis server; Kubernetes; multi-worker; real Jira; real model providers; LLM-judge baseline; non-Chrome browsers; accessibility.

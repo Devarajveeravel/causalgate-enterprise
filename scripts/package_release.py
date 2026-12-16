@@ -1,0 +1,210 @@
+"""Build and verify the consolidated source release ZIP.
+
+The archive contains exactly the files tracked by git at HEAD (so virtual environments, node_modules, build output,
+local databases, keys and caches can never slip in), plus ``RELEASE_MANIFEST.json`` with the commit, a per-file
+SHA-256 list and the verification result. After writing, the script re-opens the archive, checks CRCs, compares
+every file against the manifest, checks required and forbidden paths, extracts it to a temporary directory and
+compares the extracted tree with the git tree. It then writes ``<zip>.sha256`` in ``sha256sum`` format.
+
+Usage: python scripts/package_release.py [--out dist] [--allow-dirty]
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import subprocess
+import sys
+import tempfile
+import zipfile
+from datetime import UTC, datetime
+from pathlib import Path, PurePosixPath
+
+ROOT = Path(__file__).resolve().parents[1]
+NAME = "causalgate-enterprise"
+REQUIRED = [
+    "README.md",
+    "LICENSE",
+    "pyproject.toml",
+    "requirements.lock",
+    "Dockerfile",
+    "docker-compose.yml",
+    "Makefile",
+    ".env.example",
+    "k8s/causalgate.yaml",
+    ".github/workflows/ci.yml",
+    "src/causalgate/app.py",
+    "src/causalgate/db/migrations/versions",
+    "tests/conftest.py",
+    "web/package.json",
+    "web/package-lock.json",
+    "web/vercel.json",
+    "web/e2e/app.spec.ts",
+    "web/public/demo-data/_manifest.json",
+    "evals/datasets/causalgate-eval-v1.jsonl",
+    "evals/results/latest/results.json",
+    "evals/results/latest/report.md",
+    "evals/results/load_test/latest.json",
+    "scripts/load_test.py",
+    "scripts/verify_container_stages.sh",
+    "docs/ARCHITECTURE.md",
+    "docs/THREAT_MODEL.md",
+    "docs/AI_PRD.md",
+    "docs/ARCHITECTURE_ADRS.md",
+    "docs/GOVERNANCE_MRM.md",
+    "docs/FDE_ROLLOUT_ROI.md",
+    "docs/DEPLOYMENT.md",
+    "docs/TESTING.md",
+    "docs/BENCHMARK_REPORT.md",
+    "docs/LIMITATIONS.md",
+    "docs/INTERVIEW_GUIDE.md",
+    "docs/reports/TEST_REPORT.md",
+    "docs/reports/SECURITY_REPORT.md",
+    "docs/reports/IMPLEMENTATION_COMPLETION_REPORT.md",
+    "docs/screenshots",
+]
+FORBIDDEN_PARTS = {".venv", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "dist"}
+FORBIDDEN_SUFFIXES = {".pyc", ".db", ".db-wal", ".db-shm", ".key", ".pem", ".sqlite"}
+FORBIDDEN_NAMES = {".env", ".coverage"}
+
+
+def git(*args: str) -> str:
+    return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True).stdout
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def forbidden(rel: str) -> str | None:
+    p = PurePosixPath(rel)
+    if FORBIDDEN_PARTS.intersection(p.parts):
+        return "forbidden directory"
+    if p.name in FORBIDDEN_NAMES:
+        return "forbidden file"
+    if p.suffix in FORBIDDEN_SUFFIXES and not rel.startswith("web/dist/"):
+        return f"forbidden suffix {p.suffix}"
+    return None
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--out", default="dist")
+    ap.add_argument("--allow-dirty", action="store_true", help="package HEAD even if the working tree has changes")
+    args = ap.parse_args()
+
+    dirty = git("status", "--porcelain").strip()
+    if dirty and not args.allow_dirty:
+        print("working tree has uncommitted changes; commit first (or pass --allow-dirty):\n" + dirty)
+        return 2
+    commit = git("rev-parse", "HEAD").strip()
+    short = commit[:7]
+    version = (ROOT / "src/causalgate/__init__.py").read_text().split('__version__ = "')[1].split('"')[0]
+    files = sorted(f for f in git("ls-tree", "-r", "--name-only", "HEAD").splitlines() if f)
+
+    problems = [f"{f}: {why}" for f in files if (why := forbidden(f))]
+    missing = [r for r in REQUIRED if not any(f == r or f.startswith(r.rstrip("/") + "/") for f in files)]
+    if problems or missing:
+        print("refusing to package:", *problems, *(f"missing required: {m}" for m in missing), sep="\n  ")
+        return 1
+
+    entries: list[dict[str, object]] = []
+    blobs: dict[str, bytes] = {}
+    for f in files:
+        data = subprocess.run(["git", "show", f"HEAD:{f}"], cwd=ROOT, check=True, capture_output=True).stdout
+        blobs[f] = data
+        entries.append({"path": f, "bytes": len(data), "sha256": sha256_bytes(data)})
+
+    manifest = {
+        "name": NAME,
+        "version": version,
+        "git_commit": commit,
+        "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "file_count": len(entries),
+        "total_bytes": sum(len(b) for b in blobs.values()),
+        "contents": "All files tracked by git at git_commit. Synthetic data only.",
+        "excluded_by_construction": [*sorted(FORBIDDEN_PARTS | FORBIDDEN_NAMES), "data/", "web/dist/", "keys"],
+        "files": entries,
+    }
+
+    out_dir = (ROOT / args.out).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    zip_path = out_dir / f"{NAME}-{version}-{short}.zip"
+    prefix = f"{NAME}/"
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for f in files:
+            mode = int(git("ls-tree", "HEAD", f).split()[0], 8)
+            info = zipfile.ZipInfo(prefix + f, date_time=(2026, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = (mode & 0xFFFF) << 16
+            z.writestr(info, blobs[f])
+        z.writestr(prefix + "RELEASE_MANIFEST.json", json.dumps(manifest, indent=2) + "\n")
+
+    # ---- verification -------------------------------------------------------------------------------------------
+    with zipfile.ZipFile(zip_path) as z:
+        bad = z.testzip()
+        if bad is not None:
+            print(f"CRC check failed for {bad}")
+            return 1
+        names = z.namelist()
+        mf = json.loads(z.read(prefix + "RELEASE_MANIFEST.json"))
+        listed = {e["path"]: e["sha256"] for e in mf["files"]}
+        in_zip = {n[len(prefix) :] for n in names if n != prefix + "RELEASE_MANIFEST.json"}
+        if in_zip != set(listed):
+            print("archive contents differ from manifest")
+            return 1
+        for n in in_zip:
+            if sha256_bytes(z.read(prefix + n)) != listed[n]:
+                print(f"hash mismatch: {n}")
+                return 1
+        with tempfile.TemporaryDirectory() as tmp:
+            z.extractall(tmp)
+            root = Path(tmp) / NAME
+            extracted = {
+                str(p.relative_to(root)).replace("\\", "/")
+                for p in root.rglob("*")
+                if p.is_file() and p.name != "RELEASE_MANIFEST.json"
+            }
+            if extracted != set(files):
+                print("extracted tree differs from git tree")
+                return 1
+            mismatched = [f for f in files if sha256_file(root / f) != sha256_bytes(blobs[f])]
+            if mismatched:
+                print("extracted files differ from git:", mismatched[:5])
+                return 1
+            executable_ok = all(
+                (root / s).stat().st_mode & 0o111
+                for s in files
+                if s.endswith(".sh") and int(git("ls-tree", "HEAD", s).split()[0], 8) & 0o111
+            )
+
+    digest = sha256_file(zip_path)
+    sha_path = zip_path.with_name(zip_path.name + ".sha256")
+    sha_path.write_text(f"{digest}  {zip_path.name}\n")
+
+    top = sorted({f.split("/")[0] for f in files})
+    print(f"archive      {zip_path}")
+    print(f"sha256       {digest}")
+    print(f"size         {zip_path.stat().st_size:,} bytes ({manifest['total_bytes']:,} bytes uncompressed)")
+    print(f"commit       {commit}{' (working tree had uncommitted changes)' if dirty else ''}")
+    print(f"files        {len(files)} + RELEASE_MANIFEST.json")
+    print(f"top level    {', '.join(top)}")
+    print(
+        f"verified     CRCs, manifest hashes, extracted tree == git tree, required paths present, "
+        f"no forbidden paths, executable bits {'kept' if executable_ok else 'NOT kept'}"
+    )
+    print(f"checksum     {sha_path}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

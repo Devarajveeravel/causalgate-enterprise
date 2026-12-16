@@ -21,3 +21,4 @@ build/
 *.egg-info/
 evals/results/*/
 !evals/results/latest/
+!evals/results/load_test/

@@ -11,6 +11,7 @@ This list is meant to be complete and is kept up to date. Each item states the i
 | Baseline C (LLM-as-a-judge) | Ollama was not reachable; reported as NOT EXECUTED with no numbers. | `--profile ollama`, pull `llama3.2:3b`, rerun `causalgate bench`. |
 | Kubernetes manifest, Vercel deploy, GitHub Actions | Written, but not applied/deployed/run from this environment. Each individual CI command was run locally. | Apply in a cluster; push to GitHub; import `web/` into Vercel. |
 | Real Jira | `helpdesk-jira` talks to an in-process **mock** Jira REST API (Jira-shaped endpoints and payloads). It is not tested against Atlassian Jira. | Point `CG_JIRA_BASE_URL` at a sandbox and add auth headers to the connector. |
+| Redis | The Redis exact cache is tested against `fakeredis`, not a real Redis server. | `docker compose --profile redis up` with `CG_REDIS_URL`. |
 | Real LLM providers | Adapters are tested with `httpx.MockTransport` only. | Run against Ollama or an OpenAI-compatible server. |
 
 ## Measured shortcomings
