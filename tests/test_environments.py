@@ -10,7 +10,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from causalgate.app import create_app
-from causalgate.config import Settings
 from causalgate.environments import (
     EgressBlocked,
     SandboxFactory,
@@ -119,7 +118,7 @@ def test_simulation_settings_ignore_live_credentials(monkeypatch, tmp_path) -> N
     monkeypatch.setenv("CG_REDIS_URL", "redis://prod:6379/0")
     monkeypatch.setenv("CG_JIRA_BASE_URL", "https://jira.example.com")
     monkeypatch.setenv("CG_DATABASE_URL", "postgresql+psycopg://prod/db")
-    base = Settings(env="test", data_dir=tmp_path / "live")
+    base = make_settings(tmp_path / "live")
     assert base.ollama_enabled and base.redis_url  # the live settings did pick them up
     sim = simulation_settings(base, tmp_path / "sim")
     assert sim.session_secret is None and sim.audit_hmac_key is None and sim.openai_compat_api_key is None
@@ -147,7 +146,7 @@ def test_egress_guard_blocks_network_only_inside_sandboxes() -> None:
 
 
 async def test_sandboxes_are_isolated_clones(tmp_path) -> None:
-    base = Settings(env="test", data_dir=tmp_path / "live")
+    base = make_settings(tmp_path / "live")
     f = SandboxFactory(base, tmp_path / "sim")
     a = await f.create("exec-a")
     b = await f.create("exec-b")

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import copy
-import sqlite3
+from contextlib import contextmanager
 
 import pytest
 from typer.testing import CliRunner
@@ -100,12 +100,23 @@ async def test_audit_chain_verifies_and_checkpoints_sign(fresh_container) -> Non
     assert "[REDACTED:EMAIL]" in str(c.audit.recent(5))
 
 
+@contextmanager
 def _raw(c):
-    path = c.db.url.replace("sqlite:///", "")
-    conn = sqlite3.connect(path)
-    conn.execute("DROP TRIGGER IF EXISTS audit_log_no_update")
-    conn.execute("DROP TRIGGER IF EXISTS audit_log_no_delete")
-    return conn
+    """A privileged DB connection with the append-only triggers dropped (an attacker with DDL rights)."""
+    from sqlalchemy import text
+
+    with c.db.engine.begin() as conn:
+        if c.db.is_sqlite:
+            conn.execute(text("DROP TRIGGER IF EXISTS audit_log_no_update"))
+            conn.execute(text("DROP TRIGGER IF EXISTS audit_log_no_delete"))
+        else:
+            conn.execute(text("DROP TRIGGER IF EXISTS audit_log_append_only ON audit_log"))
+
+        class _Conn:
+            def execute(self, sql: str, params: dict | None = None):
+                return conn.execute(text(sql), params or {})
+
+        yield _Conn()
 
 
 async def test_append_only_trigger(fresh_container) -> None:
@@ -136,8 +147,8 @@ async def test_full_chain_rewrite_without_key_detected_and_truncation(fresh_cont
     c = fresh_container
     c.audit.create_checkpoint()
     with _raw(c) as conn:
-        head = conn.execute("SELECT max(seq) FROM audit_log").fetchone()[0]
-        conn.execute("DELETE FROM audit_log WHERE seq = ?", (head,))  # truncate the tail after a checkpoint
+        head = conn.execute("SELECT max(seq) FROM audit_log").scalar_one()
+        conn.execute("DELETE FROM audit_log WHERE seq = :h", {"h": head})  # truncate the tail after a checkpoint
     kinds = {e["type"] for e in c.audit.verify()["errors"]}
     assert "tail_truncated" in kinds
 

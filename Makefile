@@ -1,7 +1,7 @@
 PY ?= .venv/bin/python
 export CG_DATA_DIR ?= ./data
 
-.PHONY: setup install web-install init dev web-dev build test lint typecheck e2e attack-lab bench load-test static-demo docker compose verify-stages zip clean
+.PHONY: setup install web-install init dev web-dev build test lint typecheck e2e attack-lab bench load-test static-demo docker docker-local-base test-postgres compose verify-stages zip clean
 
 setup: install web-install init           ## one-shot local setup
 
@@ -28,6 +28,10 @@ build:                                    ## production frontend build (served b
 test:
 	$(PY) -m pytest -q --cov=causalgate --cov-report=term
 
+test-postgres:                            ## same suite on PostgreSQL+pgvector and Redis (set PG_URL / REDIS_URL)
+	CG_TEST_POSTGRES_URL=$${PG_URL:-postgresql+psycopg://postgres:postgres@127.0.0.1:5432} \
+	CG_TEST_REDIS_URL=$${REDIS_URL:-redis://127.0.0.1:6379/0} $(PY) -m pytest -q
+
 lint:
 	.venv/bin/ruff check src tests scripts evals && .venv/bin/ruff format --check src tests scripts evals
 
@@ -51,6 +55,11 @@ static-demo:                              ## record snapshots and build the read
 
 docker:
 	docker build -t causalgate-enterprise:1.0.0 .
+
+docker-local-base:                        ## build with substitute base images (no Docker Hub; see docs/DEPLOYMENT.md)
+	bash scripts/build_local_base_images.sh && docker build --network host \
+	  --build-arg NODE_IMAGE=cg-local/node:22-noble --build-arg PYTHON_IMAGE=cg-local/ubuntu-python:3.12-noble \
+	  $${BUILD_CA:+--secret id=build_ca,src=$$BUILD_CA} -t causalgate-enterprise:1.0.0 .
 
 compose:
 	docker compose up --build

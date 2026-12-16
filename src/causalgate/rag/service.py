@@ -299,10 +299,12 @@ class RagService:
 
     # ------------------------------------------------------------------ retrieval
     def _acl_sql(self) -> str:
+        # Substring search on the ",role," token list: instr() on SQLite, strpos() on PostgreSQL.
+        contains = "instr" if self.c.db.is_sqlite else "strpos"
         return (
             "d.status = 'active' AND d.classification_level <= :clearance "
             "AND (d.department = 'all' OR d.department = :dept) "
-            "AND (d.allowed_roles_csv = '' OR instr(d.allowed_roles_csv, :role_tok) > 0)"
+            f"AND (d.allowed_roles_csv = '' OR {contains}(d.allowed_roles_csv, :role_tok) > 0)"
         )
 
     def _acl_params(self, p: Principal) -> dict[str, Any]:
@@ -323,10 +325,7 @@ class RagService:
                     {"q": q, "k": k, **self._acl_params(p)},
                 ).all()
                 return [(int(r[0]), -float(r[1])) for r in rows]
-            acl = self._acl_sql().replace(
-                "instr(d.allowed_roles_csv, :role_tok) > 0",  # pragma: no cover
-                "strpos(d.allowed_roles_csv, :role_tok) > 0",
-            )
+            acl = self._acl_sql()
             tsq = " | ".join(t.strip('"') for t in q.split(" OR "))
             rows = conn.execute(
                 text(  # pragma: no cover
@@ -342,9 +341,7 @@ class RagService:
     def _dense(self, query: str, p: Principal, k: int) -> list[tuple[int, float]]:
         qv = self.c.embedder.embed(query)
         if not self.c.db.is_sqlite:  # pragma: no cover - postgres/pgvector profile
-            acl = self._acl_sql().replace(
-                "instr(d.allowed_roles_csv, :role_tok) > 0", "strpos(d.allowed_roles_csv, :role_tok) > 0"
-            )
+            acl = self._acl_sql()
             with self.c.db.engine.connect() as conn:
                 rows = conn.execute(
                     text(

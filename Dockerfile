@@ -1,21 +1,34 @@
+# Base images are build arguments so that air-gapped or mirror-only builders can substitute an equivalent local
+# image (see docs/DEPLOYMENT.md, "Building without Docker Hub"). The defaults are the official images.
+ARG NODE_IMAGE=node:22-bookworm-slim
+ARG PYTHON_IMAGE=python:3.12-slim-bookworm
+
 # ---- stage 1: frontend build -------------------------------------------------------------------------------
-FROM node:22-bookworm-slim AS web
+FROM ${NODE_IMAGE} AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
-RUN npm ci --no-audit --no-fund
+# Optional BuildKit secret "build_ca": a corporate/proxy CA used only while downloading packages. It is mounted for
+# this step only and is never written into an image layer.
+RUN --mount=type=secret,id=build_ca,required=false \
+    if [ -s /run/secrets/build_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build_ca; fi; \
+    npm ci --no-audit --no-fund
 COPY web/ ./
 RUN npm run build
 
 # ---- stage 2: python dependencies ----------------------------------------------------------------------------
-FROM python:3.12-slim-bookworm AS build
+FROM ${PYTHON_IMAGE} AS build
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /src
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md requirements.lock ./
 COPY src ./src
-RUN python -m venv /opt/venv && /opt/venv/bin/pip install --upgrade pip==25.3 && /opt/venv/bin/pip install ".[redis,postgres]"
+# Pinned, reproducible install: the lock file constrains every transitive dependency.
+RUN --mount=type=secret,id=build_ca,required=false \
+    if [ -s /run/secrets/build_ca ]; then export PIP_CERT=/run/secrets/build_ca; fi; \
+    python -m venv /opt/venv && /opt/venv/bin/pip install --upgrade pip==25.3 \
+    && /opt/venv/bin/pip install -c requirements.lock ".[redis,postgres]"
 
 # ---- stage 3: runtime ---------------------------------------------------------------------------------------
-FROM python:3.12-slim-bookworm AS runtime
+FROM ${PYTHON_IMAGE} AS runtime
 LABEL org.opencontainers.image.title="CausalGate Enterprise" \
       org.opencontainers.image.description="Security & governance control plane for autonomous AI agents" \
       org.opencontainers.image.licenses="Apache-2.0"

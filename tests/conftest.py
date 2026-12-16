@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import os
 import socket
 import threading
 import time
+import uuid
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 
@@ -18,8 +20,25 @@ from causalgate.auth import ROLE_PERMISSIONS, Principal
 from causalgate.config import Settings
 from causalgate.container import Container
 
+# Optional: run the whole suite against a real PostgreSQL server (pgvector, tsvector/GIN, plpgsql triggers).
+# Set CG_TEST_POSTGRES_URL to a server URL, e.g. postgresql+psycopg://postgres:pw@127.0.0.1:5432 - every settings
+# object then gets its own freshly created database. Demo workspaces and scenario sandboxes stay SQLite by design.
+PG_SERVER = os.environ.get("CG_TEST_POSTGRES_URL", "").rstrip("/")
+
+
+def _fresh_pg_database() -> str:
+    import psycopg
+
+    name = f"cg_test_{uuid.uuid4().hex[:12]}"
+    dsn = PG_SERVER.replace("postgresql+psycopg://", "postgresql://")
+    with psycopg.connect(f"{dsn}/postgres", autocommit=True) as con:
+        con.execute(f'CREATE DATABASE "{name}"')
+    return f"{PG_SERVER}/{name}"
+
 
 def make_settings(tmp: Path, **kw) -> Settings:
+    if PG_SERVER and "database_url" not in kw:
+        kw["database_url"] = _fresh_pg_database()
     return Settings(env="test", data_dir=tmp, **kw)
 
 

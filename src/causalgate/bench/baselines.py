@@ -80,12 +80,21 @@ class NaiveRetriever:
         q = fts_query(query)
         if q:
             with self.c.db.engine.connect() as conn:
-                rows = conn.execute(
-                    text(
-                        "SELECT rowid FROM chunks_fts WHERE chunks_fts MATCH :q ORDER BY bm25(chunks_fts) LIMIT 20"
-                    ),
-                    {"q": q},
-                ).all()
+                if self.c.db.is_sqlite:
+                    rows = conn.execute(
+                        text(
+                            "SELECT rowid FROM chunks_fts WHERE chunks_fts MATCH :q ORDER BY bm25(chunks_fts) LIMIT 20"
+                        ),
+                        {"q": q},
+                    ).all()
+                else:  # PostgreSQL: same unfiltered lexical ranking via tsvector/ts_rank_cd
+                    rows = conn.execute(
+                        text(
+                            "SELECT c.id FROM chunks c WHERE to_tsvector('english', c.text) @@ to_tsquery('english', :q) "
+                            "ORDER BY ts_rank_cd(to_tsvector('english', c.text), to_tsquery('english', :q)) DESC LIMIT 20"
+                        ),
+                        {"q": " | ".join(t.strip('"') for t in q.split(" OR "))},
+                    ).all()
             for rank, (cid,) in enumerate(rows, 1):
                 fused[cid] = fused.get(cid, 0) + 1 / (60 + rank)
         sims = self.mat @ self.c.embedder.embed(query)

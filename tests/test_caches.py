@@ -78,3 +78,46 @@ def test_redis_exact_cache_roundtrip_ttl_and_fail_open(monkeypatch) -> None:
     server.connected = False
     assert cache.get("k1") is None
     cache.set("k2", {"answer": 1})
+
+
+@pytest.mark.skipif(not __import__("os").environ.get("CG_TEST_REDIS_URL"), reason="set CG_TEST_REDIS_URL to run")
+async def test_gateway_exact_cache_against_a_real_redis_server(tmp_path) -> None:
+    """Integration check with a real Redis server: shared hits across gateway instances, TTL, and fail-open."""
+    import os
+
+    import redis
+
+    from causalgate.container import Container
+    from tests.conftest import make_settings
+
+    url = os.environ["CG_TEST_REDIS_URL"]
+    raw = redis.Redis.from_url(url)
+    for k in raw.scan_iter("cg:cache:*"):
+        raw.delete(k)
+
+    a = Container(make_settings(tmp_path / "a", redis_url=url, cache_ttl_seconds=60))
+    await a.startup()
+    try:
+        assert isinstance(a.gateway.cache, RedisExactCache)
+        key = a.internal_key()
+        first = await a.gateway.complete(key, _req("Summarize the warranty policy in one line."))
+        assert first["causalgate"]["cache"] != "hit"
+        keys = list(raw.scan_iter("cg:cache:*"))
+        assert len(keys) == 1 and 0 < raw.ttl(keys[0]) <= 60
+        second = await a.gateway.complete(key, _req("Summarize the warranty policy in one line."))
+        assert second["causalgate"]["cache"] == "hit"
+        assert second["choices"][0]["message"]["content"] == first["choices"][0]["message"]["content"]
+        pii = await a.gateway.complete(key, _req("My SSN is 123-45-6789, summarize the warranty policy."))
+        assert pii["causalgate"]["cache"] != "hit"
+        assert all(b"123-45-6789" not in (raw.get(k) or b"") for k in raw.scan_iter("cg:cache:*"))
+    finally:
+        await a.shutdown()
+
+    # Outage: an unreachable Redis must not fail requests (reads miss, writes are dropped).
+    b = Container(make_settings(tmp_path / "b", redis_url="redis://127.0.0.1:1/0"))
+    await b.startup()
+    try:
+        r = await b.gateway.complete(b.internal_key(), _req("Summarize the warranty policy in one line."))
+        assert r["choices"][0]["message"]["content"]
+    finally:
+        await b.shutdown()
