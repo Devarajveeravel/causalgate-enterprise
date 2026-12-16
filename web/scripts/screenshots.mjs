@@ -26,7 +26,8 @@ page.on("pageerror", (e) => errors.push(String(e)));
 const shot = async (name, p = page) => { await p.waitForTimeout(700); await p.screenshot({ path: path.join(OUT, `${name}.png`) }); console.log("saved", name); };
 const login = async (user) => {
   await page.goto(B + "/");
-  if (await page.getByTestId("whoami").isVisible().catch(() => false)) await page.getByRole("button", { name: "Switch identity" }).click();
+  await page.getByTestId("whoami").or(page.getByTestId(`login-${user}`)).waitFor(); // session lookup settled
+  if (await page.getByTestId("whoami").isVisible()) await page.getByRole("button", { name: "Switch identity" }).click();
   await page.getByTestId(`login-${user}`).click();
   await page.getByTestId("whoami").waitFor();
 };

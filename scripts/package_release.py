@@ -62,7 +62,14 @@ REQUIRED = [
     "docs/reports/TEST_REPORT.md",
     "docs/reports/SECURITY_REPORT.md",
     "docs/reports/IMPLEMENTATION_COMPLETION_REPORT.md",
+    "docs/reports/SCENARIO_ENGINE_DELIVERY_REPORT.md",
+    "docs/SCENARIO_ENGINE.md",
     "docs/screenshots",
+    "src/causalgate/scenarios/definitions",
+    "src/causalgate/db/migrations/versions/0003_scenario_engine.py",
+    "web/e2e/scenarios.spec.ts",
+    "web/e2e-static/static.spec.ts",
+    "scripts/build_local_base_images.sh",
 ]
 FORBIDDEN_PARTS = {".venv", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "dist"}
 FORBIDDEN_SUFFIXES = {".pyc", ".db", ".db-wal", ".db-shm", ".key", ".pem", ".sqlite"}

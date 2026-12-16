@@ -9,7 +9,11 @@ const PAGES: [string, string][] = [
 
 async function loginAs(page: Page, username: string) {
   await page.goto("/");
-  if (await page.getByTestId("whoami").isVisible().catch(() => false)) {
+  // Wait until the app has decided whether a session exists (signed-in sidebar or the identity picker); an
+  // instantaneous isVisible() check races the session lookup on a busy machine.
+  const whoami = page.getByTestId("whoami");
+  await expect(whoami.or(page.getByTestId(`login-${username}`))).toBeVisible();
+  if (await whoami.isVisible()) {
     await page.getByRole("button", { name: "Switch identity" }).click();
   }
   await page.getByTestId(`login-${username}`).click();
