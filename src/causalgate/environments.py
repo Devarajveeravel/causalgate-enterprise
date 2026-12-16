@@ -140,6 +140,12 @@ def simulation_settings(base: Settings, data_dir: Path) -> Settings:
         ticket_backend=base.ticket_backend,
         jira_base_url=None,
         log_level=base.log_level,
+        scenario_timeout_s=base.scenario_timeout_s,
+        scenario_max_concurrent=base.scenario_max_concurrent,
+        scenario_sandbox_retention=base.scenario_sandbox_retention,
+        scenario_max_events=base.scenario_max_events,
+        scenario_execution_retention=base.scenario_execution_retention or 500,
+        live_scenarios_enabled=False,  # a simulation plane never runs live scenarios
     )
 
 

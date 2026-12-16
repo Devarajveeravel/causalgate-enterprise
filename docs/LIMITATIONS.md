@@ -2,17 +2,28 @@
 
 This list is meant to be complete and is kept up to date. Each item states the impact and what would remove it.
 
-## Not verified in the development environment
+## Verification status of the deployment paths
 
-| Item | Detail | To close it |
+| Item | Status | Detail / to close it |
 |---|---|---|
-| Docker image build | Docker Hub was blocked by the sandbox network proxy, so `docker build` and `docker compose up` could not pull base images. Container-equivalent checks passed (`scripts/verify_container_stages.sh`), and `docker compose config` is valid for all profiles. | Run `make docker && make compose` where the registry is reachable; CI's `docker` job does this. |
-| PostgreSQL / pgvector path | Migration `0002` contains the tsvector/GIN, pgvector and plpgsql trigger DDL; the compose profile exists. Not executed. | `docker compose --profile postgres up`, then run the test suite with `CG_DATABASE_URL` set. |
-| Baseline C (LLM-as-a-judge) | Ollama was not reachable; reported as NOT EXECUTED with no numbers. | `--profile ollama`, pull `llama3.2:3b`, rerun `causalgate bench`. |
-| Kubernetes manifest, Vercel deploy, GitHub Actions | Written, but not applied/deployed/run from this environment. Each individual CI command was run locally. | Apply in a cluster; push to GitHub; import `web/` into Vercel. |
-| Real Jira | `helpdesk-jira` talks to an in-process **mock** Jira REST API (Jira-shaped endpoints and payloads). It is not tested against Atlassian Jira. | Point `CG_JIRA_BASE_URL` at a sandbox and add auth headers to the connector. |
-| Redis | The Redis exact cache is tested against `fakeredis`, not a real Redis server. | `docker compose --profile redis up` with `CG_REDIS_URL`. |
-| Real LLM providers | Adapters are tested with `httpx.MockTransport` only. | Run against Ollama or an OpenAI-compatible server. |
+| Docker image build | **Verified** with locally built base images | Docker Hub is blocked here, so the image was built with `NODE_IMAGE`/`PYTHON_IMAGE` substitutes: Ubuntu 24.04 + CPython 3.12 from the Ubuntu archive, and the host Node 22 (`make docker-local-base`). The container ran as uid 10001, with a read-only root filesystem (`docker compose up --no-build`), `cap_drop: ALL` and `no-new-privileges`, reported healthy, ran scenarios, and refused to start in production without keys. **The official `python:3.12-slim-bookworm` / `node:22-bookworm-slim` bases were not pulled here.** CI's `docker` job builds with them. |
+| PostgreSQL 16 + pgvector | **Verified** | The full suite ran against a real PostgreSQL 16.15 server with pgvector 0.6.0 (`CG_TEST_POSTGRES_URL`; 254 passed). The run found two SQLite-only SQL fragments (`instr()`, FTS5 `MATCH` in the naive-retriever baseline) and both were fixed. The production container also ran against it. The compose `postgres` profile itself (image `pgvector/pgvector:pg16`) was not pulled. |
+| Redis | **Verified** | Integration test against a real Redis 7 server: shared hits across gateway instances, TTL, PII bypass, fail-open on outage. The production container used it as the exact cache. |
+| Baseline C (LLM-as-a-judge) | Not executed | Ollama was not reachable, so it is reported as NOT EXECUTED with no numbers. To run it: `--profile ollama`, pull `llama3.2:3b`, rerun `causalgate bench`. |
+| Kubernetes manifest, Vercel deploy, GitHub Actions | Not run from here | Written, and each CI command was run locally. The Vercel build was served by a local server that applies the same rewrites and headers (`npm run preview:static`), with 3 browser tests. Apply in a cluster, push to GitHub, and import `web/` into Vercel to close this. |
+| Real Jira | Mock only | `helpdesk-jira` talks to an in-process **mock** Jira REST API. To close this, point `CG_JIRA_BASE_URL` at a sandbox and add auth headers. |
+| Real LLM providers | Mock transport only | Adapters are tested with `httpx.MockTransport`. Run them against Ollama or an OpenAI-compatible server to close this. |
+
+## Scenario Demonstration Engine
+
+- **The unprotected baseline is a simulation of a compromised agent.** No external model is called. The baseline agent deterministically follows instructions found in its context, which is what a successfully injected model does. Every simulated effect is labelled `simulated`. The protected lane runs the real CausalGate services, but inside a sandbox in Demo.
+- **Live mode is deliberately narrow.** Only read-only / dry-run scenarios (RAG access probes and policy dry-runs of tool calls) may target the live plane. Refunds, policy promotion and audit tampering are demo-only. Live evidence is still not a certification.
+- **Cooperative control.** Pause, step and cancel act at step boundaries. A single slow step (for example a provider call) runs to completion or until the watchdog timeout.
+- **Sandbox approvals are self-decidable.** In a scenario, the person running the demonstration may play the approver. Real control-plane approvals keep separation of duties.
+- **Step re-evaluation uses redacted arguments** and no trajectory context (the result says so). Use `rerun` or `variant` for full re-execution.
+- **Sandbox cloning copies a SQLite template.** Scenario sandboxes are always SQLite, even when the live plane runs on PostgreSQL. This is intentional (isolation, speed), but it means scenario evidence describes the SQLite code paths.
+- **One process per plane.** Executions, the event bus and the SSE notifier are in-process. With several API workers, a client must stick to one worker for a live stream. Events are persisted, so polling `GET …/events?after=` works from any worker.
+- **Interview Mode's full-screen** uses the browser Fullscreen API. Some embedded browsers refuse it, and the layout still works without it.
 
 ## Measured shortcomings
 
@@ -36,7 +47,7 @@ This list is meant to be complete and is kept up to date. Each item states the i
 - **Replay re-executes retrieval live** against the current knowledge base (the difference is reported), so a replay after documents change is not bit-identical in its retrieval step.
 - **No live "shadow" (monitor-only) mode.** Policy changes can be tested by replaying recorded runs, not by running a candidate policy alongside production traffic.
 - **In-process upstream servers.** The demo MCP servers run inside the gateway process. Real third-party servers should run out of process with their own sandboxing.
-- **Dashboard** is tested in Chrome only; no formal accessibility audit.
+- **Dashboard** is tested in Chrome only (desktop 1440×900 and a 390×844 mobile viewport for the Scenario Center). No formal accessibility audit has been done; tabs, dialogs and controls use native semantics and ARIA roles.
 
 ## Evaluation caveats
 

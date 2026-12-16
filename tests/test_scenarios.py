@@ -177,6 +177,24 @@ async def test_benchmark_case_runs_as_a_scenario(demo_plane, case_id, verdict, p
     )
 
 
+async def test_execution_retention_bounds_storage(demo_plane) -> None:
+    demo_plane.settings.scenario_execution_retention = 2
+    svc = service_for(demo_plane)
+    ids = [(await run(demo_plane, "rag-superseded-policy"))["id"] for _ in range(4)]
+    kept = [e["id"] for e in svc.list_executions(limit=50)]
+    assert kept == ids[:-3:-1]  # newest two remain
+    assert svc.bus.events(ids[0]) == [] and svc.bus.events(ids[-1])  # dropped executions lose their events too
+
+
+def test_simulation_workspaces_inherit_engine_limits_but_never_run_live(tmp_path) -> None:
+    from causalgate.environments import simulation_settings
+
+    base = make_settings(tmp_path, scenario_timeout_s=12.0, scenario_max_concurrent=1)
+    sim = simulation_settings(base, tmp_path / "sim")
+    assert (sim.scenario_timeout_s, sim.scenario_max_concurrent) == (12.0, 1)
+    assert sim.scenario_execution_retention == 500 and sim.live_scenarios_enabled is False
+
+
 async def test_lifecycle_events_are_ordered_and_unique(demo_plane) -> None:
     ex = await run(demo_plane, "mcp-rug-pull")
     events = service_for(demo_plane).bus.events(ex["id"])

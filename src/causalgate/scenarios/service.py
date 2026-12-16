@@ -15,10 +15,10 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from causalgate.auth import Principal
-from causalgate.db.models import ScenarioExecution, ScenarioFavorite
+from causalgate.db.models import ScenarioEvent, ScenarioExecution, ScenarioFavorite
 from causalgate.environments import attest_isolation, sandbox_egress_guard, sandbox_factory_for
 from causalgate.mcp_gate.engine import ToolCallContext
 from causalgate.scenarios import compare as cmp
@@ -675,6 +675,19 @@ class ScenarioService:
             keep = {f"{r.id}-{x}" for r in rows[:keep_n] for x in ("b", "p", "r")}
         keep |= {f"{eid}-{x}" for eid in self.running for x in ("b", "p", "r")}
         self.sandboxes.prune(keep)
+        limit = self.c.settings.scenario_execution_retention
+        if limit > 0:
+            with self.c.db.session() as s:
+                ids = s.scalars(
+                    select(ScenarioExecution.id)
+                    .where(ScenarioExecution.state.in_(list(TERMINAL)))
+                    .order_by(ScenarioExecution.created_at.desc())
+                    .offset(limit)
+                ).all()
+                drop = [i for i in ids if i not in self.running]
+                for chunk in (drop[i : i + 500] for i in range(0, len(drop), 500)):
+                    s.execute(delete(ScenarioEvent).where(ScenarioEvent.execution_id.in_(chunk)))
+                    s.execute(delete(ScenarioExecution).where(ScenarioExecution.id.in_(chunk)))
 
     # ================================================================ control
     def pause(self, execution_id: str, p: Principal) -> dict[str, Any]:

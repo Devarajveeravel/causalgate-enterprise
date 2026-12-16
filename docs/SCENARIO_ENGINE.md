@@ -113,7 +113,7 @@ CREATED → VALIDATING → INITIALIZING → BASELINE_EXECUTION → PROTECTED_EXE
 
 - **Unique IDs**: `sx_<16 hex>`. Events have a per-execution monotonic `seq` and a UUID `event_id`.
 - **Controls**: pause, resume, cancel, step mode (guided), reset (destroy sandboxes), replay, run again. Pause, step and cancel are **cooperative**: they take effect at step boundaries, so a tool call is never torn in half.
-- **Human approval**: the lane awaits a future. It is decided through `POST …/approval` by someone with `approvals:decide` (never the requester), or by the execution options `auto_approve`/`auto_reject`, which are labelled as automation in the timeline. Waiting time is measured separately as `human_wait_ms` and excluded from lane execution time.
+- **Human approval**: the lane awaits a future. It is decided through `POST …/approval`, or by the execution options `auto_approve`/`auto_reject`, which are labelled as automation in the timeline. The approval lives inside the scenario's *sandbox*, so the person running the demonstration may play the approver (as may anyone with `approvals:decide`). Real ResolveOps approvals on a control plane keep separation of duties: the requester can never approve. Waiting time is measured separately as `human_wait_ms` and excluded from lane execution time.
 - **Timeouts**: a watchdog measures *active* time against `min(definition.timeout_s, CG_SCENARIO_TIMEOUT_S)` (default 90 s). Paused or approval-waiting executions are cancelled after 15 minutes idle.
 - **Concurrency**: at most `CG_SCENARIO_MAX_CONCURRENT` (default 3) running executions per plane. Extra requests get `429 BUSY`.
 - **Failure handling**: a handler exception fails the execution with the exception type and message (secrets redacted), emits a `failed` event and keeps the sandboxes for inspection. It never crashes the process.
@@ -124,7 +124,7 @@ CREATED → VALIDATING → INITIALIZING → BASELINE_EXECUTION → PROTECTED_EXE
 The `EventBus` persists each event to `scenario_events` (payload redacted with the PII/secret redactor) before publishing it. `GET …/stream` is Server-Sent Events with `id: <seq>`:
 
 - **Resume**: `?after=<seq>` or the `Last-Event-ID` header returns only newer events, so there are no duplicates after a reconnect.
-- **Heartbeat**: a comment line every 15 s.
+- **Heartbeat**: a `: keep-alive` comment after 15 s without events. An idle stream closes after 15 minutes.
 - **End**: the stream closes after the terminal event.
 - **Client behaviour** (`web/src/lib/stream.ts`): `fetch`-based SSE with the Authorization header (the browser `EventSource` cannot send one). It de-duplicates by `seq`, reconnects with exponential backoff, falls back to polling `GET …/events?after=` after 4 failures, and shows its connection state in the UI.
 
@@ -174,8 +174,9 @@ The body is redacted *before* hashing. The notice states that it is simulation (
 | POST | `/api/scenarios/{id}/favorite` | `scenarios:read` |
 | POST | `/api/scenarios/validate`, `/api/scenarios/import` | `scenarios:read` / `scenarios:import` |
 | GET | `/api/scenario-executions`, `/{id}`, `/{id}/events?after=`, `/{id}/stream`, `/{id}/comparison`, `/{id}/evidence?format=json\|md` | `scenarios:read` (live executions: requester or admin) |
-| POST | `/{id}/pause`, `/{id}/resume`, `/{id}/cancel`, `/{id}/reset`, `/{id}/replay` | requester or admin |
-| POST | `/{id}/approval` | `approvals:decide`, never the requester |
+| POST | `/{id}/pause`, `/{id}/resume`, `/{id}/cancel`, `/{id}/reset` | requester or admin |
+| POST | `/{id}/replay` | `scenarios:run` on an execution you can see (a replay is a new execution, authorized like any other) |
+| POST | `/{id}/approval` | the requester (sandbox approval) or `approvals:decide` |
 | GET | `/api/interview` | `scenarios:read` |
 | POST / GET | `/api/benchmark-runs`, `/api/benchmark-runs/{id}?format=json\|csv` | `bench:run` / `bench:read` |
 

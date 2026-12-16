@@ -1,0 +1,135 @@
+{
+  "endpoints": {
+    "policy_evaluate": {
+      "requests": 3000,
+      "errors": 0,
+      "p50": 62.947,
+      "p95": 255.483,
+      "p99": 408.138,
+      "max": 870.036,
+      "rps": 530.3,
+      "server_processing_p50": 2.43,
+      "server_processing_p95": 4.14,
+      "server_processing_p99": 6.33
+    },
+    "chat_completions": {
+      "requests": 1000,
+      "errors": 0,
+      "p50": 136.843,
+      "p95": 583.821,
+      "p99": 822.923,
+      "max": 1596.676,
+      "rps": 232.5,
+      "server_processing_p50": 7.08,
+      "server_processing_p95": 35.222,
+      "server_processing_p99": 58.572
+    }
+  },
+  "health_probe": {
+    "requests": 126,
+    "errors": 0,
+    "p50": 16.347,
+    "p95": 42.019,
+    "p99": 60.058,
+    "max": 103.309,
+    "rps": null,
+    "server_processing_p50": 0.5,
+    "server_processing_p95": 5.543,
+    "server_processing_p99": 24.735
+  },
+  "modes": {
+    "saturation": {
+      "endpoints": {
+        "policy_evaluate": {
+          "requests": 3000,
+          "errors": 0,
+          "p50": 62.947,
+          "p95": 255.483,
+          "p99": 408.138,
+          "max": 870.036,
+          "rps": 530.3,
+          "server_processing_p50": 2.43,
+          "server_processing_p95": 4.14,
+          "server_processing_p99": 6.33
+        },
+        "chat_completions": {
+          "requests": 1000,
+          "errors": 0,
+          "p50": 136.843,
+          "p95": 583.821,
+          "p99": 822.923,
+          "max": 1596.676,
+          "rps": 232.5,
+          "server_processing_p50": 7.08,
+          "server_processing_p95": 35.222,
+          "server_processing_p99": 58.572
+        }
+      },
+      "health_probe": {
+        "requests": 126,
+        "errors": 0,
+        "p50": 16.347,
+        "p95": 42.019,
+        "p99": 60.058,
+        "max": 103.309,
+        "rps": null,
+        "server_processing_p50": 0.5,
+        "server_processing_p95": 5.543,
+        "server_processing_p99": 24.735
+      },
+      "description": "closed loop, zero think time (maximum offered load)"
+    },
+    "paced": {
+      "endpoints": {
+        "policy_evaluate": {
+          "requests": 3000,
+          "errors": 0,
+          "p50": 2.273,
+          "p95": 5.457,
+          "p99": 29.769,
+          "max": 55.312,
+          "rps": 186.5,
+          "server_processing_p50": 0.6,
+          "server_processing_p95": 1.201,
+          "server_processing_p99": 2.1
+        },
+        "chat_completions": {
+          "requests": 1000,
+          "errors": 0,
+          "p50": 9.417,
+          "p95": 57.531,
+          "p99": 174.663,
+          "max": 213.253,
+          "rps": 173.1,
+          "server_processing_p50": 3.91,
+          "server_processing_p95": 22.144,
+          "server_processing_p99": 62.32
+        }
+      },
+      "health_probe": {
+        "requests": 398,
+        "errors": 0,
+        "p50": 2.574,
+        "p95": 11.074,
+        "p99": 28.597,
+        "max": 61.886,
+        "rps": null,
+        "server_processing_p50": 0.765,
+        "server_processing_p95": 6.187,
+        "server_processing_p99": 14.83
+      },
+      "description": "closed loop, mean think time 250.0 ms per client"
+    }
+  },
+  "generated_at": "2026-12-16T18:53:29.508134+00:00",
+  "clients": 50,
+  "policy_requests_per_client": 60,
+  "server_workers": 1,
+  "server": "self-started uvicorn (fresh SQLite)",
+  "host": {
+    "platform": "Linux-6.18.44-fc-v2641-x86_64-with-glibc2.39",
+    "cpus": 2,
+    "python": "3.12.3"
+  },
+  "note": "Latency is client-observed wall time over HTTP on the same host and includes queueing under concurrency, JSON parsing and authentication. Failed/timeout requests are included."
+}

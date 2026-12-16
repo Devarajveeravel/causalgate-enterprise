@@ -80,6 +80,9 @@ class Settings(BaseSettings):
     scenario_max_concurrent: int = 3
     scenario_sandbox_retention: int = 30
     scenario_max_events: int = 2000
+    # Executions (and their events) kept per plane; 0 keeps everything. Demo workspaces default to 500 so a public
+    # demonstration cannot grow its database without bound.
+    scenario_execution_retention: int = 0
     live_scenarios_enabled: bool = True
 
     @property
