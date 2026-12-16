@@ -261,9 +261,16 @@ def lab_latest(
 
 
 # ------------------------------------------------------------------------------------------------ benchmarks
-def _results_dir() -> Path:
+def _results_dir(for_write: bool = False) -> Path:
+    """Writable results live in CG_BENCH_RESULTS_DIR when set (containers run with a read-only root FS); the
+    benchmark shipped with the repository under evals/results is used for reading until a new run exists."""
+    import os
+
     import causalgate
 
+    override = os.environ.get("CG_BENCH_RESULTS_DIR")
+    if override and (for_write or (Path(override) / "latest").exists()):
+        return Path(override)
     for base in (Path.cwd(), Path(causalgate.__file__).resolve().parents[2]):
         p = base / "evals" / "results"
         if p.exists():
@@ -309,7 +316,7 @@ async def bench_run(
 ) -> dict[str, Any]:
     from causalgate.bench.runner import run_benchmark
 
-    out_dir = _results_dir()
+    out_dir = _results_dir(for_write=True)
     result = await run_benchmark(c, out_dir, include_judge=True, micro_iterations=2000)
     c.audit.append(
         p.id, "bench.executed", "benchmark", result["run_id"], {"scenarios": result["dataset"]["scenarios"]}

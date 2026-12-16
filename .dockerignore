@@ -1,0 +1,17 @@
+.git
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.mypy_cache
+.ruff_cache
+data
+web/node_modules
+web/dist
+web/dist-static
+web/test-results
+web/playwright-report
+evals/results/bench_*
+evals/results/load_test/load_*
+dist
+*.zip

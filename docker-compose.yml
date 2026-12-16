@@ -1,0 +1,76 @@
+# Default: a single container with SQLite (no paid services, no external dependencies).
+#   docker compose up --build
+# Optional profiles:
+#   docker compose --profile postgres up --build   -> PostgreSQL 16 + pgvector backend
+#   docker compose --profile redis up --build      -> Redis exact-cache backend
+#   docker compose --profile ollama up --build     -> local Ollama for real models / the LLM-judge baseline
+name: causalgate
+
+x-app: &app
+  build: .
+  image: causalgate-enterprise:1.0.0
+  restart: unless-stopped
+  ports: ["8000:8000"]
+  read_only: true
+  tmpfs: ["/tmp"]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).status == 200 else 1)"]
+    interval: 15s
+    timeout: 3s
+    retries: 5
+    start_period: 20s
+
+services:
+  causalgate:
+    <<: *app
+    environment:
+      CG_ENV: development
+      CG_DEMO_MODE: "true"
+      CG_CORS_ORIGINS: '["http://localhost:8000","http://127.0.0.1:8000","http://localhost:5173"]'
+      CG_MCP_ALLOWED_ORIGINS: '["http://localhost:8000","http://127.0.0.1:8000","http://localhost:5173"]'
+      CG_BENCH_RESULTS_DIR: /data/bench
+    volumes: ["cg-data:/data"]
+
+  causalgate-pg:
+    <<: *app
+    profiles: ["postgres"]
+    environment:
+      CG_ENV: development
+      CG_DATABASE_URL: postgresql+psycopg://causalgate:causalgate-dev-only@postgres:5432/causalgate
+      CG_BENCH_RESULTS_DIR: /data/bench
+    ports: !override ["8001:8000"]
+    volumes: ["cg-pg-app:/data"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_USER: causalgate
+      POSTGRES_PASSWORD: causalgate-dev-only  # local development only - use a secret in real deployments
+      POSTGRES_DB: causalgate
+    volumes: ["pg-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U causalgate"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    profiles: ["redis"]
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    volumes: ["ollama:/root/.ollama"]
+    ports: ["11434:11434"]
+
+volumes:
+  cg-data: {}
+  cg-pg-app: {}
+  pg-data: {}
+  ollama: {}

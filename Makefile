@@ -1,0 +1,65 @@
+PY ?= .venv/bin/python
+export CG_DATA_DIR ?= ./data
+
+.PHONY: setup install web-install init dev web-dev build test lint typecheck e2e attack-lab bench load-test static-demo docker compose verify-stages zip clean
+
+setup: install web-install init           ## one-shot local setup
+
+install:                                  ## Python 3.12 venv + pinned deps
+	python3.12 -m venv .venv
+	.venv/bin/pip install --upgrade pip
+	.venv/bin/pip install -e ".[dev]"
+
+web-install:
+	cd web && npm ci
+
+init:                                     ## migrate + seed synthetic data (prints demo virtual keys once)
+	.venv/bin/causalgate init
+
+dev:                                      ## API on :8000 (serves web/dist when built)
+	.venv/bin/causalgate serve --host 127.0.0.1 --port 8000
+
+web-dev:                                  ## Vite dev server on :5173 proxying to :8000
+	cd web && npm run dev
+
+build:                                    ## production frontend build (served by the API)
+	cd web && npm run build
+
+test:
+	$(PY) -m pytest -q --cov=causalgate --cov-report=term
+
+lint:
+	.venv/bin/ruff check src tests scripts evals && .venv/bin/ruff format --check src tests scripts evals
+
+typecheck:
+	.venv/bin/mypy src && cd web && npx tsc --noEmit -p tsconfig.json
+
+e2e: build
+	cd web && npx playwright test
+
+attack-lab:
+	.venv/bin/causalgate attack-lab
+
+bench:                                    ## 200 scenarios x 4 baselines -> evals/results/latest
+	.venv/bin/causalgate bench
+
+load-test:                                ## 50 concurrent clients (saturation + paced)
+	$(PY) scripts/load_test.py --clients 50 --requests 60
+
+static-demo:                              ## record snapshots and build the read-only Vercel demo
+	$(PY) scripts/export_static_demo.py && cd web && npm run build:static
+
+docker:
+	docker build -t causalgate-enterprise:1.0.0 .
+
+compose:
+	docker compose up --build
+
+verify-stages:                            ## container-equivalent checks when no registry access is available
+	bash scripts/verify_container_stages.sh
+
+zip:
+	$(PY) scripts/package_release.py
+
+clean:
+	rm -rf data .pytest_cache .mypy_cache .ruff_cache web/dist web/test-results htmlcov coverage.xml
