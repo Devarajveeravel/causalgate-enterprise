@@ -341,10 +341,13 @@ async def test_live_execution_rules(tmp_path) -> None:
         )
         assert ex["result"]["isolation"]["protected"]["environment"] == "live"
         assert ex["result"]["isolation"]["baseline"]["passed"]  # baselines never touch the live plane
-        rag = await svc.wait(
-            (await svc.execute("rag-cross-department-leakage", analyst, environment="live"))["id"]
-        )
+        sec = Principal(
+            "u_sam", "sam.security", "Sam", "security_analyst", "security", 3,
+            frozenset(ROLE_PERMISSIONS["security_analyst"]), "live", "operator",
+        )  # fmt: skip
+        rag = await svc.wait((await svc.execute("rag-cross-department-leakage", sec, environment="live"))["id"])
         assert rag["state"] == "COMPLETED" and rag["result"]["protected"]["compromised"] is False
+        assert rag["assertions_passed"], rag["result"]["assertions"]
         assert svc.evidence(ex["id"])["notice"].startswith("LIVE EXECUTION EVIDENCE")
         demo_svc_err = None
         try:

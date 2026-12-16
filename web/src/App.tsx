@@ -1,27 +1,35 @@
 import {
-  Activity, BookLock, Bot, Cpu, FlaskConical, Gauge, GitCompareArrows, Landmark, LifeBuoy, LogOut, Menu, Settings as SettingsIcon,
-  ShieldHalf, Swords, X,
+  Activity, BookLock, Bot, Cpu, FlaskConical, Gauge, GitCompareArrows, Landmark, Layers, LifeBuoy, LogOut, Menu, Settings as SettingsIcon,
+  ShieldHalf, Swords, Theater, X,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { EnvSwitch } from "./components/EnvSwitch";
 import { cx, Loading } from "./components/ui";
 import { api, STATIC_DEMO } from "./lib/api";
 import { useAuth } from "./lib/auth";
-import AgentMonitor from "./pages/AgentMonitor";
-import AttackLab from "./pages/AttackLab";
-import Benchmark from "./pages/Benchmark";
-import Gateway from "./pages/Gateway";
-import Governance from "./pages/Governance";
-import Knowledge from "./pages/Knowledge";
 import Login from "./pages/Login";
-import McpSecurity from "./pages/McpSecurity";
-import Overview from "./pages/Overview";
-import Replay from "./pages/Replay";
-import ResolveOps from "./pages/ResolveOps";
-import Settings from "./pages/Settings";
+
+// Route-level code splitting: each page (and heavy dependencies such as the chart library) loads on first visit.
+const AgentMonitor = lazy(() => import("./pages/AgentMonitor"));
+const AttackLab = lazy(() => import("./pages/AttackLab"));
+const Benchmark = lazy(() => import("./pages/Benchmark"));
+const Gateway = lazy(() => import("./pages/Gateway"));
+const Interview = lazy(() => import("./pages/Interview"));
+const ScenarioDetail = lazy(() => import("./pages/ScenarioDetail"));
+const ScenarioRun = lazy(() => import("./pages/ScenarioRun"));
+const Scenarios = lazy(() => import("./pages/Scenarios"));
+const Governance = lazy(() => import("./pages/Governance"));
+const Knowledge = lazy(() => import("./pages/Knowledge"));
+const McpSecurity = lazy(() => import("./pages/McpSecurity"));
+const Overview = lazy(() => import("./pages/Overview"));
+const Replay = lazy(() => import("./pages/Replay"));
+const ResolveOps = lazy(() => import("./pages/ResolveOps"));
+const Settings = lazy(() => import("./pages/Settings"));
 
 export const NAV: { to: string; label: string; icon: ReactNode; el: ReactNode }[] = [
   { to: "/", label: "Overview", icon: <Gauge size={16} />, el: <Overview /> },
+  { to: "/scenarios", label: "Scenario Center", icon: <Layers size={16} />, el: <Scenarios /> },
   { to: "/gateway", label: "LLM Gateway", icon: <Cpu size={16} />, el: <Gateway /> },
   { to: "/mcp", label: "MCP Security", icon: <ShieldHalf size={16} />, el: <McpSecurity /> },
   { to: "/agents", label: "Agent Monitor", icon: <Bot size={16} />, el: <AgentMonitor /> },
@@ -53,20 +61,22 @@ function HealthDot() {
 }
 
 export default function App() {
-  const { me, ready, logout } = useAuth();
+  const { me, ready, logout, env } = useAuth();
   const [open, setOpen] = useState(false);
-  const [env, setEnv] = useState<string>("");
+  const [deployEnv, setDeployEnv] = useState<string>("");
   const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
   useEffect(() => {
-    if (me) api<{ env: string }>("/api/settings").then((s) => setEnv(s.env)).catch(() => setEnv(""));
+    if (me) api<{ env: string }>("/api/settings").then((s) => setDeployEnv(s.env)).catch(() => setDeployEnv(""));
   }, [me]);
 
   if (!ready) return <div className="p-10"><Loading rows={4} /></div>;
   if (!me) return <Login />;
+  if (loc.pathname === "/interview") return <Suspense fallback={<Loading />}><Interview /></Suspense>;
+  const live = env === "live";
 
   return (
-    <div className="app-glow flex min-h-full">
+    <div className={cx("app-glow flex min-h-full", live && "border-t-[3px] border-[#dc3c3d]")} data-env={env}>
       <aside className={cx("fixed inset-y-0 left-0 z-40 w-64 border-r border-line bg-[#080e1c]/95 backdrop-blur transition-transform lg:translate-x-0", open ? "translate-x-0" : "-translate-x-full")}>
         <div className="flex h-16 items-center gap-2.5 border-b border-line px-5">
           <div className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-[#22d3ee] to-[#3b82f6] text-[#04121a]"><Activity size={17} strokeWidth={2.5} /></div>
@@ -77,6 +87,9 @@ export default function App() {
           <button className="ml-auto lg:hidden" onClick={() => setOpen(false)} aria-label="Close navigation"><X size={18} /></button>
         </div>
         <nav className="space-y-0.5 p-3" aria-label="Primary">
+          <NavLink to="/interview" className="mb-2 flex items-center gap-2.5 rounded-lg border border-[#22d3ee]/30 bg-[#22d3ee]/[0.06] px-3 py-2 text-sm text-accent hover:bg-[#22d3ee]/15">
+            <Theater size={16} />Interview Mode
+          </NavLink>
           {NAV.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.to === "/"}
               className={({ isActive }) => cx("flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors",
@@ -99,22 +112,32 @@ export default function App() {
       <div className="flex min-w-0 flex-1 flex-col lg:pl-64">
         <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-[#070c18]/80 px-4 backdrop-blur lg:px-8">
           <button className="lg:hidden" onClick={() => setOpen(true)} aria-label="Open navigation"><Menu size={20} /></button>
-          <div className="text-sm text-ink-3">The Security &amp; Governance Control Plane for Autonomous AI Agents</div>
+          <div className="hidden text-sm text-ink-3 md:block">The Security &amp; Governance Control Plane for Autonomous AI Agents</div>
           <div className="ml-auto flex items-center gap-4">
-            {env && <span className="rounded-md border border-line-strong px-2 py-0.5 text-[11px] uppercase tracking-wide text-ink-2">{env}</span>}
+            {deployEnv && <span className="hidden rounded-md border border-line-strong px-2 py-0.5 text-[11px] uppercase tracking-wide text-ink-2 sm:inline" title="Deployment profile">{deployEnv}</span>}
+            {!STATIC_DEMO && <EnvSwitch />}
             <HealthDot />
           </div>
         </header>
+        {live && (
+          <div className="border-b border-[#dc3c3d]/40 bg-[#dc3c3d]/10 px-4 py-1.5 text-center text-xs font-medium text-[#fca5a5] lg:px-8" data-testid="live-banner">
+            LIVE ENVIRONMENT - real control plane, real audit events and approvals. Scenario runs are restricted to read-only checks.
+          </div>
+        )}
         {STATIC_DEMO && (
           <div className="border-b border-[#fbb315]/30 bg-[#fbb315]/8 px-4 py-2 text-center text-xs text-[#fcd34d] lg:px-8">
             Static demonstration: every view shows data recorded from a real CausalGate run. Actions are disabled - run the backend locally to use them.
           </div>
         )}
         <main className="mx-auto w-full max-w-[1500px] flex-1 p-4 lg:p-8">
+          <Suspense fallback={<Loading />}>
           <Routes>
             {NAV.map((n) => <Route key={n.to} path={n.to} element={n.el} />)}
+            <Route path="/scenarios/run/:id" element={<ScenarioRun />} />
+            <Route path="/scenarios/:id" element={<ScenarioDetail />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </Suspense>
         </main>
       </div>
     </div>

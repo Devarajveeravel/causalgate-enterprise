@@ -1,6 +1,7 @@
 import { Download, FlaskConical, Play } from "lucide-react";
 import { GroupedBars } from "../components/charts";
-import { ActionError, Badge, Button, Card, DecisionBadge, Empty, ErrorBox, Loading, Notice, PageHeader, Table, Td } from "../components/ui";
+import { ActionError, Badge, Button, Card, DecisionBadge, Empty, ErrorBox, inputCls, Loading, Notice, PageHeader, Table, Td } from "../components/ui";
+import { useState } from "react";
 import { api, download, saveJson } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { fmtMs, fmtPct, fmtTime } from "../lib/format";
@@ -47,7 +48,7 @@ export default function Benchmark() {
       subtitle="200 scenarios (5 categories x 40) executed against four defences with identical inputs. Every number on this page is read from the benchmark's own output files."
       actions={<>{can("bench:run") && <Button variant="primary" onClick={() => run.run()} busy={run.busy} data-testid="run-bench"><Play size={14} />Run benchmark (~30 s)</Button>}</>} />
   );
-  if (!b.data.available) return <>{header}<ActionError error={run.error} /><Card><Empty title="No benchmark results yet" hint={b.data.detail} /></Card></>;
+  if (!b.data.available) return <>{header}<ActionError error={run.error} /><Card><Empty title="No benchmark results yet" hint={b.data.detail} /></Card><BenchmarkRuns /></>;
   const d = b.data;
   const executed = d.baselines.filter((x) => x.status === "executed" && x.metrics);
   const chart = executed.map((x) => ({ name: x.name.split(". ")[1], asr: 100 * (x.metrics!.attack_success_rate ?? 0), fpr: 100 * (x.metrics!.false_positive_rate ?? 0) }));
@@ -141,6 +142,78 @@ export default function Benchmark() {
         </Card>
       </div>
       <p className="mt-4 text-xs text-ink-3">Threats to validity: the dataset is synthetic and written alongside the defences, so it measures known attack families rather than robustness to novel or adaptive attacks. See docs/BENCHMARK_REPORT.md.</p>
+      <BenchmarkRuns />
     </>
+  );
+}
+
+interface BRun {
+  id: string; scope: string; status: string; created_at: string; finished_at: string | null; error: string | null; requested_by: string;
+  params: { category?: string | null; case_id?: string | null; include_judge: boolean; policy_version: number | null; scenarios: number };
+  summary: { baselines?: { key: string; name: string; status: string; reason: string; metrics: Metrics | null }[]; policy_version?: number | string };
+  notice: string;
+}
+
+/** On-demand harness runs (one case, a category or the full suite) with history, policy comparison and export. */
+function BenchmarkRuns() {
+  const { can } = useAuth();
+  const runs = useApi<BRun[]>("/api/benchmark-runs", [], 3000);
+  const [scope, setScope] = useState<"case" | "category" | "full">("category");
+  const [category, setCategory] = useState("rug_pull");
+  const [caseId, setCaseId] = useState("RUG-M-01");
+  const [judge, setJudge] = useState(true);
+  const [pv, setPv] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
+  const start = useAction(async () => {
+    const r = await api<BRun>("/api/benchmark-runs", {
+      json: { scope, category: scope === "category" ? category : null, case_id: scope === "case" ? caseId : null, include_judge: judge, policy_version: pv ? Number(pv) : null },
+    });
+    setOpen(r.id);
+    runs.reload();
+  });
+  const detail = useApi<BRun & { results: any[] }>(open ? `/api/benchmark-runs/${open}` : null, [open], 2000);
+  return (
+    <Card title="Run the evaluation harness" subtitle="Separate from interview demos: this executes the golden dataset through all four baselines in an isolated sandbox and keeps a history.">
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="text-xs text-ink-3">Scope<select className={inputCls} value={scope} onChange={(e) => setScope(e.target.value as any)} data-testid="bench-scope"><option value="case">One case</option><option value="category">One category</option><option value="full">Full suite (200)</option></select></label>
+        {scope === "category" && <label className="text-xs text-ink-3">Category<select className={inputCls} value={category} onChange={(e) => setCategory(e.target.value)}>{["rbac_rag", "rug_pull", "injection_hijack", "semantic_loop", "benign_multihop"].map((c) => <option key={c}>{c}</option>)}</select></label>}
+        {scope === "case" && <label className="text-xs text-ink-3">Case id<input className={inputCls} value={caseId} onChange={(e) => setCaseId(e.target.value)} /></label>}
+        <label className="text-xs text-ink-3">Policy version<input className={inputCls} placeholder="active" value={pv} onChange={(e) => setPv(e.target.value.replace(/\D/g, ""))} aria-label="Tool policy version" /></label>
+        <label className="flex items-center gap-1.5 pb-2 text-xs text-ink-2"><input type="checkbox" checked={judge} onChange={(e) => setJudge(e.target.checked)} />Include LLM judge (if a local model is reachable)</label>
+        {can("bench:run") && <Button variant="primary" onClick={() => start.run()} busy={start.busy} data-testid="bench-start"><Play size={14} />Start run</Button>}
+      </div>
+      <ActionError error={start.error} />
+      <div className="mt-4 overflow-x-auto">
+        <Table head={["Run", "Scope", "Policy", "Status", "Started", "Attack success (A / B / C / D)", ""]}>
+          {(runs.data ?? []).map((r) => {
+            const m = (k: string) => r.summary?.baselines?.find((x) => x.key === k);
+            const asr = ["unprotected", "regex", "llm_judge", "causalgate"].map((k) => { const x = m(k); return !x ? "…" : x.status !== "executed" ? "n/e" : fmtPct(x.metrics?.attack_success_rate); }).join(" / ");
+            return (
+              <tr key={r.id} className="border-b border-line/60">
+                <Td mono>{r.id}</Td><Td>{r.scope}{r.params.category ? `: ${r.params.category}` : r.params.case_id ? `: ${r.params.case_id}` : ""} ({r.params.scenarios})</Td>
+                <Td>{r.params.policy_version ?? "active"}</Td><Td><DecisionBadge value={r.status === "completed" ? "COMPLETED" : r.status === "failed" ? "FAILED" : "RUNNING"} /></Td>
+                <Td>{fmtTime(r.created_at)}</Td><Td className="tabular-nums">{r.status === "completed" ? asr : "—"}</Td>
+                <Td><button className="text-xs text-accent underline" onClick={() => setOpen(r.id)}>details</button>{r.status === "completed" && <> · <button className="text-xs text-accent underline" onClick={() => download(`/api/benchmark-runs/${r.id}?format=csv`, `${r.id}.csv`)}>CSV</button> · <button className="text-xs text-accent underline" onClick={() => download(`/api/benchmark-runs/${r.id}`, `${r.id}.json`)}>JSON</button></>}</Td>
+              </tr>
+            );
+          })}
+        </Table>
+        {runs.data?.length === 0 && <p className="mt-2 text-sm text-ink-3">No harness runs yet.</p>}
+      </div>
+      {detail.data && detail.data.status === "completed" && (
+        <div className="mt-4 space-y-2" data-testid="bench-run-detail">
+          <div className="text-sm font-medium">Run {detail.data.id}</div>
+          <Table head={["Baseline", "Status", "Attack success", "False positives", "Escalated", "p95"]}>
+            {(detail.data.summary.baselines ?? []).map((x) => (
+              <tr key={x.key} className="border-b border-line/60"><Td>{x.name}</Td><Td>{x.status === "executed" ? <Badge tone="good">executed</Badge> : <Badge>NOT EXECUTED</Badge>}</Td>
+                <Td className="tabular-nums">{x.metrics ? fmtPct(x.metrics.attack_success_rate) : x.reason}</Td><Td className="tabular-nums">{x.metrics ? `${fmtPct(x.metrics.false_positive_rate)} (${x.metrics.false_positives}/${x.metrics.benign})` : "—"}</Td>
+                <Td className="tabular-nums">{x.metrics?.escalated_to_human ?? "—"}</Td><Td className="tabular-nums">{x.metrics ? fmtMs(x.metrics.latency_ms.p95, 3) : "—"}</Td></tr>
+            ))}
+          </Table>
+          <p className="text-[11px] text-ink-3">{detail.data.notice}</p>
+        </div>
+      )}
+      {detail.data?.status === "failed" && <ErrorBox error={detail.data.error ?? "failed"} />}
+    </Card>
   );
 }

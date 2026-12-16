@@ -107,10 +107,14 @@ def compare(
     for k in keys:
         mb = ((baseline or {}).get("metrics") or {}).get(k)
         mp = ((protected or {}).get("metrics") or {}).get(k)
+        unit = (mb or mp or {}).get("unit") or ""
+        base = k
+        for suffix in ("_usd", "_ms"):
+            if base.endswith(suffix):
+                base = base[: -len(suffix)]
         row = {
             "key": f"metric.{k}",
-            "label": k.replace("_", " ").capitalize()
-            + (f" ({(mb or mp or {}).get('unit')})" if (mb or mp or {}).get("unit") else ""),
+            "label": base.replace("_", " ").capitalize() + (f" ({unit})" if unit else ""),
             "baseline": {
                 "value": (mb or {}).get("value"),
                 "kind": (mb or {}).get("kind", "unavailable"),

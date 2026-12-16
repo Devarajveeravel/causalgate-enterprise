@@ -4,7 +4,7 @@ const PAGES: [string, string][] = [
   ["/", "Overview"], ["/gateway", "LLM Gateway"], ["/mcp", "MCP Security Runtime"], ["/agents", "Agent Monitor"],
   ["/attack-lab", "Security Attack Simulation Lab"], ["/knowledge", "Knowledge & RAG"], ["/replay", "Time-Travel Replay Debugger"],
   ["/governance", "Enterprise Governance Center"], ["/benchmarks", "Benchmark & Evaluation Center"], ["/resolveops", "ResolveOps - governed support agent"],
-  ["/settings", "Settings"],
+  ["/settings", "Settings"], ["/scenarios", "Scenario Library"],
 ];
 
 async function loginAs(page: Page, username: string) {

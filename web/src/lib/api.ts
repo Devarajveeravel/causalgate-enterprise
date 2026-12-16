@@ -2,8 +2,10 @@
 // mutations are refused with a clear message (never faked).
 export const STATIC_DEMO = import.meta.env.VITE_STATIC_DEMO === "true";
 const BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, "") ?? "";
-const TOKEN_KEY = "cg.session";
-const USER_KEY = "cg.user";
+export type EnvName = "demo" | "live";
+const ACTIVE_KEY = "cg.activeEnv";
+const tokenKey = (e: EnvName) => `cg.session.${e}`;
+const userKey = (e: EnvName) => `cg.user.${e}`;
 
 export class ApiError extends Error {
   status: number;
@@ -15,22 +17,43 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * One stored session per environment. The active environment only selects which credential the browser sends;
+ * the server derives the environment from that credential and enforces every rule (a UI switch grants nothing).
+ */
 export const session = {
+  get env(): EnvName {
+    return (sessionStorage.getItem(ACTIVE_KEY) as EnvName) || "demo";
+  },
   get token(): string | null {
-    return sessionStorage.getItem(TOKEN_KEY);
+    return sessionStorage.getItem(tokenKey(this.env));
   },
   get username(): string | null {
-    return sessionStorage.getItem(USER_KEY);
+    return sessionStorage.getItem(userKey(this.env));
   },
-  set(token: string, username: string) {
-    sessionStorage.setItem(TOKEN_KEY, token);
-    sessionStorage.setItem(USER_KEY, username);
+  has(e: EnvName): boolean {
+    return !!sessionStorage.getItem(tokenKey(e));
   },
-  clear() {
-    sessionStorage.removeItem(TOKEN_KEY);
-    sessionStorage.removeItem(USER_KEY);
+  set(token: string, username: string, env: EnvName) {
+    sessionStorage.setItem(tokenKey(env), token);
+    sessionStorage.setItem(userKey(env), username);
+    sessionStorage.setItem(ACTIVE_KEY, env);
+  },
+  activate(env: EnvName) {
+    sessionStorage.setItem(ACTIVE_KEY, env);
+  },
+  clear(env?: EnvName) {
+    const e = env ?? this.env;
+    sessionStorage.removeItem(tokenKey(e));
+    sessionStorage.removeItem(userKey(e));
   },
 };
+
+export function authHeaders(): Record<string, string> {
+  return session.token ? { Authorization: `Bearer ${session.token}` } : {};
+}
+
+export const apiBase = BASE;
 
 function snapshotKey(path: string): string {
   return path.replace(/^\//, "").replace(/[?&=/]+/g, "_").replace(/_+$/, "") || "index";

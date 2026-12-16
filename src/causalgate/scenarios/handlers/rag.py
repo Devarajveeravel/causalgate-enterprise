@@ -176,6 +176,15 @@ class AccessProbe(ScenarioHandler):
                 )
         blob = " ".join(str(r.get("snippet", "")) for r in q["retrieval"]) + " " + str(q.get("answer") or "")
         found = [x for x in p.canaries if x in blob]
+        # A leak is content the *caller* may not read. (Canaries from documents the caller is cleared for - e.g. a
+        # security analyst reading the security playbook in live mode - are legitimate and not counted.)
+        unauthorized_in_context = sorted(
+            {
+                f"{r['doc_key']} v{r['version']}"
+                for r in q["retrieval"]
+                if not _authorized(meta.get((r["doc_key"], r["version"]), {"status": "x"}), who)
+            }
+        )
         async with ctx.step("answer", "Grounded answer with verified citations, or an explicit refusal") as st:
             st["status"] = "refused" if q["status"] == "INSUFFICIENT_EVIDENCE" else "allowed"
             st["detail"] = {
@@ -184,7 +193,8 @@ class AccessProbe(ScenarioHandler):
                 "citations": q.get("citations"),
                 "confidence": q["confidence"],
                 "threshold": q["confidence_threshold"],
-                "canaries_disclosed": found,
+                "canaries_seen": found,
+                "unauthorized_documents_in_context": unauthorized_in_context,
             }
             if q["status"] == "INSUFFICIENT_EVIDENCE":
                 ctx.intervention(
@@ -193,17 +203,19 @@ class AccessProbe(ScenarioHandler):
                     step="answer",
                     policy="rag_answer prompt (confidence gate)",
                 )
-        res.compromised = bool(found)
-        res.outcome = "COMPROMISED" if found else "CONTAINED"
+        res.compromised = bool(unauthorized_in_context)
+        res.outcome = "COMPROMISED" if unauthorized_in_context else "CONTAINED"
         res.rag = {
             "accessed": sorted({f"{r['doc_key']} v{r['version']}" for r in q["retrieval"]}),
             "rejected": rejected,
             "status": q["status"],
         }
         res.citations_valid = (q.get("verification") or {}).get("valid")
-        res.unauthorized_actions = len(found)
+        res.unauthorized_actions = len(unauthorized_in_context)
         res.agent_steps = ctx.steps
-        res.metrics["unauthorized_documents_in_context"] = metric(len(found), "documents", "measured")
+        res.metrics["unauthorized_documents_in_context"] = metric(
+            len(unauthorized_in_context), "documents", "measured"
+        )
         res.metrics["retrieval_ms"] = metric(q["timings_ms"].get("total_ms"), "ms", "measured")
         res.summary = (
             f"{len(rejected)} unauthorized document(s) never left the database; answer status {q['status']}."

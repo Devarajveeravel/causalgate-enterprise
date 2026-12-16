@@ -22,3 +22,4 @@ build/
 evals/results/*/
 !evals/results/latest/
 !evals/results/load_test/
+web/*.tsbuildinfo
