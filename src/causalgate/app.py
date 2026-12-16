@@ -1,0 +1,113 @@
+"""FastAPI application factory."""
+
+from __future__ import annotations
+
+import contextlib
+import logging
+import os
+import time
+from collections.abc import AsyncIterator
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from causalgate import __version__
+from causalgate.api import core, gateway, knowledge, security
+from causalgate.config import Settings, get_settings
+from causalgate.container import Container
+from causalgate.mcp_gate.proxy import build_gateway_asgi
+
+log = logging.getLogger("causalgate")
+
+
+def create_app(settings: Settings | None = None, *, background: bool = True) -> FastAPI:
+    settings = settings or get_settings()
+    logging.basicConfig(level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    container = Container(settings)
+    mcp_asgi, mcp_server = build_gateway_asgi(container)
+
+    @contextlib.asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        await container.startup(seed=True)
+        if background:
+            container.start_background()
+        async with mcp_server.session_manager.run():
+            log.info(
+                "CausalGate %s ready (env=%s, db=%s)",
+                __version__,
+                settings.env,
+                "sqlite" if container.db.is_sqlite else "postgresql",
+            )
+            yield
+        await container.shutdown()
+
+    app = FastAPI(
+        title="CausalGate Enterprise",
+        version=__version__,
+        lifespan=lifespan,
+        description="Security & governance control plane for autonomous AI agents.",
+    )
+    app.state.container = container
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "X-CausalGate-Cache",
+            "X-CausalGate-Run-Id",
+            "MCP-Protocol-Version",
+            "Mcp-Method",
+            "Mcp-Name",
+        ],
+        expose_headers=["x-causalgate-cache", "x-causalgate-model", "x-causalgate-latency-ms"],
+    )
+
+    @app.middleware("http")
+    async def observe(request: Request, call_next):
+        t0 = time.perf_counter()
+        response = await call_next(request)
+        ms = (time.perf_counter() - t0) * 1000
+        path = request.url.path
+        if path.startswith("/api") or path.startswith("/v1"):
+            container.metrics.inc("api.requests")
+            container.metrics.observe("api.request", ms)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Server-Timing"] = f"app;dur={ms:.2f}"
+        return response
+
+    @app.exception_handler(Exception)
+    async def unhandled(request: Request, exc: Exception) -> JSONResponse:  # never leak stack traces
+        log.exception("unhandled error on %s", request.url.path)
+        return JSONResponse(status_code=500, content={"error": "internal_error", "type": type(exc).__name__})
+
+    for r in (core.router, gateway.router, security.router, knowledge.router):
+        app.include_router(r)
+    app.mount("/mcp", mcp_asgi)
+    if settings.demo_mode:
+        app.mount("/mock-jira", container.jira_app)
+
+    dist = Path(os.environ.get("CG_WEB_DIST", "web/dist"))
+    if dist.exists() and (dist / "index.html").exists():
+        app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        def spa(full_path: str) -> FileResponse:
+            target = (dist / full_path).resolve()
+            if full_path and target.is_file() and dist.resolve() in target.parents:
+                return FileResponse(target)
+            return FileResponse(dist / "index.html")
+
+    return app
+
+
+def app_factory() -> FastAPI:  # uvicorn --factory causalgate.app:app_factory
+    return create_app()

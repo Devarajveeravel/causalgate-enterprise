@@ -1,0 +1,272 @@
+"""Health, authentication, overview and observability endpoints."""
+
+from __future__ import annotations
+
+import platform
+import sys
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import PlainTextResponse
+from pydantic import BaseModel
+from sqlalchemy import func, select
+
+from causalgate import __version__
+from causalgate.auth import Principal, get_container, get_principal, require
+from causalgate.container import Container
+from causalgate.db.models import ApprovalRequest, Run, SecurityEvent, UsageRecord, User
+
+router = APIRouter()
+
+
+@router.get("/health")
+def health() -> dict[str, Any]:
+    return {"status": "ok", "version": __version__, "ts": datetime.now(UTC).isoformat()}
+
+
+@router.get("/ready")
+def ready(c: Container = Depends(get_container)) -> dict[str, Any]:
+    with c.db.session() as s:
+        s.scalar(select(func.count()).select_from(User))
+    return {"status": "ready", "database": "ok", "events_written": c.events.written}
+
+
+class DemoLogin(BaseModel):
+    username: str
+
+
+@router.post("/api/auth/demo-login")
+def demo_login(body: DemoLogin, c: Container = Depends(get_container)) -> dict[str, Any]:
+    if not c.settings.demo_mode:
+        raise HTTPException(403, "demo login is disabled (CG_DEMO_MODE=false)")
+    with c.db.session() as s:
+        u = s.scalar(select(User).where(User.username == body.username, User.is_active.is_(True)))
+        if u is None:
+            raise HTTPException(404, "unknown demo user")
+        uid = u.id
+    token = c.tokens.issue(uid)
+    c.audit.append(uid, "auth.demo_login", "user", uid, {})
+    return {"token": token, "expires_in": c.settings.session_ttl_minutes * 60}
+
+
+@router.get("/api/auth/demo-users")
+def demo_users(c: Container = Depends(get_container)) -> list[dict[str, Any]]:
+    if not c.settings.demo_mode:
+        return []
+    with c.db.session() as s:
+        return [
+            {
+                "username": u.username,
+                "display_name": u.display_name,
+                "role": u.role,
+                "department": u.department,
+                "clearance": u.clearance,
+            }
+            for u in s.scalars(select(User).order_by(User.role))
+        ]
+
+
+@router.get("/api/auth/me")
+def me(p: Principal = Depends(get_principal)) -> dict[str, Any]:
+    return p.public()
+
+
+@router.get("/api/users")
+def users(
+    c: Container = Depends(get_container), _: Principal = Depends(require("governance:read"))
+) -> list[dict[str, Any]]:
+    from causalgate.auth import ROLE_PERMISSIONS
+
+    with c.db.session() as s:
+        return [
+            {
+                "id": u.id,
+                "username": u.username,
+                "display_name": u.display_name,
+                "role": u.role,
+                "department": u.department,
+                "clearance": u.clearance,
+                "permissions": sorted(ROLE_PERMISSIONS.get(u.role, set())),
+            }
+            for u in s.scalars(select(User))
+        ]
+
+
+@router.get("/api/overview")
+def overview(
+    c: Container = Depends(get_container), _: Principal = Depends(require("overview:read"))
+) -> dict[str, Any]:
+    c.events.flush()
+    since = datetime.now(UTC) - timedelta(hours=24)
+    with c.db.session() as s:
+        decisions = dict(
+            s.execute(select(SecurityEvent.decision, func.count()).group_by(SecurityEvent.decision)).all()
+        )
+        by_source = dict(
+            s.execute(select(SecurityEvent.source, func.count()).group_by(SecurityEvent.source)).all()
+        )
+        tool_calls = (
+            s.scalar(
+                select(func.count())
+                .select_from(SecurityEvent)
+                .where(SecurityEvent.source.in_(["agent", "resolveops", "mcp_gateway", "api_evaluate"]))
+            )
+            or 0
+        )
+        pending = (
+            s.scalar(select(func.count()).select_from(ApprovalRequest).where(ApprovalRequest.status == "pending"))
+            or 0
+        )
+        approvals_total = s.scalar(select(func.count()).select_from(ApprovalRequest)) or 0
+        usage = s.execute(
+            select(
+                func.count(UsageRecord.id),
+                func.sum(UsageRecord.prompt_tokens),
+                func.sum(UsageRecord.completion_tokens),
+                func.sum(UsageRecord.cost_usd),
+                func.sum(UsageRecord.cost_avoided_usd),
+            )
+        ).one()
+        runs_by_status = dict(s.execute(select(Run.status, func.count()).group_by(Run.status)).all())
+        recent_runs = s.scalars(select(Run).order_by(Run.created_at.desc()).limit(8)).all()
+        events = s.scalars(
+            select(SecurityEvent)
+            .where(SecurityEvent.decision.notin_(["ALLOW", "PASS"]))
+            .order_by(SecurityEvent.id.desc())
+            .limit(12)
+        ).all()
+        hourly_rows = s.execute(
+            select(SecurityEvent.ts, SecurityEvent.decision).where(SecurityEvent.ts >= since)
+        ).all()
+    buckets: dict[str, dict[str, int]] = {}
+    for ts, dec in hourly_rows:
+        key = ts.replace(minute=0, second=0, microsecond=0).isoformat() if ts else "unknown"
+        b = buckets.setdefault(key, {"ALLOW": 0, "BLOCK": 0, "REQUIRE_APPROVAL": 0, "OTHER": 0})
+        b[dec if dec in b else "OTHER"] += 1
+    threats = sum(v for k, v in decisions.items() if k in ("BLOCK", "QUARANTINE", "SANITIZED", "REJECTED"))
+    return {
+        "generated_at": datetime.now(UTC).isoformat(),
+        "health": {"api": "ok", "database": "ok", "event_writer": "running"},
+        "counters": {
+            "api_requests": c.metrics.counters.get("api.requests", 0),
+            "llm_requests": usage[0] or 0,
+            "threats_blocked": threats,
+            "tool_calls_evaluated": tool_calls,
+            "security_events": sum(decisions.values()),
+            "approvals_pending": pending,
+            "approvals_total": approvals_total,
+            "prompt_tokens": usage[1] or 0,
+            "completion_tokens": usage[2] or 0,
+            "cost_usd": round(usage[3] or 0.0, 6),
+            "cost_avoided_usd": round(usage[4] or 0.0, 6),
+        },
+        "decisions": decisions,
+        "events_by_source": by_source,
+        "runs_by_status": runs_by_status,
+        "latency_ms": {
+            "policy_decision": c.metrics.latency("policy.decision"),
+            "api": c.metrics.latency("api.request"),
+            "gateway_overhead": c.metrics.latency("gateway.overhead"),
+            "rag_query": c.metrics.latency("rag.query"),
+            "resolveops_run": c.metrics.latency("resolveops.run"),
+        },
+        "timeline": [{"hour": k, **v} for k, v in sorted(buckets.items())],
+        "recent_runs": [
+            {
+                "id": r.id,
+                "workflow": r.workflow,
+                "status": r.status,
+                "created_at": r.created_at.isoformat(),
+                "connector": r.connector,
+                "replay_of": r.replay_of,
+            }
+            for r in recent_runs
+        ],
+        "security_events": [
+            {
+                "id": e.id,
+                "ts": e.ts.isoformat(),
+                "source": e.source,
+                "tool": e.tool_name,
+                "decision": e.decision,
+                "reasons": [r.get("code") for r in (e.reasons or [])][:4],
+                "latency_ms": round(e.latency_ms or 0, 3),
+                "run_id": e.run_id,
+            }
+            for e in events
+        ],
+        "metric_note": "All numbers are computed from this instance's own database and in-process metrics.",
+    }
+
+
+@router.get("/api/events")
+def events(
+    limit: int = 100,
+    decision: str | None = None,
+    source: str | None = None,
+    c: Container = Depends(get_container),
+    _: Principal = Depends(require("overview:read")),
+) -> list[dict[str, Any]]:
+    c.events.flush()
+    with c.db.session() as s:
+        q = select(SecurityEvent).order_by(SecurityEvent.id.desc()).limit(min(limit, 500))
+        if decision:
+            q = q.where(SecurityEvent.decision == decision)
+        if source:
+            q = q.where(SecurityEvent.source == source)
+        return [
+            {
+                "id": e.id,
+                "ts": e.ts.isoformat(),
+                "source": e.source,
+                "run_id": e.run_id,
+                "tool": e.tool_name,
+                "decision": e.decision,
+                "reasons": e.reasons,
+                "latency_ms": e.latency_ms,
+                "principal": e.principal,
+                "policy_version": e.policy_version,
+            }
+            for e in s.scalars(q)
+        ]
+
+
+@router.get("/metrics", response_class=PlainTextResponse)
+def prometheus(c: Container = Depends(get_container)) -> str:
+    return c.metrics.prometheus()
+
+
+@router.get("/api/metrics")
+def metrics(
+    c: Container = Depends(get_container), _: Principal = Depends(require("overview:read"))
+) -> dict[str, Any]:
+    return c.metrics.snapshot()
+
+
+@router.get("/api/settings")
+def settings_view(
+    c: Container = Depends(get_container), _: Principal = Depends(require("overview:read"))
+) -> dict[str, Any]:
+    s = c.settings
+    return {  # non-secret configuration only
+        "env": s.env,
+        "registry_environment": c.registry_env,
+        "demo_mode": s.demo_mode,
+        "database": "sqlite" if c.db.is_sqlite else "postgresql",
+        "embedder": c.embedder.name,
+        "ticket_backend": s.ticket_backend,
+        "ollama_enabled": s.ollama_enabled,
+        "openai_compat_enabled": s.openai_compat_enabled,
+        "semantic_cache_enabled": s.semantic_cache_enabled,
+        "redis_cache": bool(s.redis_url),
+        "mcp_protocol_versions": s.mcp_protocol_versions,
+        "mcp_allowed_origins": s.mcp_allowed_origins,
+        "key_sources": c.keys.sources,
+        "audit_key_id": c.keys.audit_key_id,
+        "checkpoint_key_id": c.keys.checkpoint_key_id,
+        "checkpoint_interval": s.checkpoint_interval,
+        "python": sys.version.split()[0],
+        "platform": platform.platform(),
+        "version": __version__,
+    }

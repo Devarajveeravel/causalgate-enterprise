@@ -1,0 +1,96 @@
+"""Runtime configuration. Every value can be overridden with a ``CG_`` environment variable."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from mcp.types.version import KNOWN_PROTOCOL_VERSIONS
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="CG_", env_file=".env", extra="ignore")
+
+    env: Literal["development", "staging", "production", "test"] = "development"
+    data_dir: Path = Path("./data")
+    database_url: str = ""  # default derived from data_dir (SQLite)
+
+    # Demo login lets the dashboard switch between seeded synthetic users. Disable outside demos:
+    # tokens can then only be issued by an operator with `causalgate auth issue-token`.
+    demo_mode: bool = True
+    session_ttl_minutes: int = 12 * 60
+    session_secret: SecretStr | None = None
+
+    # Audit key material is externalizable: point these at a mounted secret / KMS-exported file.
+    audit_hmac_key: SecretStr | None = None
+    audit_hmac_key_file: Path | None = None
+    checkpoint_private_key_file: Path | None = None
+    checkpoint_interval: int = 200
+
+    cors_origins: list[str] = Field(
+        default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:4173"]
+    )
+    mcp_allowed_origins: list[str] = Field(
+        default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:4173"]
+    )
+    mcp_allowed_hosts: list[str] = Field(
+        default_factory=lambda: ["127.0.0.1:*", "localhost:*", "[::1]:*", "testserver", "causalgate:*"]
+    )
+    mcp_protocol_versions: list[str] = Field(default_factory=lambda: list(KNOWN_PROTOCOL_VERSIONS))
+
+    # Providers. The mock provider is always available so everything runs offline.
+    mock_latency_ms: int = 0
+    ollama_enabled: bool = False
+    ollama_base_url: str = "http://localhost:11434"
+    openai_compat_enabled: bool = False
+    openai_compat_base_url: str = "http://localhost:8001/v1"
+    openai_compat_api_key: SecretStr | None = None
+
+    # Caching
+    cache_ttl_seconds: int = 3600
+    cache_max_entries: int = 5000
+    semantic_cache_enabled: bool = False
+    semantic_cache_threshold: float = 0.95
+    redis_url: str | None = None
+
+    # RAG
+    embedder: Literal["hash", "fastembed"] = "hash"
+    fastembed_model: str = "BAAI/bge-small-en-v1.5"
+    rag_confidence_threshold: float = 0.32
+    rag_top_k: int = 5
+
+    # MCP / security engine
+    ssrf_resolve_dns: bool = False
+    ticket_backend: Literal["sqlite", "jira"] = "sqlite"
+    jira_base_url: str | None = None  # None -> the in-process mock Jira REST server
+
+    # Benchmark judge (optional, local only)
+    llm_judge_model: str = "llama3.2:3b"
+
+    log_level: str = "INFO"
+
+    @property
+    def resolved_database_url(self) -> str:
+        if self.database_url:
+            return self.database_url
+        return f"sqlite:///{(self.data_dir / 'causalgate.db').resolve()}"
+
+    @property
+    def keys_dir(self) -> Path:
+        return self.data_dir / "keys"
+
+    def ensure_dirs(self) -> None:
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        self.keys_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            self.keys_dir.chmod(0o700)
+        except OSError:  # pragma: no cover - non-POSIX filesystems
+            pass
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
