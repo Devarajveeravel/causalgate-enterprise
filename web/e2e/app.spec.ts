@@ -19,6 +19,10 @@ async function loginAs(page: Page, username: string) {
 test("every navigation page renders without errors", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
+  // Any Content-Security-Policy violation is reported to the console as an error.
+  page.on("console", (m) => {
+    if (m.type() === "error" && /Content Security Policy|Refused to/i.test(m.text())) errors.push(m.text());
+  });
   await loginAs(page, "admin");
   await expect(page.getByTestId("health")).toContainText("API healthy");
   for (const [path, title] of PAGES) {

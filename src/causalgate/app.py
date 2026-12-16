@@ -29,6 +29,14 @@ _SECURITY_HEADERS = [
     (b"x-frame-options", b"DENY"),
     (b"referrer-policy", b"no-referrer"),
 ]
+# Strict CSP for the dashboard and API. FastAPI's interactive docs load Swagger UI from a CDN, so they are exempt.
+_CSP = (
+    b"content-security-policy",
+    b"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+    b"font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; "
+    b"object-src 'none'",
+)
+_CSP_EXEMPT = ("/docs", "/redoc")
 
 
 class ObserveMiddleware:
@@ -50,6 +58,8 @@ class ObserveMiddleware:
                 ms = (time.perf_counter() - t0) * 1000
                 headers = list(message.get("headers", []))
                 headers.extend(_SECURITY_HEADERS)
+                if not path.startswith(_CSP_EXEMPT):
+                    headers.append(_CSP)
                 headers.append((b"server-timing", f"app;dur={ms:.2f}".encode()))
                 message["headers"] = headers
                 if path.startswith(("/api", "/v1")):

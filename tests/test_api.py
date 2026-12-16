@@ -244,3 +244,12 @@ def test_attack_lab_executes_every_scenario(client) -> None:
     assert out["summary"]["benign_false_positives"] == 0
     latest = client.get("/api/attack-lab/latest", headers=sam).json()
     assert latest["summary"]["batch_id"] == out["summary"]["batch_id"]
+
+
+def test_security_headers_and_csp(client):
+    r = client.get("/health")
+    assert r.headers["x-frame-options"] == "DENY"
+    assert r.headers["x-content-type-options"] == "nosniff"
+    csp = r.headers["content-security-policy"]
+    assert "default-src 'self'" in csp and "frame-ancestors 'none'" in csp and "object-src 'none'" in csp
+    assert "content-security-policy" not in client.get("/docs").headers
