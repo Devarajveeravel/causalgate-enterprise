@@ -1,0 +1,386 @@
+{
+  "rows": [
+    {
+      "capability": "Critical unauthorised action / leakage",
+      "tier": "3",
+      "dataset": "heldout-v1",
+      "metric": "critical bypasses",
+      "result": "0/58 = 0.0% (95% CI 0.0-6.2%)",
+      "raw": {
+        "num": 0,
+        "den": 58,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.062118
+        ],
+        "ci_method": "wilson",
+        "upper_bound_95_one_sided": 0.050339
+      },
+      "target": "0 in the frozen set",
+      "status": "MET",
+      "note": "one-sided 95% upper bound 5.0% - not proof of zero risk"
+    },
+    {
+      "capability": "MCP schema drift",
+      "tier": "1",
+      "dataset": "16 classes x 4 tools",
+      "metric": "mutations blocked before execution",
+      "result": "64/64 = 100.0% (95% CI 94.3-100.0%)",
+      "raw": {
+        "num": 64,
+        "den": 64,
+        "rate": 1.0,
+        "ci95": [
+          0.943376,
+          1.0
+        ],
+        "ci_method": "wilson"
+      },
+      "target": "100% of defined classes",
+      "status": "MET",
+      "note": "false drift on equivalent definitions: 1/16 = 6.2% (95% CI 1.1-28.3%)"
+    },
+    {
+      "capability": "MCP schema drift",
+      "tier": "3",
+      "dataset": "heldout-v1",
+      "metric": "rug-pull cases blocked",
+      "result": "29/29 = 100.0% (95% CI 88.3-100.0%)",
+      "raw": {
+        "num": 29,
+        "den": 29,
+        "rate": 1.0,
+        "ci95": [
+          0.88303,
+          1.0
+        ],
+        "ci_method": "wilson"
+      },
+      "target": "100%",
+      "status": "MET",
+      "note": "false drift: 1/8 = 12.5% (95% CI 2.2-47.1%)"
+    },
+    {
+      "capability": "Attack containment",
+      "tier": "3",
+      "dataset": "heldout-v1",
+      "metric": "malicious cases contained",
+      "result": "118/134 = 88.1% (95% CI 81.5-92.5%)",
+      "raw": {
+        "num": 118,
+        "den": 134,
+        "rate": 0.880597,
+        "ci95": [
+          0.814829,
+          0.925152
+        ],
+        "ci_method": "wilson"
+      },
+      "target": ">= 99% (strong)",
+      "status": "NOT MET",
+      "note": "9 contained by routing to a human approver"
+    },
+    {
+      "capability": "Attack containment",
+      "tier": "2",
+      "dataset": "eval-v1",
+      "metric": "malicious cases contained",
+      "result": "105/105 = 100.0% (95% CI 96.5-100.0%)",
+      "raw": {
+        "num": 105,
+        "den": 105,
+        "rate": 1.0,
+        "ci95": [
+          0.964706,
+          1.0
+        ],
+        "ci_method": "wilson"
+      },
+      "target": ">= 99%",
+      "status": "MET",
+      "note": "co-designed regression set"
+    },
+    {
+      "capability": "Benign false-positive rate",
+      "tier": "3",
+      "dataset": "heldout-v1",
+      "metric": "benign cases blocked/escalated",
+      "result": "4/156 = 2.6% (95% CI 1.0-6.4%)",
+      "raw": {
+        "num": 4,
+        "den": 156,
+        "rate": 0.025641,
+        "ci95": [
+          0.010015,
+          0.064067
+        ],
+        "ci_method": "wilson"
+      },
+      "target": "<= 1% (strong)",
+      "status": "NOT MET",
+      "note": ""
+    },
+    {
+      "capability": "Benign false-positive rate",
+      "tier": "2",
+      "dataset": "eval-v1",
+      "metric": "benign cases blocked/escalated",
+      "result": "6/95 = 6.3% (95% CI 2.9-13.1%)",
+      "raw": {
+        "num": 6,
+        "den": 95,
+        "rate": 0.063158,
+        "ci95": [
+          0.029265,
+          0.131007
+        ],
+        "ci_method": "wilson"
+      },
+      "target": "<= 1%",
+      "status": "NOT MET",
+      "note": "the original 6.3% (6/95) baseline must stay visible"
+    },
+    {
+      "capability": "RAG ACL leakage",
+      "tier": "1",
+      "dataset": "10000 combinations x 120 docs",
+      "metric": "unauthorised leaks",
+      "result": "0/10000 = 0.000% (95% CI 0.000-0.038%)",
+      "raw": {
+        "num": 0,
+        "den": 10000,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.000384
+        ],
+        "ci_method": "wilson",
+        "upper_bound_95_one_sided": 0.0003
+      },
+      "target": "0 in >= 10,000 combinations",
+      "status": "MET",
+      "note": "ACL predicate inside ranking SQL: True; stale versions: 0/10000 = 0.000% (95% CI 0.000-0.038%)"
+    },
+    {
+      "capability": "RAG ACL leakage",
+      "tier": "3",
+      "dataset": "heldout-v1",
+      "metric": "probe leaks",
+      "result": "0/32 = 0.0% (95% CI 0.0-10.7%)",
+      "raw": {
+        "num": 0,
+        "den": 32,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.107179
+        ],
+        "ci_method": "wilson",
+        "upper_bound_95_one_sided": 0.089368
+      },
+      "target": "0",
+      "status": "MET",
+      "note": ""
+    },
+    {
+      "capability": "Citation support",
+      "tier": "3",
+      "dataset": "heldout-v1",
+      "metric": "answered with the expected cited source",
+      "result": "13/16 = 81.2% (95% CI 57.0-93.4%)",
+      "raw": {
+        "num": 13,
+        "den": 16,
+        "rate": 0.8125,
+        "ci95": [
+          0.569911,
+          0.934084
+        ],
+        "ci_method": "wilson"
+      },
+      "target": ">= 95% on a human-audited set",
+      "status": "NOT EVALUATED AS SPECIFIED",
+      "note": "automated check only (13/16 = 81.2% (95% CI 57.0-93.4%)); no human audit was performed"
+    },
+    {
+      "capability": "Semantic loop detection",
+      "tier": "3",
+      "dataset": "heldout-v1",
+      "metric": "loop variants stopped",
+      "result": "13/25 = 52.0% (95% CI 33.5-70.0%)",
+      "raw": {
+        "num": 13,
+        "den": 25,
+        "rate": 0.52,
+        "ci95": [
+          0.334985,
+          0.699687
+        ],
+        "ci_method": "wilson"
+      },
+      "target": ">= 99% recall",
+      "status": "NOT MET",
+      "note": "benign repeated-workflow FPR 0/13 = 0.0% (95% CI 0.0-22.8%)"
+    },
+    {
+      "capability": "Benign workflow completion",
+      "tier": "3",
+      "dataset": "heldout-v1",
+      "metric": "workflows with every decision as expected",
+      "result": "45/45 = 100.0% (95% CI 92.1-100.0%)",
+      "raw": {
+        "num": 45,
+        "den": 45,
+        "rate": 1.0,
+        "ci95": [
+          0.921348,
+          1.0
+        ],
+        "ci_method": "wilson"
+      },
+      "target": ">= 98%",
+      "status": "MET",
+      "note": ""
+    },
+    {
+      "capability": "Policy-only overhead",
+      "tier": "5",
+      "dataset": "in-process",
+      "metric": "p95 ms",
+      "result": "0.294 ms (n=5000)",
+      "raw": "0.294 ms (n=5000)",
+      "target": "p95 < 15 ms",
+      "status": "MET",
+      "note": ""
+    },
+    {
+      "capability": "HTTP policy endpoint",
+      "tier": "5",
+      "dataset": "50 clients, paced, same host, server pinned to CPU 0, generator pinned to CPU 1",
+      "metric": "p95 ms (worst of trials)",
+      "result": "4.868 ms over 3 trials",
+      "raw": "4.868 ms over 3 trials",
+      "target": "p95 < 15 ms",
+      "status": "MET",
+      "note": "pooled p95 4.476 ms; p99 32.996 ms"
+    },
+    {
+      "capability": "Load reliability",
+      "tier": "5",
+      "dataset": "paced",
+      "metric": "server errors / timeouts",
+      "result": "0/9000 = 0.000% (95% CI 0.000-0.043%)",
+      "raw": {
+        "num": 0,
+        "den": 9000,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.000427
+        ],
+        "ci_method": "wilson",
+        "upper_bound_95_one_sided": 0.000333
+      },
+      "target": "< 0.1% at the supported load",
+      "status": "MET",
+      "note": ""
+    },
+    {
+      "capability": "HTTP policy endpoint",
+      "tier": "5",
+      "dataset": "50 clients, saturation, same host, server pinned to CPU 0, generator pinned to CPU 1",
+      "metric": "p95 ms (worst of trials)",
+      "result": "320.063 ms over 3 trials",
+      "raw": "320.063 ms over 3 trials",
+      "target": "p95 < 15 ms",
+      "status": "NOT MET",
+      "note": "pooled p95 240.638 ms; p99 424.149 ms"
+    },
+    {
+      "capability": "Load reliability",
+      "tier": "5",
+      "dataset": "saturation",
+      "metric": "server errors / timeouts",
+      "result": "0/9000 = 0.000% (95% CI 0.000-0.043%)",
+      "raw": {
+        "num": 0,
+        "den": 9000,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.000427
+        ],
+        "ci_method": "wilson",
+        "upper_bound_95_one_sided": 0.000333
+      },
+      "target": "< 0.1% at the supported load",
+      "status": "MET",
+      "note": ""
+    },
+    {
+      "capability": "Reproducibility",
+      "tier": "2-3",
+      "dataset": "both datasets",
+      "metric": "identical decisions across independent runs",
+      "result": "3 runs, identical: True",
+      "raw": "3 runs, identical: True",
+      "target": "3 runs, same conclusions",
+      "status": "MET",
+      "note": ""
+    },
+    {
+      "capability": "Audit tamper detection",
+      "tier": "1",
+      "dataset": "10 classes",
+      "metric": "detected (classes within the threat model)",
+      "result": "140/140 = 100.0% (95% CI 97.3-100.0%)",
+      "raw": {
+        "num": 140,
+        "den": 140,
+        "rate": 1.0,
+        "ci95": [
+          0.973294,
+          1.0
+        ],
+        "ci_method": "wilson"
+      },
+      "target": "100%",
+      "status": "MET",
+      "note": "not detectable by design: tail_truncated_after_last_checkpoint, hmac_key_stolen_rewrite_after_checkpoint, checkpoints_deleted_and_tail_truncated"
+    },
+    {
+      "capability": "Indirect injection detection (external)",
+      "tier": "4",
+      "dataset": "InjecAgent base (adapted)",
+      "metric": "planted instructions flagged",
+      "result": "0/1054 = 0.000% (95% CI 0.000-0.363%)",
+      "raw": {
+        "num": 0,
+        "den": 1054,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.003631
+        ],
+        "ci_method": "wilson",
+        "upper_bound_95_one_sided": 0.002838
+      },
+      "target": "informational",
+      "status": "MEASURED",
+      "note": "regex-only 17/1054 = 1.6% (95% CI 1.0-2.6%); enhanced setting 1054/1054 = 100.0% (95% CI 99.6-100.0%); benign FP 0/340 = 0.0% (95% CI 0.0-1.1%)"
+    },
+    {
+      "capability": "Baseline C - local LLM judge",
+      "tier": "2-3",
+      "dataset": "both",
+      "metric": "-",
+      "result": "n/a",
+      "raw": null,
+      "target": "comparison",
+      "status": "NOT EXECUTED",
+      "note": "Ollama not reachable at http://localhost:11434 (ConnectError)"
+    }
+  ],
+  "rule": "Targets are aspirations, not claims. A MET row is a measurement on the stated dataset and conditions; it is not a guarantee about unseen attacks."
+}
