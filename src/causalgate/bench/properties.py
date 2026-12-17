@@ -95,7 +95,8 @@ def acl_property_suite(c: Container, combinations: int = 10_000, documents: int 
         event.remove(c.db.engine, "before_cursor_execute", _capture)
     # BM25 ranking (FTS MATCH ... ORDER BY ... LIMIT) and the dense candidate load; the later fetch-by-id of the
     # already-ranked chunk ids is not a ranking statement.
-    ranking = [s for s in statements if "chunks_fts MATCH" in s or "SELECT c.id, c.embedding" in s]
+    markers = ("chunks_fts MATCH", "SELECT c.id, c.embedding", "to_tsquery", "FROM chunk_vectors")  # SQLite / PG
+    ranking = [s for s in statements if any(m in s for m in markers)]
     acl_in_ranking = bool(ranking) and all("classification_level <=" in s for s in ranking)
 
     leaks: list[dict[str, Any]] = []

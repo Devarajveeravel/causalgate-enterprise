@@ -70,6 +70,25 @@ REQUIRED = [
     "web/e2e/scenarios.spec.ts",
     "web/e2e-static/static.spec.ts",
     "scripts/build_local_base_images.sh",
+    # 1.2.0 audit deliverables
+    "docs/reports/FINAL_360_AUDIT_REPORT.md",
+    "docs/DEPLOYMENT_CHECKLIST.md",
+    "docs/reports/supply-chain/sbom-python.cdx.json",
+    "docs/reports/supply-chain/sbom-web.cdx.json",
+    "scripts/verify_release.py",
+    "scripts/test_nginx_proxy.sh",
+    "scripts/test_container_profiles.sh",
+    "scripts/dev.sh",
+    "scripts/dev.ps1",
+    "deploy/nginx/causalgate-public-demo.conf",
+    "k8s/public-demo.yaml",
+    "evals/datasets/causalgate-heldout-v1.jsonl",
+    "evals/datasets/causalgate-heldout-v1.manifest.json",
+    "evals/results/program/latest/program.json",
+    "evals/results/program/latest/scorecard.md",
+    "evals/results/load_test/trials_latest.json",
+    "web/e2e-crossorigin/crossorigin.spec.ts",
+    "web/e2e-publicdemo/public-demo.spec.ts",
 ]
 FORBIDDEN_PARTS = {".venv", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "dist"}
 FORBIDDEN_SUFFIXES = {".pyc", ".db", ".db-wal", ".db-shm", ".key", ".pem", ".sqlite"}
@@ -103,6 +122,41 @@ def forbidden(rel: str) -> str | None:
     return None
 
 
+def provenance(blobs: dict[str, bytes], version: str) -> dict[str, object]:
+    """Inputs that identify this build. The ZIP's own SHA-256 lives in <zip>.sha256 (it cannot hash itself)."""
+
+    def h(path: str) -> str | None:
+        return sha256_bytes(blobs[path]) if path in blobs else None
+
+    image = None
+    try:
+        out = subprocess.run(
+            ["docker", "image", "inspect", "--format", "{{.Id}}", f"{NAME}:{version}"],
+            capture_output=True, text=True, timeout=20, check=False,
+        )  # fmt: skip
+        image = out.stdout.strip() or None
+    except (OSError, subprocess.SubprocessError):
+        pass
+    program = json.loads(blobs["evals/results/program/latest/program.json"]) if (
+        "evals/results/program/latest/program.json" in blobs
+    ) else {}  # fmt: skip
+    return {
+        "build_date": datetime.now(UTC).isoformat(timespec="seconds"),
+        "python_lock_sha256": h("requirements.lock"),
+        "npm_lock_sha256": h("web/package-lock.json"),
+        "pyproject_sha256": h("pyproject.toml"),
+        "datasets_sha256": {
+            f: h(f)
+            for f in ("evals/datasets/causalgate-eval-v1.jsonl", "evals/datasets/causalgate-heldout-v1.jsonl")
+        },
+        "evaluation_program_run_id": program.get("run_id"),
+        "docker_image_id": image,
+        "docker_image_note": "local build of this commit with substitute base images (Docker Hub unavailable); "
+        "rebuild from the official bases in CI for a publishable image",
+        "zip_sha256": "see the accompanying .sha256 file (an archive cannot contain its own hash)",
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", default="dist")
@@ -132,6 +186,7 @@ def main() -> int:
         entries.append({"path": f, "bytes": len(data), "sha256": sha256_bytes(data)})
 
     manifest = {
+        "provenance": provenance(blobs, version),
         "name": NAME,
         "version": version,
         "git_commit": commit,

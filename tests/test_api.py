@@ -309,3 +309,22 @@ def test_production_hides_api_docs_mock_jira_and_unauthenticated_metrics(tmp_pat
         assert ok.status_code == 200 and ok.headers["content-type"].startswith("text/plain")
     with _app(tmp_path / "dev") as tc:  # development keeps the conveniences
         assert tc.get("/openapi.json").status_code == 200 and tc.get("/metrics").status_code == 200
+
+
+def test_dashboard_fallback_never_answers_api_or_operational_paths(tmp_path, monkeypatch):
+    """With the dashboard mounted, unknown API paths and disabled docs are real 404s, not index.html."""
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<!doctype html><title>CausalGate</title>")
+    monkeypatch.setenv("CG_WEB_DIST", str(dist))
+    from fastapi.testclient import TestClient
+
+    from causalgate.app import create_app
+    from causalgate.config import Settings
+
+    app = create_app(Settings(env="production", data_dir=tmp_path / "data", live_environment_enabled=False))
+    with TestClient(app) as tc:
+        for path in ("/docs", "/redoc", "/openapi.json", "/metrics", "/api/no-such-route", "/v1/nothing", "/mcp"):
+            assert tc.get(path).status_code == 404, path
+        r = tc.get("/scenarios/mcp-rug-pull")
+        assert r.status_code == 200 and "CausalGate" in r.text

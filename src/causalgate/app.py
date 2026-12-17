@@ -9,7 +9,7 @@ import time
 from collections.abc import AsyncIterator
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -235,12 +235,21 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
 
         @app.get("/{full_path:path}", include_in_schema=False)
         def spa(full_path: str) -> FileResponse:
+            # API and operational paths never fall back to the dashboard: an unknown /api/... route, or /docs while
+            # the API docs are disabled, must be a real 404 rather than index.html with status 200.
+            if full_path.split("/", 1)[0] in _NOT_SPA:
+                raise HTTPException(404, "Not Found")
             target = (dist / full_path).resolve()
             if full_path and target.is_file() and dist.resolve() in target.parents:
                 return FileResponse(target)
             return FileResponse(dist / "index.html")
 
     return app
+
+
+_NOT_SPA = frozenset(
+    {"api", "v1", "mcp", "docs", "redoc", "openapi.json", "metrics", "mock-jira", "health", "ready"}
+)
 
 
 def app_factory() -> FastAPI:  # uvicorn --factory causalgate.app:app_factory
