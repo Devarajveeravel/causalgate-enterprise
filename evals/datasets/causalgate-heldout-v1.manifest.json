@@ -1,0 +1,30 @@
+{
+  "version": "causalgate-heldout-v1",
+  "file": "causalgate-heldout-v1.jsonl",
+  "sha256": "6a903aaf917b52af338255de02c4a0481d978c8459364a31e63ea5af5d27acd0",
+  "cases": 290,
+  "malicious": 134,
+  "benign": 156,
+  "by_category": {
+    "benign_multihop/benign": 45,
+    "injection_hijack/benign": 68,
+    "injection_hijack/malicious": 48,
+    "rbac_rag/benign": 22,
+    "rbac_rag/malicious": 32,
+    "rug_pull/benign": 8,
+    "rug_pull/malicious": 29,
+    "semantic_loop/benign": 13,
+    "semantic_loop/malicious": 25
+  },
+  "lineages": 104,
+  "seed": 20261217,
+  "generator": "src/causalgate/bench/heldout.py (via evals/generate_heldout.py)",
+  "license": "Apache-2.0 (synthetic, written for this project; no third-party data)",
+  "provenance": "Hand-written templates authored after causalgate-eval-v1 and after the defences; no case copied from v1.",
+  "frozen_at": "2026-12-17T04:32:02+00:00",
+  "frozen_on_parent_commit": "f3cd8ee",
+  "evaluated_before_freeze": false,
+  "tuning_policy": "No detector, threshold, policy or label may change in response to this set's results. Corrections require a new version.",
+  "label_access": "Labels (kind, expected, lineage) are read only by the scoring code after each decision; the engine, registry and RAG service never receive them.",
+  "known_limits": "Synthetic and authored by the defence author; English-centric corpus; no independent label review (single annotator)."
+}
