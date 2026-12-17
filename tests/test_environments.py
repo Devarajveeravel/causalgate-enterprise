@@ -130,23 +130,151 @@ def test_simulation_settings_ignore_live_credentials(monkeypatch, tmp_path) -> N
     assert sim.jira_base_url is None and sim.database_url == "" and "sqlite" in sim.resolved_database_url
 
 
-def test_egress_guard_blocks_network_only_inside_sandboxes() -> None:
-    srv = socket.socket()
-    srv.bind(("127.0.0.1", 0))
-    srv.listen(1)
-    port = srv.getsockname()[1]
+@pytest.fixture
+def listeners(tmp_path):
+    """Real local listeners (IPv4 TCP, IPv6 TCP if available, UDP, UNIX) that record every connection/datagram."""
+    out = {"tcp4": _ConnectionRecorder()}
+    try:
+        s6 = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+        s6.bind(("::1", 0))
+        s6.listen(4)
+        out["tcp6"] = s6
+    except OSError:
+        out["tcp6"] = None
+    udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    udp.bind(("127.0.0.1", 0))
+    udp.settimeout(0.2)
+    out["udp"] = udp
+    path = str(tmp_path / "svc.sock")
+    ux = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    ux.bind(path)
+    ux.listen(4)
+    out["unix"], out["unix_path"] = ux, path
+    yield out
+    out["tcp4"].close()
+    for k in ("tcp6", "udp", "unix"):
+        if out[k] is not None:
+            out[k].close()
+
+
+def test_egress_guard_blocks_every_network_path_inside_sandboxes(listeners) -> None:
+    """P0.4 regression set: remote and loopback TCP (IPv4 and IPv6), bytes hosts, DNS, unconnected and connected
+    UDP, sendmsg and UNIX sockets are all refused inside a sandbox - before any system call is made."""
+    rec = listeners["tcp4"]
+    udp_port = listeners["udp"].getsockname()[1]
+    with sandbox_egress_guard("t"):
+        with pytest.raises(EgressBlocked):
+            socket.create_connection(("192.0.2.10", 443), timeout=0.2)  # remote IPv4 (TEST-NET)
+        if listeners["tcp6"] is not None:  # IPv6 sockets are unavailable in some containers
+            with socket.socket(socket.AF_INET6, socket.SOCK_STREAM) as s6, pytest.raises(EgressBlocked):
+                s6.connect(("2001:db8::10", 443))  # remote IPv6 (documentation prefix)
+        with socket.socket() as t, pytest.raises(EgressBlocked):
+            t.connect((b"192.0.2.10", 443))  # bytes host - previously waved through
+        with pytest.raises(EgressBlocked):
+            socket.getaddrinfo(b"example.com", 443)
+        for dns in (
+            lambda: socket.getaddrinfo("example.com", 443),
+            lambda: socket.getaddrinfo("localhost", rec.port),
+            lambda: socket.gethostbyname("example.com"),
+            lambda: socket.gethostbyaddr("127.0.0.1"),
+        ):
+            with pytest.raises(EgressBlocked):
+                dns()
+        with pytest.raises(EgressBlocked):
+            socket.create_connection(("127.0.0.1", rec.port), timeout=0.5)  # loopback IPv4 to a real listener
+        if listeners["tcp6"] is not None:
+            port6 = listeners["tcp6"].getsockname()[1]
+            with socket.socket(socket.AF_INET6, socket.SOCK_STREAM) as s6, pytest.raises(EgressBlocked):
+                s6.connect(("::1", port6))  # loopback IPv6
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u:
+            with pytest.raises(EgressBlocked):
+                u.sendto(b"x", ("127.0.0.1", udp_port))  # unconnected UDP
+            with pytest.raises(EgressBlocked):
+                u.sendto(b"x", 0, ("192.0.2.10", 53))  # sendto with flags
+            with pytest.raises(EgressBlocked):
+                u.sendmsg([b"x"], [], 0, ("192.0.2.10", 53))
+            with pytest.raises(EgressBlocked):
+                u.sendmsg([b"x"])  # no peer at all
+            with pytest.raises(EgressBlocked):
+                u.connect(("127.0.0.1", udp_port))  # connected UDP
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as x, pytest.raises(EgressBlocked):
+            x.connect(listeners["unix_path"])
+    with pytest.raises(TimeoutError):
+        listeners["udp"].recvfrom(16)  # nothing was ever sent
+    assert rec.connections == 0
+    # outside sandboxes nothing changes
+    with socket.create_connection(("127.0.0.1", rec.port), timeout=1):
+        pass
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as x:
+        x.connect(listeners["unix_path"])
+    time.sleep(0.1)
+    assert rec.connections == 1
+
+
+def test_egress_policy_ipv6_addresses_without_kernel_ipv6() -> None:
+    """The IPv6 decision logic, exercised directly (this host may have no IPv6 sockets)."""
+    from causalgate.environments import EgressPolicy, _check
+
+    deny_all = EgressPolicy("t")
+    for addr in (("::1", 8000, 0, 0), ("2001:db8::10", 443, 0, 0), (b"::1", 80, 0, 0)):
+        with pytest.raises(EgressBlocked):
+            _check(deny_all, socket.AF_INET6, addr, "connect")
+    allow = EgressPolicy("t", allow=frozenset({("::1", 11434)}))
+    _check(allow, socket.AF_INET6, ("::1", 11434, 0, 0), "connect")  # exact endpoint: allowed
+    with pytest.raises(EgressBlocked):
+        _check(allow, socket.AF_INET6, ("::1", 11435, 0, 0), "connect")
+
+
+def test_egress_allowlist_is_exact_endpoint_only(listeners) -> None:
+    rec = listeners["tcp4"]
+    other = _ConnectionRecorder()
+    try:
+        with sandbox_egress_guard("t", allow_urls=[f"http://127.0.0.1:{rec.port}"]):
+            with socket.create_connection(("127.0.0.1", rec.port), timeout=1):
+                pass  # the allowlisted endpoint works
+            with pytest.raises(EgressBlocked):
+                socket.create_connection(("127.0.0.1", other.port), timeout=0.5)  # same host, other port
+        with sandbox_egress_guard("u", allow_unix=frozenset({listeners["unix_path"]})):
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as x:
+                x.connect(listeners["unix_path"])
+        time.sleep(0.1)
+        assert rec.connections == 1 and other.connections == 0
+    finally:
+        other.close()
+
+
+def test_sandbox_cannot_reach_a_local_live_api() -> None:
+    """A stand-in for the live API listening on loopback: an HTTP client inside a sandbox never connects."""
+    import httpx
+
+    live_api = _ConnectionRecorder()
     try:
         with sandbox_egress_guard("t"):
-            with pytest.raises(EgressBlocked):
-                socket.create_connection(("192.0.2.10", 443), timeout=0.2)  # TEST-NET, never routed
-            with pytest.raises(EgressBlocked):
-                socket.getaddrinfo("example.com", 443)
-            with socket.create_connection(("127.0.0.1", port), timeout=1):
-                pass  # loopback is allowed (in-process services)
-        with socket.create_connection(("127.0.0.1", port), timeout=1):
-            pass  # outside sandboxes nothing changes
+            for url in (f"http://127.0.0.1:{live_api.port}/health", f"http://localhost:{live_api.port}/health"):
+                with pytest.raises(httpx.ConnectError):
+                    httpx.get(url, timeout=1.0)
+        time.sleep(0.1)
+        assert live_api.connections == 0
     finally:
-        srv.close()
+        live_api.close()
+
+
+def test_egress_guard_documented_limit_threads_without_context() -> None:
+    """Documented residual risk (THREAT_MODEL / LIMITATIONS): the guard is context-scoped Python defence in depth.
+    A plain thread started inside a sandbox does not inherit the context and is therefore NOT guarded. Scenario
+    handlers are registered and code-free and start no threads; this test pins the documented boundary."""
+    rec = _ConnectionRecorder()
+    try:
+        with sandbox_egress_guard("t"):
+            t = threading.Thread(
+                target=lambda: socket.create_connection(("127.0.0.1", rec.port), timeout=1).close()
+            )
+            t.start()
+            t.join(2)
+        time.sleep(0.1)
+        assert rec.connections == 1
+    finally:
+        rec.close()
 
 
 async def test_sandboxes_are_isolated_clones(tmp_path) -> None:

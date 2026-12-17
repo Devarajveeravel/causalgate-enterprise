@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import contextvars
+import dataclasses
 import hashlib
 import logging
 import shutil
@@ -45,64 +46,209 @@ TEMPLATE_VERSION = "sandbox-template-v1"
 
 # ------------------------------------------------------------------------------------------------ egress guard
 class EgressBlocked(ConnectionError):
-    """Raised when simulation code tries to open a network connection to anything but loopback/UNIX sockets."""
+    """Raised when simulation code tries to use the network (any TCP/UDP/UNIX connect or send, or DNS)."""
 
 
-_sandbox_ctx: contextvars.ContextVar[str | None] = contextvars.ContextVar("causalgate_sandbox", default=None)
+@dataclasses.dataclass(frozen=True)
+class EgressPolicy:
+    """What a sandbox may reach: nothing, unless an exact endpoint is allowlisted.
+
+    ``allow`` holds exact ``(ip, port)`` pairs (resolved before the guard is entered) and ``allow_names`` the host
+    strings that may be passed to ``getaddrinfo`` for those endpoints. ``allow_unix`` holds exact UNIX socket paths.
+    Loopback is *not* implicitly allowed: a process that serves the live API on loopback must not be reachable.
+    """
+
+    label: str
+    allow: frozenset[tuple[str, int]] = frozenset()
+    allow_names: frozenset[tuple[str, int]] = frozenset()
+    allow_unix: frozenset[str] = frozenset()
+
+
+_sandbox_ctx: contextvars.ContextVar[EgressPolicy | None] = contextvars.ContextVar(
+    "causalgate_sandbox", default=None
+)
 _guard_installed = False
-_ALLOWED_HOSTS = {"127.0.0.1", "::1", "localhost"}
+_ORIG: dict[str, Any] = {}
 
 
-def _check_address(address: Any) -> None:
-    label = _sandbox_ctx.get()
-    if label is None:
+def _deny(policy: EgressPolicy, what: str) -> None:
+    raise EgressBlocked(f"network egress ({what}) blocked inside simulation sandbox {policy.label}")
+
+
+def _check(policy: EgressPolicy, family: int, address: Any, op: str) -> None:
+    if family == getattr(socket, "AF_UNIX", -1):
+        path = address.decode(errors="replace") if isinstance(address, (bytes, bytearray)) else str(address)
+        if path not in policy.allow_unix:
+            _deny(policy, f"{op} unix:{path}")
         return
-    host = address[0] if isinstance(address, tuple) and address else address
-    if isinstance(host, (bytes, str)) and (isinstance(host, bytes) or "/" in str(host)):
-        return  # UNIX domain socket path
-    if str(host) in _ALLOWED_HOSTS:
+    if family in (socket.AF_INET, socket.AF_INET6) and isinstance(address, tuple) and len(address) >= 2:
+        host = address[0]
+        host = host.decode(errors="replace") if isinstance(host, (bytes, bytearray)) else str(host)
+        try:
+            port = int(address[1])
+        except (TypeError, ValueError):
+            _deny(policy, f"{op} {host!r}")
+        if (host, port) not in policy.allow:
+            _deny(policy, f"{op} {host}:{port}")
         return
-    raise EgressBlocked(f"network egress to {host!r} blocked inside simulation sandbox {label}")
+    _deny(policy, f"{op} family={family}")  # raw, netlink, packet ... never needed by a scenario
 
 
 def install_egress_guard() -> None:
-    """Wrap socket connects and DNS lookups once per process; the wrapper is a no-op outside sandbox contexts."""
+    """Wrap the Python socket layer once per process. Outside a sandbox context every wrapper is a pass-through.
+
+    Covered entry points: ``socket.connect``/``connect_ex`` (TCP, connected UDP, UNIX), ``sendto`` and ``sendmsg``
+    (unconnected UDP), ``getaddrinfo``/``gethostbyname``/``gethostbyname_ex``/``gethostbyaddr``/``getnameinfo``
+    (DNS). This is defence in depth, not an OS boundary: native extensions, subprocesses and threads that do not
+    inherit the context (``threading.Thread``, ``loop.run_in_executor``) are not covered. Scenario handlers are
+    registered, code-free and start none of these; deployments that need a hard boundary add OS/network policy
+    (container network, Kubernetes NetworkPolicy) - see docs/THREAT_MODEL.md.
+    """
     global _guard_installed
     if _guard_installed:
         return
-    orig_connect = socket.socket.connect
-    orig_connect_ex = socket.socket.connect_ex
-    orig_getaddrinfo = socket.getaddrinfo
+    sock_cls = socket.socket
+    _ORIG.update(
+        connect=sock_cls.connect,
+        connect_ex=sock_cls.connect_ex,
+        sendto=sock_cls.sendto,
+        sendmsg=getattr(sock_cls, "sendmsg", None),
+        getaddrinfo=socket.getaddrinfo,
+        gethostbyname=socket.gethostbyname,
+        gethostbyname_ex=socket.gethostbyname_ex,
+        gethostbyaddr=socket.gethostbyaddr,
+        getnameinfo=socket.getnameinfo,
+    )
 
     def connect(self: socket.socket, address: Any) -> None:
-        if self.family != getattr(socket, "AF_UNIX", -1):
-            _check_address(address)
-        return orig_connect(self, address)
+        policy = _sandbox_ctx.get()
+        if policy is not None:
+            _check(policy, self.family, address, "connect")
+        return _ORIG["connect"](self, address)
 
     def connect_ex(self: socket.socket, address: Any) -> int:
-        if self.family != getattr(socket, "AF_UNIX", -1):
-            _check_address(address)
-        return orig_connect_ex(self, address)
+        policy = _sandbox_ctx.get()
+        if policy is not None:
+            _check(policy, self.family, address, "connect")
+        return int(_ORIG["connect_ex"](self, address))
 
-    def getaddrinfo(host: Any, *args: Any, **kwargs: Any) -> Any:
-        _check_address((host,))
-        return orig_getaddrinfo(host, *args, **kwargs)
+    def sendto(self: socket.socket, data: Any, *args: Any) -> int:
+        policy = _sandbox_ctx.get()
+        if policy is not None:
+            _check(policy, self.family, args[-1] if args else None, "sendto")
+        return int(_ORIG["sendto"](self, data, *args))
 
-    socket.socket.connect = connect  # type: ignore[method-assign,assignment]
-    socket.socket.connect_ex = connect_ex  # type: ignore[method-assign,assignment]
+    def sendmsg(self: socket.socket, buffers: Any, *args: Any, **kwargs: Any) -> int:
+        policy = _sandbox_ctx.get()
+        if policy is not None:
+            address = kwargs.get("address", args[2] if len(args) >= 3 else None)
+            if address is not None:
+                _check(policy, self.family, address, "sendmsg")
+            elif self.type == socket.SOCK_DGRAM:
+                try:  # a connected datagram socket was already checked at connect(); unconnected has no peer
+                    self.getpeername()
+                except OSError:
+                    _deny(policy, "sendmsg without peer")
+        return int(_ORIG["sendmsg"](self, buffers, *args, **kwargs))
+
+    def getaddrinfo(host: Any, port: Any, *args: Any, **kwargs: Any) -> Any:
+        policy = _sandbox_ctx.get()
+        if policy is not None:
+            name = host.decode(errors="replace") if isinstance(host, (bytes, bytearray)) else str(host)
+            try:
+                p = int(port) if port is not None else -1
+            except (TypeError, ValueError):
+                p = -1
+            if (name, p) not in policy.allow_names:
+                _deny(policy, f"dns {name}")
+        return _ORIG["getaddrinfo"](host, port, *args, **kwargs)
+
+    def _dns_only(name: str) -> Any:
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            policy = _sandbox_ctx.get()
+            if policy is not None:
+                _deny(policy, f"dns {name}")
+            return _ORIG[name](*args, **kwargs)
+
+        return wrapper
+
+    sock_cls.connect = connect  # type: ignore[method-assign,assignment]
+    sock_cls.connect_ex = connect_ex  # type: ignore[method-assign,assignment]
+    sock_cls.sendto = sendto  # type: ignore[method-assign,assignment]
+    if _ORIG["sendmsg"] is not None:
+        sock_cls.sendmsg = sendmsg  # type: ignore[method-assign,assignment]
     socket.getaddrinfo = getaddrinfo
+    socket.gethostbyname = _dns_only("gethostbyname")
+    socket.gethostbyname_ex = _dns_only("gethostbyname_ex")
+    socket.gethostbyaddr = _dns_only("gethostbyaddr")
+    socket.getnameinfo = _dns_only("getnameinfo")
     _guard_installed = True
 
 
+def egress_allowlist(urls: list[str]) -> tuple[frozenset[tuple[str, int]], frozenset[tuple[str, int]]]:
+    """Resolve exact allowlisted endpoints (``http://host:port``) *outside* any sandbox context."""
+    from urllib.parse import urlsplit
+
+    ips: set[tuple[str, int]] = set()
+    names: set[tuple[str, int]] = set()
+    lookup = _ORIG.get("getaddrinfo", socket.getaddrinfo)
+    for url in urls:
+        u = urlsplit(url)
+        if not u.hostname:
+            continue
+        port = u.port or (443 if u.scheme == "https" else 80)
+        names.add((u.hostname, port))
+        for info in lookup(u.hostname, port, type=socket.SOCK_STREAM):
+            ips.add((str(info[4][0]), port))
+    return frozenset(ips), frozenset(names)
+
+
 @contextlib.contextmanager
-def sandbox_egress_guard(label: str) -> Iterator[None]:
-    """Everything awaited inside this block (and tasks it spawns) cannot reach the network."""
+def sandbox_egress_guard(
+    label: str,
+    *,
+    allow_urls: list[str] | None = None,
+    allow_unix: frozenset[str] = frozenset(),
+) -> Iterator[None]:
+    """Everything awaited inside this block (and asyncio tasks it spawns) is refused network access, except the
+    exact allowlisted endpoints (empty by default)."""
     install_egress_guard()
-    token = _sandbox_ctx.set(label)
+    allow, names = egress_allowlist(allow_urls or [])
+    token = _sandbox_ctx.set(EgressPolicy(label, allow, names, frozenset(allow_unix)))
     try:
         yield
     finally:
         _sandbox_ctx.reset(token)
+
+
+def probe_egress(label: str) -> list[dict[str, Any]]:
+    """Actively try each blocked path inside a guard context. No packet leaves the host: the guard refuses the
+    call before the system call is made; a probe that is *not* refused is reported as a failure."""
+    results: list[dict[str, Any]] = []
+
+    def attempt(name: str, fn: Any) -> None:
+        try:
+            fn()
+        except EgressBlocked:
+            results.append({"probe": name, "blocked": True})
+            return
+        except OSError as e:  # reached the OS: the guard did not stop it
+            results.append({"probe": name, "blocked": False, "detail": type(e).__name__})
+            return
+        results.append({"probe": name, "blocked": False})
+
+    with sandbox_egress_guard(f"probe-{label}"):
+        attempt("dns", lambda: socket.getaddrinfo("example.com", 443))
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as t:
+            attempt("tcp_remote", lambda: t.connect(("203.0.113.10", 443)))
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as t:
+            attempt("tcp_loopback", lambda: t.connect(("127.0.0.1", 8000)))
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u:
+            attempt("udp_sendto", lambda: u.sendto(b"x", ("127.0.0.1", 53)))
+        if hasattr(socket, "AF_UNIX"):
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as x:
+                attempt("unix_socket", lambda: x.connect("/var/run/postgresql/.s.PGSQL.5432"))
+    return results
 
 
 # ------------------------------------------------------------------------------------------------ settings
@@ -179,9 +325,9 @@ def attest_isolation(c: Container, live: Container | None = None) -> dict[str, A
             "detail": "in-memory cache only; no shared Redis",
         },
         {
-            "check": "dns_resolution",
+            "check": "policy_dns_lookups",
             "passed": not s.ssrf_resolve_dns,
-            "detail": "SSRF checks are lexical; no DNS lookups from policy evaluation",
+            "detail": "setting: SSRF checks are lexical, policy evaluation performs no DNS lookups",
         },
         {
             "check": "environment_label",
@@ -189,6 +335,17 @@ def attest_isolation(c: Container, live: Container | None = None) -> dict[str, A
             "detail": f"container environment = {c.environment}; virtual keys use prefix {c.key_prefix}",
         },
     ]
+    probes = probe_egress(c.environment)
+    checks.append(
+        {
+            "check": "network_egress_guard",
+            "passed": all(pr["blocked"] for pr in probes),
+            "detail": "probed: "
+            + ", ".join(f"{pr['probe']} {'refused' if pr['blocked'] else 'NOT refused'}" for pr in probes)
+            + ". Python socket-layer guard (defence in depth, not an OS boundary)",
+            "probes": probes,
+        }
+    )
     if live is not None:
         distinct = (
             c.keys.session_secret != live.keys.session_secret

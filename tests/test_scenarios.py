@@ -211,12 +211,15 @@ async def test_demo_execution_never_opens_a_network_connection(demo_plane, monke
     attempts: list = []
     real = socket.socket.connect
 
-    def spy(self, address):
-        if self.family != socket.AF_UNIX and (
-            not isinstance(address, tuple) or address[0] not in ("127.0.0.1", "::1")
-        ):
-            attempts.append(address)
-        return real(self, address)
+    def spy(self, address):  # records every connect that got past the egress guard to the OS (loopback included)
+        from causalgate.environments import EgressBlocked
+
+        try:
+            result = real(self, address)
+        except EgressBlocked:
+            raise  # refused by the guard before any system call (e.g. the attestation probes)
+        attempts.append(address)
+        return result
 
     monkeypatch.setattr(socket.socket, "connect", spy)
     for sid in ("ssrf-cloud-metadata", "prompt-injection-hijack", "provider-rate-limit-fallback"):

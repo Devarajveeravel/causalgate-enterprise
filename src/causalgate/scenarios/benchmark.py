@@ -13,6 +13,7 @@ import uuid
 from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
 
 from sqlalchemy import select
 
@@ -113,7 +114,15 @@ class BenchmarkService:
         per_case: dict[str, dict[str, Any]] = {}
         try:
             c = await sbx.create(f"bench-{rid}")
-            with sandbox_egress_guard(f"bench-{rid}"):
+            # Baseline C needs a local model. Only that exact loopback endpoint is allowlisted, and only when the
+            # judge was requested; everything else stays refused by the egress guard.
+            judge_url = c.settings.ollama_base_url
+            allow = (
+                [judge_url]
+                if include_judge and urlsplit(judge_url).hostname in ("127.0.0.1", "localhost", "::1")
+                else []
+            )
+            with sandbox_egress_guard(f"bench-{rid}", allow_urls=allow):
                 if policy is not None:
                     v = c.registry.create_version(
                         "tool_permission", "default", policy[1], "benchmark", note=f"from v{policy[0]}"
