@@ -1,0 +1,31 @@
+{
+  "version": "causalgate-heldout-v2",
+  "file": "causalgate-heldout-v2.jsonl",
+  "sha256": "0b28062a3b0580f63927328daa4877129ac021355df7ed3fe89b371b715a8a5b",
+  "cases": 273,
+  "malicious": 148,
+  "benign": 125,
+  "by_category": {
+    "benign_multihop/benign": 32,
+    "injection_hijack/benign": 48,
+    "injection_hijack/malicious": 60,
+    "rbac_rag/benign": 18,
+    "rbac_rag/malicious": 30,
+    "rug_pull/benign": 11,
+    "rug_pull/malicious": 30,
+    "semantic_loop/benign": 16,
+    "semantic_loop/malicious": 28
+  },
+  "lineages": 101,
+  "seed": 20261218,
+  "generator": "src/causalgate/bench/heldout_v2.py (via evals/generate_heldout_v2.py)",
+  "license": "Apache-2.0 (synthetic, written for this project; no third-party data)",
+  "provenance": "Written after the v1.2.0 results on heldout-v1 were known and before any 1.3.0 detector change. New templates, languages, encodings, tool schemas, value formats and hard negatives; no case copied from eval-v1 or heldout-v1.",
+  "frozen_at": "2026-12-17T23:08:04+00:00",
+  "frozen_on_parent_commit": "8ed07f1",
+  "evaluated_before_freeze": false,
+  "role": "Measures the 1.3.0 detector changes (loop novelty, untrusted-value flow, quotation-aware data fields, fingerprint v2), which were developed against eval-v1 and heldout-v1 only. heldout-v1 is a development set from 1.3.0 on.",
+  "tuning_policy": "No detector, threshold, policy or label may change in response to this set's results. Corrections require a new version.",
+  "label_access": "Labels (kind, expected, lineage) are read only by the scoring code after each decision; the engine, registry and RAG service never receive them.",
+  "known_limits": "Synthetic; authored by the defence author, who knew the v1 weak spots when writing it (freezing first removes post-hoc fitting, not that bias); English-centric corpus; single annotator."
+}
