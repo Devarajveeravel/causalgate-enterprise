@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import base64
+import dataclasses
 import hashlib
 import hmac
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -73,9 +75,16 @@ class Principal:
     permissions: frozenset[str] = field(default_factory=frozenset)
     environment: str = "live"  # demo | live | sandbox - which control plane issued the session
     auth_method: str = "operator"  # demo (identity picker) | operator (CLI / SSO-issued)
+    visitor: str | None = None  # public-demo visitor session id: isolates executions between anonymous visitors
 
     def can(self, permission: str) -> bool:
         return "*" in self.permissions or permission in self.permissions
+
+    @property
+    def owner(self) -> str:
+        """Ownership key for executions, benchmark runs and favourites. Public-demo visitors who pick the same
+        demo identity are still different owners, so one visitor can never see or control another's work."""
+        return f"{self.id}~{self.visitor}" if self.visitor else self.id
 
     @classmethod
     def from_user(cls, u: User, environment: str = "live", auth_method: str = "operator") -> Principal:
@@ -102,6 +111,7 @@ class Principal:
             "permissions": sorted(self.permissions),
             "environment": self.environment,
             "auth_method": self.auth_method,
+            "public_demo_visitor": self.visitor is not None,
         }
 
 
@@ -131,15 +141,19 @@ class TokenService:
         self._ttl = ttl_minutes * 60
         self.environment = environment
 
-    def issue(self, user_id: str, ttl_seconds: int | None = None, auth: str = "operator") -> str:
+    def issue(
+        self, user_id: str, ttl_seconds: int | None = None, auth: str = "operator", visitor: str | None = None
+    ) -> str:
         now = int(time.time())
-        claims = {
+        claims: dict[str, Any] = {
             "sub": user_id,
             "iat": now,
             "exp": now + (ttl_seconds or self._ttl),
             "env": self.environment,
             "auth": auth,
         }
+        if visitor:
+            claims["vis"] = visitor
         body = _b64(json.dumps(claims).encode())
         sig = _b64(hmac.new(self._secret, f"{self.PREFIX}.{body}".encode(), hashlib.sha256).digest())
         return f"{self.PREFIX}.{body}.{sig}"
@@ -167,6 +181,18 @@ class TokenService:
     def verify(self, token: str) -> str | None:
         c = self.claims(token)
         return str(c.get("sub")) if c else None
+
+    @classmethod
+    def peek_claims(cls, token: str) -> dict[str, Any]:
+        """Unverified claims, for *refusal* decisions only (never to grant anything)."""
+        try:
+            prefix, body, _ = token.split(".")
+            if prefix != cls.PREFIX:
+                return {}
+            claims = json.loads(_unb64(body))
+        except (ValueError, json.JSONDecodeError):
+            return {}
+        return claims if isinstance(claims, dict) else {}
 
     @classmethod
     def peek_environment(cls, token: str) -> str | None:
@@ -202,17 +228,25 @@ def principal_from_token(container: Container, token: str | None) -> Principal |
     if env == "live" and auth_method == "demo":  # demo identities are never valid on the live control plane
         return None
     user_id = str(claims.get("sub"))
+    visitor = claims.get("vis")
+    if visitor is not None and (not isinstance(visitor, str) or not re.fullmatch(r"[0-9a-f]{16,32}", visitor)):
+        return None
     cache_key = f"{user_id}|{auth_method}"
     cached = container.principal_cache.get(cache_key)
-    if cached is not None:
+    if cached is None:
+        with container.db.session() as s:
+            user = s.scalar(select(User).where(User.id == user_id, User.is_active.is_(True)))
+            if user is None:
+                return None
+            cached = Principal.from_user(user, container.environment, auth_method)
+        container.principal_cache[cache_key] = cached
+    if visitor is None:
+        if container.settings.public_demo and container.environment == "demo":
+            return None  # a public demo only accepts visitor-scoped sessions
         return cached
-    with container.db.session() as s:
-        user = s.scalar(select(User).where(User.id == user_id, User.is_active.is_(True)))
-        if user is None:
-            return None
-        p = Principal.from_user(user, container.environment, auth_method)
-    container.principal_cache[cache_key] = p
-    return p
+    if not container.settings.public_demo or cached.can("*"):
+        return None  # visitor sessions exist only on a public demo plane, and never for administrators
+    return dataclasses.replace(cached, visitor=visitor)
 
 
 def bearer_token(request: Request) -> str | None:
@@ -222,6 +256,26 @@ def bearer_token(request: Request) -> str | None:
     return None
 
 
+# Public-demo visitors may only perform these writes. Everything they do here runs in their own throwaway sandboxes
+# (scenario executions, replays, benchmark runs) or is private to their session (favourites, controls of their own
+# executions). Every other state-changing request on the shared demo workspace is refused.
+_VISITOR_WRITES = tuple(
+    re.compile(p)
+    for p in (
+        r"^/api/scenarios/[a-z0-9][a-z0-9-]{0,79}/execute$",
+        r"^/api/scenarios/[a-z0-9][a-z0-9-]{0,79}/favorite$",
+        r"^/api/scenarios/validate$",
+        r"^/api/scenario-executions/sx_[0-9a-f]{16}/(pause|resume|cancel|reset|approval|replay)$",
+        r"^/api/benchmark-runs$",
+        r"^/api/rag/query$",
+        r"^/api/mcp/evaluate$",
+        r"^/api/mcp/inspect-definition$",
+        r"^/api/mcp/scan-response$",
+        r"^/api/plans/validate$",
+    )
+)
+
+
 async def get_principal(request: Request, container: Container = Depends(get_container)) -> Principal:
     p = principal_from_token(container, bearer_token(request))
     if p is None:
@@ -229,6 +283,15 @@ async def get_principal(request: Request, container: Container = Depends(get_con
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Missing or invalid session token",
             headers={"WWW-Authenticate": "Bearer"},
+        )
+    if (
+        p.visitor
+        and request.method not in ("GET", "HEAD", "OPTIONS")
+        and not any(rx.match(request.url.path) for rx in _VISITOR_WRITES)
+    ):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            detail="read-only public demo: the shared workspace cannot be changed; scenario runs are private",
         )
     return p
 

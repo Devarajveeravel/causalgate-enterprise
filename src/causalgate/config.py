@@ -80,6 +80,14 @@ class Settings(BaseSettings):
     expose_api_docs: bool | None = None
     metrics_token: str | None = None
     max_request_bytes: int = 1_048_576  # 1 MiB; 0 disables (not recommended)
+    # Exactly one serving API process per deployment (scenario controls are process-local). Disable only for tests.
+    single_process_lease: bool = True
+    # Public interactive demo (profile B): visitor-scoped sessions, no admin identity, read-only shared workspace,
+    # per-visitor quotas. Requires CG_LIVE_ENVIRONMENT_ENABLED=false (checked at startup).
+    public_demo: bool = False
+    public_demo_executions_per_hour: int = 30
+    public_demo_benchmark_runs_per_hour: int = 3
+    public_demo_concurrent_per_visitor: int = 1
     # Scenario engine limits
     scenario_timeout_s: float = 90.0
     scenario_max_concurrent: int = 3

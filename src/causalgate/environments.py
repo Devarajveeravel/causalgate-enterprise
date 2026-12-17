@@ -292,6 +292,11 @@ def simulation_settings(base: Settings, data_dir: Path) -> Settings:
         scenario_max_events=base.scenario_max_events,
         scenario_execution_retention=base.scenario_execution_retention or 500,
         live_scenarios_enabled=False,  # a simulation plane never runs live scenarios
+        public_demo=base.public_demo,
+        public_demo_executions_per_hour=base.public_demo_executions_per_hour,
+        public_demo_benchmark_runs_per_hour=base.public_demo_benchmark_runs_per_hour,
+        public_demo_concurrent_per_visitor=base.public_demo_concurrent_per_visitor,
+        max_request_bytes=base.max_request_bytes,
     )
 
 
@@ -494,6 +499,11 @@ class EnvironmentManager:
         demo_enabled = (
             settings.demo_mode if settings.demo_environment_enabled is None else settings.demo_environment_enabled
         )
+        if settings.public_demo and (settings.live_environment_enabled or not demo_enabled):
+            raise ValueError(
+                "CG_PUBLIC_DEMO=true needs the demo environment on and CG_LIVE_ENVIRONMENT_ENABLED=false "
+                "(a public deployment must not expose a live plane)"
+            )
         if not demo_enabled and not settings.live_environment_enabled:
             raise ValueError(
                 "at least one environment must be enabled (CG_DEMO_ENVIRONMENT_ENABLED / CG_LIVE_ENVIRONMENT_ENABLED)"
@@ -662,6 +672,10 @@ class EnvironmentMcpDispatcher:
             auth = headers.get("authorization", "")
             raw = auth[7:].strip() if auth.lower().startswith("bearer ") else None
             env = self.m.env_for_credential(raw) or self.m.default_environment
+            if self.m.settings.public_demo and env == "demo":
+                env = (
+                    "_refused"  # MCP clients are not part of the public demo; tool calls could change shared state
+                )
         if not self.m.enabled(env) or env not in self.m.mcp_apps:
             if scope["type"] != "http":
                 return

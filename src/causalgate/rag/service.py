@@ -528,7 +528,7 @@ class RagService:
         result["timings_ms"]["total_ms"] = round((time.perf_counter() - t0) * 1000, 3)
         self.c.metrics.observe("rag.query", result["timings_ms"]["total_ms"])
         self.c.metrics.inc(f"rag.{result['status'].lower()}")
-        if excluded:
+        if excluded and principal.visitor is None:  # public-demo visitors never write to the shared event log
             self.c.events.submit(
                 source="rag",
                 decision="SANITIZED",

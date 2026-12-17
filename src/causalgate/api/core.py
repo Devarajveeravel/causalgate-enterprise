@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hmac
 import platform
+import secrets
 import sys
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -81,10 +82,21 @@ def demo_login(body: DemoLogin, request: Request) -> dict[str, Any]:
         u = s.scalar(select(User).where(User.username == body.username, User.is_active.is_(True)))
         if u is None:
             raise HTTPException(404, "unknown demo user")
-        uid = u.id
-    token = c.tokens.issue(uid, auth="demo")
-    c.audit.append(uid, "auth.demo_login", "user", uid, {"environment": c.environment})
-    return {"token": token, "expires_in": c.settings.session_ttl_minutes * 60, "environment": c.environment}
+        uid, role = u.id, u.role
+    visitor = None
+    if c.settings.public_demo:
+        if role == "admin":
+            raise HTTPException(403, "the demo administrator is not available on the public demo")
+        visitor = secrets.token_hex(8)  # isolates this visitor's executions from every other visitor
+    token = c.tokens.issue(uid, auth="demo", visitor=visitor)
+    if not c.settings.public_demo:  # a public demo does not grow the shared audit log on every anonymous login
+        c.audit.append(uid, "auth.demo_login", "user", uid, {"environment": c.environment})
+    return {
+        "token": token,
+        "expires_in": c.settings.session_ttl_minutes * 60,
+        "environment": c.environment,
+        "public_demo": c.settings.public_demo,
+    }
 
 
 @router.get("/api/auth/demo-users")
@@ -105,6 +117,7 @@ def demo_users(request: Request) -> list[dict[str, Any]]:
                 "clearance": u.clearance,
             }
             for u in s.scalars(select(User).order_by(User.role))
+            if not (c.settings.public_demo and u.role == "admin")
         ]
 
 

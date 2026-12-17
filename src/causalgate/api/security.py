@@ -125,15 +125,16 @@ async def evaluate(
         policy=pol,
     )
     c.metrics.observe("policy.decision", d.latency_ms)
-    c.events.submit(
-        source="api_evaluate",
-        tool_name=body.tool,
-        decision=d.action,
-        reasons=d.reasons,
-        latency_ms=d.latency_ms,
-        principal=p.id,
-        policy_version=d.policy_version,
-    )
+    if p.visitor is None:  # public-demo visitors get a pure dry run: nothing is written to the shared event log
+        c.events.submit(
+            source="api_evaluate",
+            tool_name=body.tool,
+            decision=d.action,
+            reasons=d.reasons,
+            latency_ms=d.latency_ms,
+            principal=p.id,
+            policy_version=d.policy_version,
+        )
     return d.as_dict()
 
 

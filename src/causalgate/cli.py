@@ -14,8 +14,12 @@ from causalgate.config import Settings, get_settings
 app = typer.Typer(help="CausalGate Enterprise control plane CLI", no_args_is_help=True)
 audit_app = typer.Typer(help="Audit chain operations")
 auth_app = typer.Typer(help="Authentication helpers")
+demo_app = typer.Typer(help="Demo workspace maintenance")
+db_app = typer.Typer(help="Database backup and restore")
 app.add_typer(audit_app, name="audit")
 app.add_typer(auth_app, name="auth")
+app.add_typer(demo_app, name="demo")
+app.add_typer(db_app, name="db")
 
 
 def _container(settings: Settings | None = None):
@@ -243,3 +247,164 @@ def mcp_stdio(connector: str = "sqlite") -> None:
 
 if __name__ == "__main__":  # pragma: no cover
     app()
+
+
+@demo_app.command("reset")
+def demo_reset(yes: bool = typer.Option(False, "--yes", help="do not ask for confirmation")) -> None:
+    """Discard the demo workspace and all scenario sandboxes; the next server start reseeds them from scratch.
+
+    Refuses while an API process serves this data directory (stop it first). Live data is never touched."""
+    import shutil
+
+    from causalgate.lease import ProcessLease
+
+    s = get_settings()
+    if ProcessLease.is_held(s):
+        typer.echo("refused: a CausalGate API process is running on this data directory; stop it first", err=True)
+        raise typer.Exit(2)
+    targets = [s.data_dir / "environments" / "demo", s.data_dir / "sim"]
+    if not yes:
+        typer.confirm(f"Delete {', '.join(str(t) for t in targets)}?", abort=True)
+    for t in targets:
+        shutil.rmtree(t, ignore_errors=True)
+    typer.echo("demo workspace and sandboxes removed; they are reseeded on the next start")
+
+
+def _tool(name: str) -> str:
+    import shutil
+
+    path = shutil.which(name)
+    if path is None:
+        typer.echo(f"{name} not found on PATH (install the PostgreSQL client tools)", err=True)
+        raise typer.Exit(5)
+    return path
+
+
+@db_app.command("backup")
+def db_backup(
+    out: Path = typer.Option(..., help="archive to create (.tar.gz)"),
+    include_generated_keys: bool = typer.Option(
+        False, help="also archive keys auto-generated in <data_dir>/keys (development only; secrets!)"
+    ),
+) -> None:
+    """Consistent online backup of every enabled plane's database (SQLite backup API / pg_dump) plus a manifest.
+
+    Production keys are never included: they live outside the data directory (secret manager / mounted files)
+    and must be backed up there. Restoring without the matching audit HMAC key makes the chain unverifiable."""
+    import datetime as _dt
+    import hashlib
+    import shutil
+    import sqlite3
+    import subprocess
+    import tarfile
+    import tempfile
+
+    from causalgate import __version__
+
+    s = get_settings()
+    work = Path(tempfile.mkdtemp(prefix="cg-backup-"))
+    manifest: dict[str, Any] = {
+        "created_at": _dt.datetime.now(_dt.UTC).isoformat(timespec="seconds"),
+        "version": __version__,
+        "files": [],
+    }
+    planes: list[tuple[str, str]] = []
+    if s.live_environment_enabled:
+        planes.append(("live", s.resolved_database_url))
+    demo_db = s.data_dir / "environments" / "demo" / "causalgate.db"
+    if demo_db.exists():
+        planes.append(("demo", f"sqlite:///{demo_db.resolve()}"))
+    for name, url in planes:
+        if url.startswith("sqlite:///"):
+            target = work / f"{name}.sqlite"
+            src = sqlite3.connect(url.removeprefix("sqlite:///"))
+            dst = sqlite3.connect(target)
+            with dst:
+                src.backup(dst)  # consistent snapshot even while the server is writing
+            src.close()
+            dst.close()
+        else:
+            target = work / f"{name}.pgdump"
+            dsn = url.replace("postgresql+psycopg://", "postgresql://", 1)
+            # argument list, no shell; operator-run CLI with the deployment's own configured database URL
+            subprocess.run([_tool("pg_dump"), "--format=custom", f"--file={target}", dsn], check=True)  # noqa: S603
+        digest = hashlib.sha256(target.read_bytes()).hexdigest()
+        manifest["files"].append({"plane": name, "file": target.name, "sha256": digest, "kind": url.split(":")[0]})
+    if include_generated_keys and s.keys_dir.exists():
+        shutil.copytree(s.keys_dir, work / "keys")
+        manifest["keys_included"] = True
+    (work / "BACKUP_MANIFEST.json").write_text(json.dumps(manifest, indent=2))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(out, "w:gz") as tar:
+        for f in sorted(work.rglob("*")):
+            tar.add(f, arcname=str(f.relative_to(work)))
+    shutil.rmtree(work, ignore_errors=True)
+    out.chmod(0o600)
+    typer.echo(json.dumps({"backup": str(out), "planes": [f["plane"] for f in manifest["files"]]}, indent=2))
+
+
+@db_app.command("restore")
+def db_restore(
+    archive: Path,
+    yes: bool = typer.Option(False, "--yes", help="do not ask for confirmation"),
+) -> None:
+    """Restore a backup into this deployment's (stopped) data directory / database, then verify the audit chain.
+
+    Refuses while an API process is running. Existing SQLite files are moved aside to ``*.pre-restore`` first;
+    a PostgreSQL target must be an empty database (pg_restore --clean is not used, to avoid destroying data)."""
+    import hashlib
+    import shutil
+    import subprocess
+    import tarfile
+    import tempfile
+
+    from causalgate.lease import ProcessLease
+
+    s = get_settings()
+    if ProcessLease.is_held(s):
+        typer.echo("refused: a CausalGate API process is running on this data directory; stop it first", err=True)
+        raise typer.Exit(2)
+    work = Path(tempfile.mkdtemp(prefix="cg-restore-"))
+    with tarfile.open(archive, "r:gz") as tar:
+        tar.extractall(work, filter="data")
+    manifest = json.loads((work / "BACKUP_MANIFEST.json").read_text())
+    for f in manifest["files"]:
+        if hashlib.sha256((work / f["file"]).read_bytes()).hexdigest() != f["sha256"]:
+            typer.echo(f"refused: checksum mismatch for {f['file']}", err=True)
+            raise typer.Exit(3)
+    if not yes:
+        typer.confirm(f"Restore {[f['plane'] for f in manifest['files']]} into {s.data_dir}?", abort=True)
+    s.data_dir.mkdir(parents=True, exist_ok=True)
+    for f in manifest["files"]:
+        if f["kind"] == "sqlite":
+            dest = (
+                s.data_dir / "causalgate.db"
+                if f["plane"] == "live"
+                else s.data_dir / "environments" / "demo" / "causalgate.db"
+            )
+            if f["plane"] == "live" and not s.resolved_database_url.startswith("sqlite"):
+                typer.echo(
+                    "refused: backup holds a SQLite live database but this deployment uses PostgreSQL", err=True
+                )
+                raise typer.Exit(4)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if dest.exists():
+                dest.replace(dest.with_suffix(".db.pre-restore"))
+            shutil.copyfile(work / f["file"], dest)
+        else:
+            dsn = s.resolved_database_url.replace("postgresql+psycopg://", "postgresql://", 1)
+            restore_cmd = [_tool("pg_restore"), "--no-owner", f"--dbname={dsn}", str(work / f["file"])]
+            subprocess.run(restore_cmd, check=True)  # noqa: S603 - argument list, no shell, operator CLI
+    if (work / "keys").exists() and not s.keys_dir.exists():
+        shutil.copytree(work / "keys", s.keys_dir)
+    shutil.rmtree(work, ignore_errors=True)
+    c = _container(s) if s.live_environment_enabled else None
+    if c is not None:
+        c.db.upgrade()
+        rep = c.audit.verify()
+        c.events.stop()
+        typer.echo(
+            json.dumps({"restored": True, "audit_ok": rep["ok"], "records_checked": rep["records_checked"]})
+        )
+        raise typer.Exit(0 if rep["ok"] else 1)
+    typer.echo(json.dumps({"restored": True}))

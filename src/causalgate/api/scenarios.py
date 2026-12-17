@@ -108,8 +108,8 @@ def list_scenarios(
 ) -> dict[str, Any]:
     svc = service_for(c)
     defs = svc.registry.all(include_benchmark=include_benchmark)
-    last = svc.last_results()
-    favs = set(svc.favorites(p.id))
+    last = svc.last_results(p.owner if p.visitor else None)
+    favs = set(svc.favorites(p.owner))
     ql = q.lower().strip()
     out = []
     for d in defs.values():
@@ -130,7 +130,7 @@ def list_scenarios(
     counts = {"interactive": 0, "benchmark": 0, "custom": 0}
     for d in defs.values():
         counts[d.kind] = counts.get(d.kind, 0) + 1
-    recent = svc.list_executions(requested_by=p.id, limit=8)
+    recent = svc.list_executions(requested_by=p.owner, limit=8)
     return {
         "scenarios": out,
         "counts": counts,
@@ -151,8 +151,8 @@ def get_scenario(
         d = svc.registry.get(scenario_id)
     except LookupError as e:
         raise HTTPException(404, str(e)) from e
-    last = svc.last_results().get(scenario_id)
-    card = _card(d, last, set(svc.favorites(p.id)), c, p)
+    last = svc.last_results(p.owner if p.visitor else None).get(scenario_id)
+    card = _card(d, last, set(svc.favorites(p.owner)), c, p)
     return {
         **card,
         "definition": json.loads(d.model_dump_json()),
@@ -163,7 +163,9 @@ def get_scenario(
             "live_safe": HANDLERS[d.handler].live_safe,
             "replay": list(HANDLERS[d.handler].replay_support),
         },
-        "recent_executions": svc.list_executions(scenario_id=scenario_id, limit=10),
+        "recent_executions": svc.list_executions(
+            scenario_id=scenario_id, requested_by=p.owner if p.visitor else None, limit=10
+        ),
     }
 
 
@@ -211,7 +213,7 @@ def favorite(
     p: Principal = Depends(require("scenarios:read")),
 ) -> dict[str, Any]:
     try:
-        return {"favorites": service_for(c).set_favorite(p.id, scenario_id, body.on)}
+        return {"favorites": service_for(c).set_favorite(p.owner, scenario_id, body.on)}
     except LookupError as e:
         raise HTTPException(404, str(e)) from e
 
@@ -245,7 +247,9 @@ def validate(definition: dict[str, Any], _: Principal = Depends(require("scenari
 def _visible(ex: dict[str, Any], p: Principal) -> dict[str, Any]:
     if ex["environment"] != p.environment:  # never expose a record of another plane (legacy rows included)
         raise HTTPException(404, "execution not found")
-    if ex["environment"] == "live" and ex["requested_by"] != p.id and not p.can("*"):
+    if p.visitor and ex["requested_by"] != p.owner:  # public demo: visitors only ever see their own executions
+        raise HTTPException(404, "execution not found")
+    if ex["environment"] == "live" and ex["requested_by"] != p.owner and not p.can("*"):
         raise HTTPException(403, "live executions are visible to their requester and administrators")
     return ex
 
@@ -259,13 +263,14 @@ def list_executions(
     p: Principal = Depends(require("scenarios:read")),
 ) -> list[dict[str, Any]]:
     rows = service_for(c).list_executions(
-        scenario_id=scenario_id, requested_by=p.id if mine else None, limit=limit
+        scenario_id=scenario_id, requested_by=p.owner if (mine or p.visitor) else None, limit=limit
     )
     return [
         r
         for r in rows
         if r["environment"] == p.environment
-        and (r["environment"] == "demo" or r["requested_by"] == p.id or p.can("*"))
+        and (r["environment"] == "demo" or r["requested_by"] == p.owner or p.can("*"))
+        and (not p.visitor or r["requested_by"] == p.owner)
     ]
 
 
@@ -348,8 +353,10 @@ def _control(fn: str):
     async def endpoint(
         execution_id: str, c: Container = Depends(get_container), p: Principal = Depends(require("scenarios:run"))
     ) -> dict[str, Any]:
+        svc = service_for(c)
         try:
-            return getattr(service_for(c), fn)(execution_id, p)
+            _visible(svc.get(execution_id), p)
+            return getattr(svc, fn)(execution_id, p)
         except ScenarioError as e:
             raise _err(e) from e
 
@@ -372,8 +379,10 @@ async def resume(
     c: Container = Depends(get_container),
     p: Principal = Depends(require("scenarios:run")),
 ) -> dict[str, Any]:
+    svc = service_for(c)
     try:
-        return service_for(c).resume(execution_id, p, body.step_mode)
+        _visible(svc.get(execution_id), p)
+        return svc.resume(execution_id, p, body.step_mode)
     except ScenarioError as e:
         raise _err(e) from e
 
@@ -389,8 +398,10 @@ async def approval(
     c: Container = Depends(get_container),
     p: Principal = Depends(require("scenarios:read")),
 ) -> dict[str, Any]:
+    svc = service_for(c)
     try:
-        return service_for(c).decide_approval(execution_id, p, body.approve)
+        _visible(svc.get(execution_id), p)
+        return svc.decide_approval(execution_id, p, body.approve)
     except ScenarioError as e:
         raise _err(e) from e
 
@@ -468,7 +479,7 @@ def interview(
     svc = service_for(c)
     defs = [d for d in svc.registry.all(include_benchmark=False).values() if d.curated]
     defs.sort(key=lambda d: d.interview_order or 99)
-    last = svc.last_results()
+    last = svc.last_results(p.owner if p.visitor else None)
     return {
         "environment": c.environment,
         "scenarios": [
@@ -517,9 +528,9 @@ async def start_benchmark(
 
 @router.get("/api/benchmark-runs")
 def list_benchmark_runs(
-    c: Container = Depends(get_container), _: Principal = Depends(require("bench:read"))
+    c: Container = Depends(get_container), p: Principal = Depends(require("bench:read"))
 ) -> list[dict[str, Any]]:
-    return benchmark_for(c).list()
+    return benchmark_for(c).list(owner=p.owner if p.visitor else None)
 
 
 @router.get("/api/benchmark-runs/{run_id}")
@@ -527,10 +538,12 @@ def get_benchmark_run(
     run_id: str,
     format: str = "json",
     c: Container = Depends(get_container),
-    _: Principal = Depends(require("bench:read")),
+    p: Principal = Depends(require("bench:read")),
 ) -> Any:
     svc = benchmark_for(c)
     try:
+        if p.visitor and svc.get(run_id, full=False)["requested_by"] != p.owner:
+            raise HTTPException(404, "benchmark run not found")
         if format == "csv":
             return PlainTextResponse(
                 svc.csv(run_id),

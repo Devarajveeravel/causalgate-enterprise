@@ -52,8 +52,9 @@ class ScenarioError(Exception):
 
 
 class _Running:
-    def __init__(self, control: ExecutionControl):
+    def __init__(self, control: ExecutionControl, owner: str = ""):
         self.control = control
+        self.owner = owner
         self.task: asyncio.Task[Any] | None = None
         self.watchdog: asyncio.Task[Any] | None = None
         self.active_s = 0.0
@@ -73,6 +74,7 @@ class ScenarioService:
         self.bus = EventBus(c, c.settings.scenario_max_events)
         self.sandboxes = sandbox_factory_for(c)
         self.running: dict[str, _Running] = {}
+        self._visitor_starts: dict[str, list[float]] = {}
 
     # ================================================================ queries
     def _row(self, r: ScenarioExecution) -> dict[str, Any]:
@@ -130,17 +132,16 @@ class ScenarioService:
                 out.append(d)
             return out
 
-    def last_results(self) -> dict[str, dict[str, Any]]:
-        """Most recent terminal execution per scenario plus measured median durations (library cards)."""
+    def last_results(self, owner: str | None = None) -> dict[str, dict[str, Any]]:
+        """Most recent terminal execution per scenario plus measured median durations (library cards). With
+        ``owner`` (public-demo visitors) only that owner's executions are considered."""
         out: dict[str, dict[str, Any]] = {}
         durations: dict[str, list[float]] = {}
+        q = select(ScenarioExecution).where(ScenarioExecution.state.in_(list(TERMINAL)))
+        if owner is not None:
+            q = q.where(ScenarioExecution.requested_by == owner)
         with self.c.db.session() as s:
-            for r in s.scalars(
-                select(ScenarioExecution)
-                .where(ScenarioExecution.state.in_(list(TERMINAL)))
-                .order_by(ScenarioExecution.created_at.desc())
-                .limit(2000)
-            ):
+            for r in s.scalars(q.order_by(ScenarioExecution.created_at.desc()).limit(2000)):
                 if r.replay_mode in ("reevaluate", "timetravel"):
                     continue  # decision-only replays are not executions of the scenario (no verdict, no timing)
                 if r.scenario_id not in out:
@@ -197,6 +198,24 @@ class ScenarioService:
             )
 
     # ================================================================ authorization
+    def _visitor_quota(self, p: Principal) -> None:
+        """Public-demo limits per visitor: concurrent executions and executions per rolling hour."""
+        s = self.c.settings
+        mine = [r for r in self.running.values() if r.owner == p.owner and r.task and not r.task.done()]
+        if len(mine) >= s.public_demo_concurrent_per_visitor:
+            raise ScenarioError("VISITOR_BUSY", "you already have a scenario running; wait for it to finish", 429)
+        now = time.monotonic()
+        recent = [t for t in self._visitor_starts.get(p.owner, []) if now - t < 3600]
+        if len(recent) >= s.public_demo_executions_per_hour:
+            raise ScenarioError(
+                "VISITOR_QUOTA", f"public demo limit: {s.public_demo_executions_per_hour} runs per hour", 429
+            )
+        recent.append(now)
+        self._visitor_starts[p.owner] = recent
+        if len(self._visitor_starts) > 10_000:  # bounded memory under abuse: drop the stalest visitors
+            for k in sorted(self._visitor_starts, key=lambda k: self._visitor_starts[k][-1])[:5_000]:
+                del self._visitor_starts[k]
+
     def _authorize_plane(self, p: Principal) -> None:
         """The verified credential chooses the plane. A principal can only act on executions of its own plane, and
         a request can never move an execution to another plane (no cross-plane records, reads or controls)."""
@@ -244,7 +263,7 @@ class ScenarioService:
 
     def _authorize_control(self, execution: dict[str, Any], p: Principal) -> None:
         self._authorize_plane(p)
-        if execution["requested_by"] != p.id and not p.can("*"):
+        if execution["requested_by"] != p.owner and not p.can("*"):
             raise ScenarioError(
                 "FORBIDDEN", "only the requester or an administrator can control this execution", 403
             )
@@ -270,6 +289,8 @@ class ScenarioService:
         active = sum(1 for r in self.running.values() if r.task and not r.task.done())
         if active >= self.c.settings.scenario_max_concurrent:
             raise ScenarioError("BUSY", f"{active} executions are running; try again shortly", 429)
+        if principal.visitor:
+            self._visitor_quota(principal)
         decision_policy = options.get("approval_decision", "interactive")
         if decision_policy not in ("interactive", "auto_approve", "auto_reject"):
             raise ScenarioError("BAD_OPTION", "approval_decision must be interactive|auto_approve|auto_reject")
@@ -302,7 +323,7 @@ class ScenarioService:
                     definition_id=def_id,
                     environment=environment,
                     state="CREATED",
-                    requested_by=principal.id,
+                    requested_by=principal.owner,
                     options=safe_options,
                     replay_of=replay_of,
                     replay_mode=replay_mode,
@@ -320,7 +341,7 @@ class ScenarioService:
                 "version": d.scenario_version,
                 "definition_id": def_id,
                 "environment": environment,
-                "requested_by": principal.id,
+                "requested_by": principal.owner,
                 "replay_of": replay_of,
                 "replay_mode": replay_mode,
                 "options": safe_options,
@@ -334,7 +355,7 @@ class ScenarioService:
             {"scenario_id": d.scenario_id, "version": d.scenario_version, "environment": environment},
         )
         control = ExecutionControl(step_mode=bool(options.get("step_mode")))
-        run = _Running(control)
+        run = _Running(control, principal.owner)
         self.running[exec_id] = run
         run.task = asyncio.create_task(
             self._run(exec_id, d, def_id, environment, {**options, "principal": principal}, principal)
@@ -761,7 +782,9 @@ class ScenarioService:
     def decide_approval(self, execution_id: str, p: Principal, approve: bool) -> dict[str, Any]:
         self._authorize_plane(p)
         ex = self.get(execution_id)
-        if ex["requested_by"] != p.id and not p.can("approvals:decide"):
+        if p.visitor and ex["requested_by"] != p.owner:
+            raise ScenarioError("NOT_FOUND", "execution not found", 404)
+        if ex["requested_by"] != p.owner and not p.can("approvals:decide"):
             raise ScenarioError("FORBIDDEN", "only the requester or an approver can decide", 403)
         run = self.running.get(execution_id)
         if not run or run.control.approval_future is None or run.control.approval_future.done():
@@ -856,7 +879,7 @@ class ScenarioService:
                     definition_id=orig["definition_id"],
                     environment="demo",
                     state="CREATED",
-                    requested_by=p.id,
+                    requested_by=p.owner,
                     options={},
                     replay_of=orig["id"],
                     replay_mode=mode,

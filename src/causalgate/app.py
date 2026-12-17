@@ -20,6 +20,7 @@ from causalgate.api import core, environment, gateway, knowledge, scenarios, sec
 from causalgate.config import Settings, get_settings
 from causalgate.container import Container
 from causalgate.environments import EnvironmentManager, EnvironmentMcpDispatcher
+from causalgate.lease import ProcessLease
 
 log = logging.getLogger("causalgate")
 
@@ -145,9 +146,17 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
     envs.build_mcp()
     container = envs.primary  # deployment-wide concerns only; requests are routed per credential
 
+    lease = ProcessLease(settings)
+
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        await envs.startup(background)
+        if settings.single_process_lease:
+            lease.acquire()  # a second API process for the same deployment refuses to start (docs: DEPLOYMENT.md)
+        try:
+            await envs.startup(background)
+        except BaseException:
+            lease.release()
+            raise
         async with contextlib.AsyncExitStack() as stack:
             for server in envs.mcp_servers.values():
                 await stack.enter_async_context(server.session_manager.run())
@@ -163,6 +172,7 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
             if c.scenarios is not None:
                 await c.scenarios.shutdown()
         await envs.shutdown()
+        lease.release()
 
     docs = settings.api_docs_enabled
     app = FastAPI(

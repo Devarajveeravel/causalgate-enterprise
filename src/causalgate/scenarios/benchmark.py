@@ -41,6 +41,7 @@ class BenchmarkService:
     def __init__(self, c: Container):
         self.c = c
         self.tasks: dict[str, asyncio.Task[Any]] = {}
+        self._visitor_starts: dict[str, list[float]] = {}
 
     def _select(self, scope: str, category: str | None, case_id: str | None) -> list[dict[str, Any]]:
         data = build_dataset()
@@ -70,6 +71,14 @@ class BenchmarkService:
             raise BenchmarkError("FORBIDDEN", "permission 'bench:run' required", 403)
         if p.environment != self.c.environment:
             raise BenchmarkError("ENVIRONMENT_MISMATCH", "this session belongs to another environment", 403)
+        if p.visitor:
+            now = time.monotonic()
+            recent = [t for t in self._visitor_starts.get(p.owner, []) if now - t < 3600]
+            limit = self.c.settings.public_demo_benchmark_runs_per_hour
+            if len(recent) >= limit:
+                raise BenchmarkError("VISITOR_QUOTA", f"public demo limit: {limit} benchmark runs per hour", 429)
+            recent.append(now)
+            self._visitor_starts[p.owner] = recent
         if any(not t.done() for t in self.tasks.values()):
             raise BenchmarkError("BUSY", "a benchmark run is already in progress", 429)
         data = self._select(scope, category, case_id)
@@ -98,7 +107,7 @@ class BenchmarkService:
                     scope=scope,
                     params=params,
                     status="running",
-                    requested_by=p.id,
+                    requested_by=p.owner,
                     environment=self.c.environment,
                 )
             )
@@ -231,9 +240,12 @@ class BenchmarkService:
                 raise BenchmarkError("NOT_FOUND", "benchmark run not found", 404)
             return self._row(r, full)
 
-    def list(self, limit: int = 30) -> list[dict[str, Any]]:
+    def list(self, limit: int = 30, owner: str | None = None) -> list[dict[str, Any]]:
+        q = select(BenchmarkRun)
+        if owner is not None:
+            q = q.where(BenchmarkRun.requested_by == owner)
         with self.c.db.session() as s:
-            rows = s.scalars(select(BenchmarkRun).order_by(BenchmarkRun.created_at.desc()).limit(limit)).all()
+            rows = s.scalars(q.order_by(BenchmarkRun.created_at.desc()).limit(limit)).all()
             return [self._row(r, False) for r in rows]
 
     def csv(self, rid: str) -> str:
