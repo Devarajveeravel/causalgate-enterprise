@@ -529,6 +529,8 @@ class ScenarioExecution(Base):
     evidence_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     last_seq: Mapped[int] = mapped_column(Integer, default=0)
     sandbox_state: Mapped[str] = mapped_column(String(16), default="none")  # none | retained | discarded
+    owner_node: Mapped[str | None] = mapped_column(String(64), nullable=True)  # API process running it
+    heartbeat_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
 
 class ScenarioEvent(Base):

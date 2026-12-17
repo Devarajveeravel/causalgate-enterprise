@@ -12,7 +12,7 @@ import copy
 import logging
 import time
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import delete, func, select
@@ -22,6 +22,7 @@ from causalgate.db.models import ScenarioEvent, ScenarioExecution, ScenarioFavor
 from causalgate.environments import attest_isolation, sandbox_egress_guard, sandbox_factory_for
 from causalgate.mcp_gate.engine import ToolCallContext
 from causalgate.scenarios import compare as cmp
+from causalgate.scenarios.distributed import DistributedControl
 from causalgate.scenarios.handlers import HANDLERS
 from causalgate.scenarios.registry import ScenarioRegistry
 from causalgate.scenarios.runtime import (
@@ -51,6 +52,16 @@ class ScenarioError(Exception):
         self.status = status
 
 
+class RemoteControl(Exception):
+    """The execution runs in another API process: the API layer forwards the command (distributed mode only)."""
+
+    def __init__(self, execution_id: str, command: str, payload: dict[str, Any]):
+        super().__init__(f"{command} for {execution_id} must be applied by its owning process")
+        self.execution_id = execution_id
+        self.command = command
+        self.payload = payload
+
+
 class _Running:
     def __init__(self, control: ExecutionControl, owner: str = ""):
         self.control = control
@@ -75,6 +86,10 @@ class ScenarioService:
         self.sandboxes = sandbox_factory_for(c)
         self.running: dict[str, _Running] = {}
         self._visitor_starts: dict[str, list[float]] = {}
+        self.dist: DistributedControl | None = None
+        if c.settings.distributed_control:
+            self.dist = DistributedControl(self)
+            self.bus.on_publish = self.dist.announce_event
 
     # ================================================================ queries
     def _row(self, r: ScenarioExecution) -> dict[str, Any]:
@@ -201,6 +216,37 @@ class ScenarioService:
     def _visitor_quota(self, p: Principal) -> None:
         """Public-demo limits per visitor: concurrent executions and executions per rolling hour."""
         s = self.c.settings
+        if self.dist is not None:  # shared across API processes: count in the database
+            since = datetime.now(UTC) - timedelta(hours=1)
+            with self.c.db.session() as db:
+                busy = (
+                    db.scalar(
+                        select(func.count())
+                        .select_from(ScenarioExecution)
+                        .where(
+                            ScenarioExecution.requested_by == p.owner,
+                            ScenarioExecution.state.not_in(list(TERMINAL)),
+                        )
+                    )
+                    or 0
+                )
+                hour = (
+                    db.scalar(
+                        select(func.count())
+                        .select_from(ScenarioExecution)
+                        .where(ScenarioExecution.requested_by == p.owner, ScenarioExecution.created_at >= since)
+                    )
+                    or 0
+                )
+            if busy >= s.public_demo_concurrent_per_visitor:
+                raise ScenarioError(
+                    "VISITOR_BUSY", "you already have a scenario running; wait for it to finish", 429
+                )
+            if hour >= s.public_demo_executions_per_hour:
+                raise ScenarioError(
+                    "VISITOR_QUOTA", f"public demo limit: {s.public_demo_executions_per_hour} runs per hour", 429
+                )
+            return
         mine = [r for r in self.running.values() if r.owner == p.owner and r.task and not r.task.done()]
         if len(mine) >= s.public_demo_concurrent_per_visitor:
             raise ScenarioError("VISITOR_BUSY", "you already have a scenario running; wait for it to finish", 429)
@@ -328,6 +374,8 @@ class ScenarioService:
                     replay_of=replay_of,
                     replay_mode=replay_mode,
                     result={},
+                    owner_node=self.dist.node if self.dist else None,
+                    heartbeat_at=datetime.now(UTC) if self.dist else None,
                 )
             )
         self.bus.publish(
@@ -747,28 +795,62 @@ class ScenarioService:
                     s.execute(delete(ScenarioExecution).where(ScenarioExecution.id.in_(chunk)))
 
     # ================================================================ control
+    def _remote_or_not_running(self, ex: dict[str, Any], command: str, payload: dict[str, Any]) -> None:
+        """No local task: forward to the owning process in distributed mode, otherwise report not running."""
+        if self.dist is not None and ex["state"] not in TERMINAL:
+            raise RemoteControl(ex["id"], command, payload)
+        raise ScenarioError("NOT_RUNNING", "execution is not running", 409)
+
+    def apply_local(self, execution_id: str, command: str, payload: dict[str, Any]) -> None:
+        """Apply an (already authorised) control to an execution running in this process."""
+        run = self.running.get(execution_id)
+        if run is None:
+            raise ScenarioError("NOT_RUNNING", "execution is not running in this process", 409)
+        if command == "pause":
+            run.control.pause("manual")
+            self._set_state(execution_id, "PAUSED", "paused by user (takes effect at the next step boundary)")
+        elif command == "resume":
+            if payload.get("step_mode") is not None:
+                run.control.step_mode = bool(payload["step_mode"])
+            run.control.resume()
+            state = self.get(execution_id)["state"]
+            self.bus.publish(
+                execution_id, state, "system", "resumed", "Resumed", {"step_mode": run.control.step_mode}
+            )
+        elif command == "cancel":
+            self._abort(execution_id)
+        elif command == "approval":
+            fut = run.control.approval_future
+            if fut is None or fut.done():
+                raise ScenarioError("NO_PENDING_APPROVAL", "no approval is pending for this execution", 409)
+            approve = bool(payload.get("approve"))
+            self.bus.publish(
+                execution_id,
+                "PROTECTED_EXECUTION",
+                "protected",
+                "approval_resolved",
+                f"Approval {'approved' if approve else 'rejected'} by {payload.get('display_name', 'an approver')} "
+                "(acting as the synthetic approver)",
+                {"decision": "approved" if approve else "rejected", "decided_by": payload.get("decided_by")},
+            )
+            fut.set_result("approved" if approve else "rejected")
+        else:
+            raise ScenarioError("BAD_COMMAND", f"unknown control {command}")
+
     def pause(self, execution_id: str, p: Principal) -> dict[str, Any]:
         ex = self.get(execution_id)
         self._authorize_control(ex, p)
-        run = self.running.get(execution_id)
-        if not run:
-            raise ScenarioError("NOT_RUNNING", "execution is not running", 409)
-        run.control.pause("manual")
-        self._set_state(execution_id, "PAUSED", "paused by user (takes effect at the next step boundary)")
+        if execution_id not in self.running:
+            self._remote_or_not_running(ex, "pause", {})
+        self.apply_local(execution_id, "pause", {})
         return self.get(execution_id)
 
     def resume(self, execution_id: str, p: Principal, step_mode: bool | None = None) -> dict[str, Any]:
         ex = self.get(execution_id)
         self._authorize_control(ex, p)
-        run = self.running.get(execution_id)
-        if not run:
-            raise ScenarioError("NOT_RUNNING", "execution is not running", 409)
-        if step_mode is not None:
-            run.control.step_mode = step_mode
-        run.control.resume()
-        self.bus.publish(
-            execution_id, ex["state"], "system", "resumed", "Resumed", {"step_mode": run.control.step_mode}
-        )
+        if execution_id not in self.running:
+            self._remote_or_not_running(ex, "resume", {"step_mode": step_mode})
+        self.apply_local(execution_id, "resume", {"step_mode": step_mode})
         return self.get(execution_id)
 
     def cancel(self, execution_id: str, p: Principal) -> dict[str, Any]:
@@ -776,6 +858,8 @@ class ScenarioService:
         self._authorize_control(ex, p)
         if ex["state"] in TERMINAL:
             raise ScenarioError("TERMINAL", f"execution already {ex['state']}", 409)
+        if execution_id not in self.running and self.dist is not None:
+            raise RemoteControl(execution_id, "cancel", {})
         self._abort(execution_id)
         return self.get(execution_id)
 
@@ -786,18 +870,13 @@ class ScenarioService:
             raise ScenarioError("NOT_FOUND", "execution not found", 404)
         if ex["requested_by"] != p.owner and not p.can("approvals:decide"):
             raise ScenarioError("FORBIDDEN", "only the requester or an approver can decide", 403)
+        payload = {"approve": approve, "decided_by": p.id, "display_name": p.display_name}
         run = self.running.get(execution_id)
+        if run is None and self.dist is not None and ex["state"] not in TERMINAL:
+            raise RemoteControl(execution_id, "approval", payload)
         if not run or run.control.approval_future is None or run.control.approval_future.done():
             raise ScenarioError("NO_PENDING_APPROVAL", "no approval is pending for this execution", 409)
-        self.bus.publish(
-            execution_id,
-            "PROTECTED_EXECUTION",
-            "protected",
-            "approval_resolved",
-            f"Approval {'approved' if approve else 'rejected'} by {p.display_name} (acting as the synthetic approver)",
-            {"decision": "approved" if approve else "rejected", "decided_by": p.id},
-        )
-        run.control.approval_future.set_result("approved" if approve else "rejected")
+        self.apply_local(execution_id, "approval", payload)
         return self.get(execution_id)
 
     def reset(self, execution_id: str, p: Principal) -> dict[str, Any]:
@@ -1045,6 +1124,8 @@ class ScenarioService:
         return {state: n for state, n in rows}
 
     async def shutdown(self) -> None:
+        if self.dist is not None:
+            await self.dist.stop()
         for eid in list(self.running):
             self._abort(eid)
         for run in list(self.running.values()):

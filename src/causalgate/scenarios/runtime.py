@@ -179,6 +179,7 @@ class EventBus:
         self._lock = threading.Lock()
         self._seq: dict[str, int] = {}
         self._signals: dict[str, asyncio.Event] = {}
+        self.on_publish: Any = None  # distributed mode: announce the event to other API processes
 
     def _next(self, execution_id: str) -> int:
         with self._lock:
@@ -223,6 +224,8 @@ class EventBus:
         sig = self._signals.pop(execution_id, None)
         if sig is not None:
             sig.set()
+        if self.on_publish is not None:
+            self.on_publish(execution_id)
         return out
 
     @staticmethod

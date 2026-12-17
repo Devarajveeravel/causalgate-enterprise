@@ -116,8 +116,11 @@ class Settings(BaseSettings):
     oidc_mfa_acr: list[str] = Field(default_factory=list)
     oidc_frontend_url: str = ""  # where the browser lands after login ("" = same origin as the API)
     oidc_allow_insecure_http: bool = False  # only for local testing against a mock IdP on 127.0.0.1
-    # Multi-process (distributed) control: with PostgreSQL + Redis several API processes may serve one deployment.
+    # Multi-process (distributed) control: several API processes serve one deployment. Needs every enabled plane on
+    # PostgreSQL (CG_DATABASE_URL and CG_DEMO_DATABASE_URL) and shared keys; Redis is recommended for notifications.
     distributed_control: bool = False
+    demo_database_url: str | None = None  # demo workspace database (default: SQLite in the data directory)
+    control_redis_url: str | None = None  # notification channel for distributed control (default: CG_REDIS_URL)
     # Audit anchoring: every signed checkpoint (and an explicit `audit anchor`) is exported to this write-once sink.
     audit_anchor_dir: Path | None = None
     audit_anchor_url: str | None = None  # optional HTTP(S) endpoint that receives anchor JSON (POST)

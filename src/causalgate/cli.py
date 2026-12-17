@@ -199,7 +199,10 @@ def issue_token(username: str, ttl_minutes: int = 60, env: str = "live") -> None
     if env == "demo":
         from causalgate.container import Container
 
-        c = Container(simulation_settings(base, base.data_dir / "environments" / "demo"), environment="demo")
+        c = Container(
+            simulation_settings(base, base.data_dir / "environments" / "demo", base.demo_database_url or ""),
+            environment="demo",
+        )
         c.db.upgrade()
     else:
         c = _container(base)

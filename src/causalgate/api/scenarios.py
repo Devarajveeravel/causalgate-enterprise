@@ -19,7 +19,7 @@ from causalgate.scenarios.handlers import HANDLERS
 from causalgate.scenarios.registry import ScenarioValidationError
 from causalgate.scenarios.runtime import CONTROLS, TERMINAL
 from causalgate.scenarios.schema import CATEGORIES, COMPONENTS, DIFFICULTIES, SEVERITIES, ScenarioDefinition
-from causalgate.scenarios.service import ScenarioError, service_for
+from causalgate.scenarios.service import RemoteControl, ScenarioError, service_for
 
 router = APIRouter()
 
@@ -336,16 +336,28 @@ async def stream(
                 return
             if await request.is_disconnected():
                 return
-            woke = await svc.bus.wait(execution_id, 15.0)
+            # Another API process may own this execution (distributed mode): without a Redis wake-up, poll.
+            wait_s = svc.dist.poll_interval if svc.dist is not None else 15.0
+            woke = await svc.bus.wait(execution_id, wait_s)
             if not woke:
-                idle += 15
-                yield ": keep-alive\n\n"
+                idle += wait_s
+                if idle % 15 < wait_s:
+                    yield ": keep-alive\n\n"
                 if idle > 900:
                     return
 
     return StreamingResponse(
         gen(), media_type="text/event-stream", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
     )
+
+
+async def _forward(svc: Any, rc: RemoteControl, p: Principal) -> dict[str, Any]:
+    """Distributed mode: the execution runs in another API process; queue the command for it and report."""
+    outcome = await svc.dist.forward(rc.execution_id, rc.command, rc.payload, p.id)
+    if outcome.get("owner_lost"):
+        raise HTTPException(409, {"code": "OWNER_LOST", "message": "the API process running this execution is gone; "
+                                  "the execution was marked FAILED"})  # fmt: skip
+    return svc.get(rc.execution_id) | {"control": outcome}
 
 
 def _control(fn: str):
@@ -357,6 +369,8 @@ def _control(fn: str):
         try:
             _visible(svc.get(execution_id), p)
             return getattr(svc, fn)(execution_id, p)
+        except RemoteControl as rc:
+            return await _forward(svc, rc, p)
         except ScenarioError as e:
             raise _err(e) from e
 
@@ -383,6 +397,8 @@ async def resume(
     try:
         _visible(svc.get(execution_id), p)
         return svc.resume(execution_id, p, body.step_mode)
+    except RemoteControl as rc:
+        return await _forward(svc, rc, p)
     except ScenarioError as e:
         raise _err(e) from e
 
@@ -402,6 +418,8 @@ async def approval(
     try:
         _visible(svc.get(execution_id), p)
         return svc.decide_approval(execution_id, p, body.approve)
+    except RemoteControl as rc:
+        return await _forward(svc, rc, p)
     except ScenarioError as e:
         raise _err(e) from e
 

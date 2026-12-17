@@ -252,16 +252,17 @@ def probe_egress(label: str) -> list[dict[str, Any]]:
 
 
 # ------------------------------------------------------------------------------------------------ settings
-def simulation_settings(base: Settings, data_dir: Path) -> Settings:
+def simulation_settings(base: Settings, data_dir: Path, database_url: str = "") -> Settings:
     """Settings for a demo workspace or sandbox: every credential, provider and external endpoint is forced off.
 
     Values are passed explicitly (init arguments take precedence over ``CG_*`` variables and ``.env``), so live
-    credentials configured in the environment can never leak into a simulation."""
+    credentials configured in the environment can never leak into a simulation. ``database_url`` is set only for the
+    shared demo workspace (``CG_DEMO_DATABASE_URL``); throwaway sandboxes always get their own SQLite file."""
     return Settings(
         _env_file=None,  # type: ignore[call-arg]
         env="development",
         data_dir=data_dir,
-        database_url="",
+        database_url=database_url,
         demo_mode=True,
         session_ttl_minutes=base.session_ttl_minutes,
         session_secret=None,
@@ -302,6 +303,7 @@ def simulation_settings(base: Settings, data_dir: Path) -> Settings:
         audit_anchor_interval_s=base.audit_anchor_interval_s,
         revocation_refresh_seconds=base.revocation_refresh_seconds,
         distributed_control=base.distributed_control,
+        control_redis_url=base.control_redis_url or base.redis_url,
     )
 
 
@@ -515,6 +517,14 @@ class EnvironmentManager:
             problems = OidcClient(settings).config_problems()
             if problems:  # fail closed: a half-configured or plain-http SSO must not start
                 raise ValueError("invalid OIDC configuration: " + "; ".join(problems))
+        if settings.distributed_control:
+            problems = []
+            if settings.live_environment_enabled and not settings.resolved_database_url.startswith("postgresql"):
+                problems.append("CG_DATABASE_URL must be PostgreSQL")
+            if demo_enabled and not (settings.demo_database_url or "").startswith("postgresql"):
+                problems.append("CG_DEMO_DATABASE_URL must be PostgreSQL (or disable the demo environment)")
+            if problems:
+                raise ValueError("CG_DISTRIBUTED_CONTROL=true: " + "; ".join(problems))
         if settings.approvals_require_mfa and not settings.oidc_issuer:
             raise ValueError(
                 "CG_APPROVALS_REQUIRE_MFA=true needs OIDC single sign-on (MFA is asserted by the IdP)"
@@ -529,7 +539,9 @@ class EnvironmentManager:
         self.demo: Container | None = None
         if demo_enabled:
             self.demo = Container(
-                simulation_settings(settings, settings.data_dir / "environments" / "demo"),
+                simulation_settings(
+                    settings, settings.data_dir / "environments" / "demo", settings.demo_database_url or ""
+                ),
                 environment="demo",
             )
         self.sandboxes = SandboxFactory(settings, settings.data_dir / "sim")

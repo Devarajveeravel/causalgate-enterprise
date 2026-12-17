@@ -78,9 +78,15 @@ def upgrade() -> None:
     with op.batch_alter_table("scenario_controls") as b:
         b.create_index("ix_scenario_controls_execution_id", ["execution_id"])
         b.create_index("ix_scenario_controls_processed_at", ["processed_at"])
+    with op.batch_alter_table("scenario_executions") as b:
+        b.add_column(sa.Column("owner_node", sa.String(length=64), nullable=True))
+        b.add_column(sa.Column("heartbeat_at", UTC(timezone=True), nullable=True))
 
 
 def downgrade() -> None:
+    with op.batch_alter_table("scenario_executions") as b:
+        b.drop_column("heartbeat_at")
+        b.drop_column("owner_node")
     op.drop_table("scenario_controls")
     op.drop_table("oidc_login_states")
     op.drop_table("auth_session_cutoffs")

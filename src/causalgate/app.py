@@ -152,10 +152,15 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        if settings.single_process_lease:
+        if settings.single_process_lease and not settings.distributed_control:
             lease.acquire()  # a second API process for the same deployment refuses to start (docs: DEPLOYMENT.md)
         try:
             await envs.startup(background)
+            if settings.distributed_control:  # commands, events and heartbeats across API processes
+                from causalgate.scenarios.service import service_for
+
+                for c in envs.containers():
+                    await service_for(c).dist.start()
         except BaseException:
             lease.release()
             raise

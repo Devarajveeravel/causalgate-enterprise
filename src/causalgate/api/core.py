@@ -39,6 +39,9 @@ def ready(request: Request) -> JSONResponse:
             with c.db.session() as s:
                 s.scalar(select(func.count()).select_from(User))
             report[c.environment] = {"database": "ok", "events_written": c.events.written}
+            svc = c.scenarios
+            if svc is not None and getattr(svc, "dist", None) is not None:
+                report[c.environment]["distributed"] = svc.dist.status()
         except Exception as exc:  # report the failure class only; never connection strings
             ok = False
             report[c.environment] = {"database": "error", "error": type(exc).__name__}
