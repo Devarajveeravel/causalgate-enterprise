@@ -4,13 +4,18 @@
 #   docker compose --profile postgres up --build   -> PostgreSQL 16 + pgvector backend
 #   docker compose --profile redis up --build      -> Redis exact-cache backend
 #   docker compose --profile ollama up --build     -> local Ollama for real models / the LLM-judge baseline
+#   docker compose --profile public-demo up --build causalgate-public-demo
+#                                                  -> profile B: public demo (Live off, visitor-scoped, read-only)
+# Ports are published on 127.0.0.1 only. Expose a deployment through a TLS reverse proxy (deploy/nginx/), never by
+# publishing the container port on a public interface.
 name: causalgate
 
 x-app: &app
   build: .
-  image: causalgate-enterprise:1.1.0
+  image: causalgate-enterprise:1.2.0
   restart: unless-stopped
-  ports: ["8000:8000"]
+  ports: ["127.0.0.1:8000:8000"]
+  stop_grace_period: 25s
   read_only: true
   tmpfs: ["/tmp"]
   security_opt: ["no-new-privileges:true"]
@@ -40,10 +45,25 @@ services:
       CG_ENV: development
       CG_DATABASE_URL: postgresql+psycopg://causalgate:causalgate-dev-only@postgres:5432/causalgate
       CG_BENCH_RESULTS_DIR: /data/bench
-    ports: !override ["8001:8000"]
+    ports: !override ["127.0.0.1:8001:8000"]
     volumes: ["cg-pg-app:/data"]
     depends_on:
       postgres: { condition: service_healthy }
+
+  causalgate-public-demo:
+    <<: *app
+    profiles: ["public-demo"]
+    environment:
+      CG_ENV: production
+      CG_LIVE_ENVIRONMENT_ENABLED: "false"
+      CG_PUBLIC_DEMO: "true"
+      CG_DEMO_MODE: "true"
+      CG_CORS_ORIGINS: '["https://demo.causalgate.example.com"]'
+      CG_MCP_ALLOWED_ORIGINS: '["https://demo.causalgate.example.com"]'
+      CG_MCP_ALLOWED_HOSTS: '["demo.causalgate.example.com","127.0.0.1:*","localhost:*"]'
+      FORWARDED_ALLOW_IPS: "172.16.0.0/12"  # the compose bridge network of the reverse proxy - adjust
+    ports: !override ["127.0.0.1:8002:8000"]
+    volumes: ["cg-public-demo:/data"]
 
   postgres:
     image: pgvector/pgvector:pg16
@@ -67,10 +87,11 @@ services:
     image: ollama/ollama:latest
     profiles: ["ollama"]
     volumes: ["ollama:/root/.ollama"]
-    ports: ["11434:11434"]
+    ports: ["127.0.0.1:11434:11434"]
 
 volumes:
   cg-data: {}
   cg-pg-app: {}
+  cg-public-demo: {}
   pg-data: {}
   ollama: {}

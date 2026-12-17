@@ -114,8 +114,8 @@ def test_switch_requires_confirmation_and_never_mints_live_sessions(app_client) 
 
 
 def test_simulation_settings_ignore_live_credentials(monkeypatch, tmp_path) -> None:
-    monkeypatch.setenv("CG_SESSION_SECRET", "live-session-secret")
-    monkeypatch.setenv("CG_AUDIT_HMAC_KEY", "live-audit-key")
+    monkeypatch.setenv("CG_SESSION_SECRET", "live-session-secret-9f8e7d6c5b4a3928170615243342")
+    monkeypatch.setenv("CG_AUDIT_HMAC_KEY", "live-audit-key-0a1b2c3d4e5f60718293a4b5c6d7e8")
     monkeypatch.setenv("CG_OLLAMA_ENABLED", "true")
     monkeypatch.setenv("CG_OPENAI_COMPAT_ENABLED", "true")
     monkeypatch.setenv("CG_OPENAI_COMPAT_API_KEY", "sk-live")

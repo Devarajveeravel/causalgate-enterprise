@@ -1,6 +1,6 @@
 import { Activity, ArrowRight, KeyRound, ShieldAlert } from "lucide-react";
 import { useState } from "react";
-import { EnvBadge } from "../components/scenario";
+import { EnvBadge, RealVsSimulated } from "../components/scenario";
 import { Badge, Button, cx, ErrorBox, inputCls, Loading } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { useApi } from "../lib/hooks";
@@ -37,12 +37,12 @@ export default function Login() {
             <p className="text-sm text-ink-2">Two controlled environments, one product. Every permission is enforced server-side.</p>
           </div>
         </div>
-        <div className="mb-4 grid grid-cols-2 gap-2" role="tablist" aria-label="Environment">
-          {(["demo", "live"] as const).map((e) => (
+        <div className={cx("mb-4 grid gap-2", liveEnabled ? "grid-cols-2" : "grid-cols-1")} role="tablist" aria-label="Environment">
+          {(liveEnabled ? (["demo", "live"] as const) : (["demo"] as const)).map((e) => (
             <button key={e} role="tab" aria-selected={tab === e} onClick={() => setTab(e)} data-testid={`login-tab-${e}`}
               className={cx("card flex flex-col items-start gap-1 p-3 text-left", tab === e && (e === "live" ? "border-[#dc3c3d]/60" : "border-[#fbb315]/50"))}>
               <EnvBadge env={e} />
-              <span className="text-xs text-ink-2">{e === "demo" ? "Synthetic identities, data and tools. Safe to explore." : "This deployment's real control plane. Operator token required."}</span>
+              <span className="text-xs text-ink-2">{e === "demo" ? (liveEnabled ? "Synthetic identities, data and tools. Safe to explore." : "Synthetic identities, data and tools. This deployment has no Live plane.") : "This deployment's real control plane. Operator token required."}</span>
             </button>
           ))}
         </div>
@@ -63,6 +63,7 @@ export default function Login() {
                 </button>
               ))}
             </div>
+            {users.data && users.data.length > 0 && <div className="mt-4"><RealVsSimulated compact /></div>}
           </>
         )}
         {tab === "live" && (

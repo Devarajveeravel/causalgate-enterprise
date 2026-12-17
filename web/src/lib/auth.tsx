@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { api, ApiError, session, STATIC_DEMO, type EnvName } from "./api";
+import { api, apiBase, ApiError, session, STATIC_DEMO, type EnvName } from "./api";
 
 export interface Me {
   id: string;
@@ -11,6 +11,7 @@ export interface Me {
   permissions: string[];
   environment?: EnvName;
   auth_method?: string;
+  public_demo_visitor?: boolean;
 }
 
 interface AuthState {
@@ -74,7 +75,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /** Live sessions come only from operator-issued tokens; the server tells us which environment it belongs to. */
   const loginWithToken = useCallback(
     async (token: string) => {
-      const r = await fetch("/api/auth/me", { headers: { Authorization: `Bearer ${token.trim()}` } });
+      // Same API base as every other request, so a separately hosted backend (VITE_API_BASE_URL) works too.
+      const r = await fetch(`${apiBase}/api/auth/me`, { headers: { Authorization: `Bearer ${token.trim()}` } });
       if (!r.ok) throw new ApiError(r.status, r.status === 401 ? "Token rejected by the server (expired, forged or a demo credential)." : `Sign-in failed (${r.status})`);
       const m = (await r.json()) as Me;
       const e = (m.environment ?? "live") as EnvName;

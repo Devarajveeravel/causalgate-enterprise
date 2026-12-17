@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import logging
 import os
 import secrets
@@ -57,15 +58,47 @@ class KeyRing:
         ).decode()
 
 
+_PLACEHOLDERS = {
+    "change-me",
+    "changeme",
+    "secret",
+    "password",
+    "test",
+    "dev",
+    "example",
+    "causalgate",
+    "replace-me",
+}
+MIN_SECRET_BYTES = 32
+
+
+def _check_strength(settings: Settings, value: bytes, label: str) -> None:
+    """Production and staging refuse short or placeholder symmetric secrets (fail closed at startup)."""
+    if settings.env not in ("production", "staging"):
+        return
+    if value.strip().lower().decode("utf-8", "replace") in _PLACEHOLDERS or len(set(value)) < 8:
+        raise KeyConfigurationError(
+            f"{label} key is a placeholder or has too little variety; generate a random one"
+        )
+    if len(value) < MIN_SECRET_BYTES:
+        raise KeyConfigurationError(
+            f"{label} key is {len(value)} bytes; at least {MIN_SECRET_BYTES} random bytes are required "
+            '(e.g. python -c "import secrets; print(secrets.token_urlsafe(48))")'
+        )
+
+
 def _load_symmetric(
     settings: Settings, env_value: str | None, file_path: Path | None, default_name: str, label: str
 ) -> tuple[bytes, str]:
     if env_value:
+        _check_strength(settings, env_value.encode("utf-8"), label)
         return env_value.encode("utf-8"), "environment"
     if file_path is not None:
         if not file_path.exists():
             raise KeyConfigurationError(f"{label} key file {file_path} does not exist")
-        return file_path.read_bytes().strip(), f"file:{file_path}"
+        value = file_path.read_bytes().strip()
+        _check_strength(settings, value, label)
+        return value, f"file:{file_path}"
     if settings.env == "production":
         raise KeyConfigurationError(f"{label} key must be provided explicitly in production")
     path = settings.keys_dir / default_name
@@ -91,6 +124,8 @@ def load_keyring(settings: Settings) -> KeyRing:
         "session.key",
         "session",
     )
+    if settings.env in ("production", "staging") and hmac.compare_digest(audit, session):
+        raise KeyConfigurationError("the session secret must differ from the audit HMAC key")
     cp_path = settings.checkpoint_private_key_file
     if cp_path is None:
         if settings.env == "production":

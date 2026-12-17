@@ -115,13 +115,18 @@ export default function App() {
           <div className="hidden text-sm text-ink-3 md:block">The Security &amp; Governance Control Plane for Autonomous AI Agents</div>
           <div className="ml-auto flex items-center gap-4">
             {deployEnv && <span className="hidden rounded-md border border-line-strong px-2 py-0.5 text-[11px] uppercase tracking-wide text-ink-2 sm:inline" title="Deployment profile">{deployEnv}</span>}
-            {!STATIC_DEMO && <EnvSwitch />}
+            {!STATIC_DEMO && !me?.public_demo_visitor && <EnvSwitch />}
             <HealthDot />
           </div>
         </header>
         {live && (
           <div className="border-b border-[#dc3c3d]/40 bg-[#dc3c3d]/10 px-4 py-1.5 text-center text-xs font-medium text-[#fca5a5] lg:px-8" data-testid="live-banner">
             LIVE ENVIRONMENT - real control plane, real audit events and approvals. Scenario runs are restricted to read-only checks.
+          </div>
+        )}
+        {me?.public_demo_visitor && (
+          <div className="border-b border-accent/30 bg-accent/8 px-4 py-2 text-center text-xs text-accent lg:px-8" data-testid="public-demo-banner">
+            Public demo - the shared workspace is read-only for visitors. Scenario runs and benchmark runs execute in your own throwaway sandboxes and are visible only to you.
           </div>
         )}
         {STATIC_DEMO && (

@@ -8,7 +8,7 @@ setup: install web-install init           ## one-shot local setup
 install:                                  ## Python 3.12 venv + pinned deps
 	python3.12 -m venv .venv
 	.venv/bin/pip install --upgrade pip
-	.venv/bin/pip install -e ".[dev]"
+	.venv/bin/pip install -c requirements.lock -e ".[dev]"
 
 web-install:
 	cd web && npm ci

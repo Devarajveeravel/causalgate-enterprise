@@ -28,7 +28,7 @@ export default defineConfig({
     launchOptions: { args: ["--no-sandbox"] },
   },
   webServer: {
-    command: `bash -c 'mkdir -p ${DATA} && cd .. && CG_DATA_DIR=${DATA} CG_ENV=test CG_LOG_LEVEL=WARNING CG_WEB_DIST=web/dist ${python} -m uvicorn causalgate.app:app_factory --factory --port ${PORT}'`,
+    command: `bash -c 'mkdir -p ${DATA} && cd .. && CG_DATA_DIR=${DATA} CG_ENV=test CG_LOG_LEVEL=WARNING CG_LIVE_SCENARIOS_ENABLED=true CG_WEB_DIST=web/dist ${python} -m uvicorn causalgate.app:app_factory --factory --port ${PORT}'`,
     url: `http://127.0.0.1:${PORT}/health`,
     timeout: 60_000,
     reuseExistingServer: false,

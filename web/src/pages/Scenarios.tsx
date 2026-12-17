@@ -1,7 +1,7 @@
 import { Clock3, Filter, History, Layers, Search, Star, Theater } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { EnvBadge, OutcomeBadge, ReadinessBadge, SeverityBadge, type ScenarioCard } from "../components/scenario";
+import { EnvBadge, OutcomeBadge, ReadinessBadge, RealVsSimulated, SeverityBadge, type ScenarioCard } from "../components/scenario";
 import { Badge, Card, cx, Empty, ErrorBox, inputCls, Loading, LocalButton, PageHeader } from "../components/ui";
 
 const selectCls = inputCls.replace("w-full", "w-auto min-w-[150px]");
@@ -152,6 +152,7 @@ export default function Scenarios() {
               <li>Every number is tagged <b>measured</b>, <b>simulated</b>, <b>estimated</b> or <b>n/a</b>.</li>
             </ul>
           </Card>
+          <RealVsSimulated />
         </aside>
       </div>
     </div>

@@ -251,3 +251,44 @@ def test_tool_poisoning_detection() -> None:
     good = {"name": "add", "description": "Add two numbers.", "inputSchema": {"type": "object"}}
     assert detect_tool_poisoning(good) == []
     assert detect_tool_poisoning({"name": "bad name!", "description": "x"})
+
+
+# --- production key policy -------------------------------------------------------------------------------------
+def _prod_keys(tmp_path, **kw):
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    from causalgate.config import Settings
+    from causalgate.security.keys import load_keyring
+
+    pem = tmp_path / "cp.pem"
+    pem.write_bytes(
+        Ed25519PrivateKey.generate().private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+        )
+    )
+    s = Settings(env="production", data_dir=tmp_path, checkpoint_private_key_file=pem, **kw)
+    return load_keyring(s)
+
+
+@pytest.mark.parametrize(
+    ("session", "audit", "message"),
+    [
+        ("change-me", "A" * 8 + "b7Qk2mZ9xR4tW1yP6vN3cL8sD5fG0hJ", "placeholder"),
+        ("s3cr3t-but-short", "b7Qk2mZ9xR4tW1yP6vN3cL8sD5fG0hJAAAA", "at least 32"),
+        ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "b7Qk2mZ9xR4tW1yP6vN3cL8sD5fG0hJAAAA", "too little variety"),
+        ("b7Qk2mZ9xR4tW1yP6vN3cL8sD5fG0hJAAAA", "b7Qk2mZ9xR4tW1yP6vN3cL8sD5fG0hJAAAA", "must differ"),
+    ],
+)
+def test_production_refuses_weak_or_shared_symmetric_keys(tmp_path, session, audit, message):
+    from causalgate.security.keys import KeyConfigurationError
+
+    with pytest.raises(KeyConfigurationError, match=message):
+        _prod_keys(tmp_path, session_secret=session, audit_hmac_key=audit)
+
+
+def test_production_accepts_strong_distinct_keys(tmp_path):
+    import secrets
+
+    ring = _prod_keys(tmp_path, session_secret=secrets.token_urlsafe(48), audit_hmac_key=secrets.token_urlsafe(48))
+    assert ring.sources == {"audit_hmac": "environment", "session": "environment", "checkpoint": "file"}

@@ -1,0 +1,33 @@
+# Optional egress for profile C when the live plane uses in-cluster services or external HTTPS providers.
+# Edit every selector / CIDR to your exact destinations before applying. Do NOT replace this with an allow-all rule.
+# NetworkPolicy matches IPs, not host names: for hosted model APIs or a SaaS Jira use their published CIDR ranges,
+# or an egress gateway / FQDN-aware policy (e.g. Cilium toNFQDNs) instead of these ipBlock placeholders.
+# Status: schema-validated; NOT applied to a cluster.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: causalgate-egress-in-cluster
+  namespace: causalgate
+spec:
+  podSelector: { matchLabels: { app: causalgate } }
+  policyTypes: ["Egress"]
+  egress:
+    - to: [{ podSelector: { matchLabels: { app: postgres } } }]
+      ports: [{ port: 5432, protocol: TCP }]
+    - to: [{ podSelector: { matchLabels: { app: redis } } }]
+      ports: [{ port: 6379, protocol: TCP }]
+    - to: [{ podSelector: { matchLabels: { app: ollama } } }]
+      ports: [{ port: 11434, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: causalgate-egress-external-https
+  namespace: causalgate
+spec:
+  podSelector: { matchLabels: { app: causalgate } }
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - ipBlock: { cidr: 203.0.113.0/24 }  # placeholder (TEST-NET-3): your provider / Jira / MCP endpoint range
+      ports: [{ port: 443, protocol: TCP }]

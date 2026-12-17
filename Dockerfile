@@ -32,8 +32,11 @@ FROM ${PYTHON_IMAGE} AS runtime
 LABEL org.opencontainers.image.title="CausalGate Enterprise" \
       org.opencontainers.image.description="Security & governance control plane for autonomous AI agents" \
       org.opencontainers.image.licenses="Apache-2.0"
+# FORWARDED_ALLOW_IPS: which peers may set X-Forwarded-For/-Proto (read by uvicorn). Default: none but loopback.
+# Set it to your reverse proxy's address (e.g. the compose network or ingress pod CIDR) - never "*" on a host that
+# clients can reach directly, or any client can forge its source address and scheme.
 ENV PATH=/opt/venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
-    CG_DATA_DIR=/data CG_WEB_DIST=/app/web/dist
+    CG_DATA_DIR=/data CG_WEB_DIST=/app/web/dist FORWARDED_ALLOW_IPS=127.0.0.1
 RUN groupadd --system --gid 10001 causalgate && useradd --system --uid 10001 --gid causalgate --home /app causalgate \
     && mkdir -p /data /app && chown causalgate:causalgate /data
 COPY --from=build /opt/venv /opt/venv
@@ -45,4 +48,5 @@ VOLUME ["/data"]
 EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \
   CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).status == 200 else 1)"
-CMD ["uvicorn", "causalgate.app:app_factory", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+# Exactly one worker: scenario controls are process-local and the app takes a single-process lease at startup.
+CMD ["uvicorn", "causalgate.app:app_factory", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--workers", "1", "--timeout-graceful-shutdown", "20"]

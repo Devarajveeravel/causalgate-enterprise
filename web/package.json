@@ -11,7 +11,10 @@
     "typecheck": "tsc -b --noEmit",
     "test:e2e": "playwright test",
     "preview:static": "node scripts/serve-static.mjs",
-    "test:e2e:static": "playwright test -c playwright.static.config.ts"
+    "test:e2e:static": "playwright test -c playwright.static.config.ts",
+    "test:e2e:crossorigin": "playwright test -c playwright.crossorigin.config.ts",
+    "configure:vercel": "node scripts/configure-vercel.mjs",
+    "test:e2e:public-demo": "playwright test -c playwright.publicdemo.config.ts"
   },
   "dependencies": {
     "lucide-react": "1.93.0",

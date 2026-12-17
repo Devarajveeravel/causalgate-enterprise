@@ -196,3 +196,17 @@ export function ArchitectureDiagram({ components, className }: { components: str
     </svg>
   );
 }
+
+/** Plain-language disclosure of what a demonstration actually exercises. Shown on the demo-facing pages. */
+export function RealVsSimulated({ compact }: { compact?: boolean }) {
+  return (
+    <div className={cx("card text-xs text-ink-2", compact ? "p-3" : "p-4")} data-testid="real-vs-simulated">
+      <div className="mb-2 font-medium text-ink">What is real and what is simulated</div>
+      <ul className="space-y-1.5">
+        <li><b className="text-ink">Real:</b> the CausalGate code that makes every decision - policy engine, MCP scanner and pinning, approval gates, RAG access filter, HMAC audit chain and signed checkpoints - and every timing marked <i>measured</i>.</li>
+        <li><b className="text-ink">Simulated:</b> the unprotected baseline agent (it deterministically obeys injected instructions instead of calling a model), the synthetic users, tickets, documents and MCP servers, and impact figures marked <i>simulated</i> or <i>estimated</i>.</li>
+        <li><b className="text-ink">Not contacted:</b> no LLM, Jira or customer system - model replies come from the deterministic mock provider. This is a demonstration, not a certification.</li>
+      </ul>
+    </div>
+  );
+}

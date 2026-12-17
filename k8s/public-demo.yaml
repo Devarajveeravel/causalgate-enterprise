@@ -1,0 +1,115 @@
+# Profile B - public interactive demo on Kubernetes: demo workspace only, Live plane disabled (never constructed),
+# visitor-scoped read-only access, no outbound network at all. Put a rate-limiting ingress in front (see
+# deploy/nginx/causalgate-public-demo.conf for the limits to reproduce in your ingress controller).
+# Exactly one replica (scenario controls are process-local; a second replica refuses to start).
+# Status: schema-validated (kubernetes-validate --strict); NOT applied to a cluster.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: causalgate-demo
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: causalgate-demo-config
+  namespace: causalgate-demo
+data:
+  CG_ENV: "production"
+  CG_DATA_DIR: "/data"
+  CG_LIVE_ENVIRONMENT_ENABLED: "false"
+  CG_PUBLIC_DEMO: "true"
+  CG_DEMO_MODE: "true"
+  CG_EXPOSE_API_DOCS: "false"
+  CG_CORS_ORIGINS: '["https://demo.causalgate.example.com"]'
+  CG_MCP_ALLOWED_ORIGINS: '["https://demo.causalgate.example.com"]'
+  CG_MCP_ALLOWED_HOSTS: '["demo.causalgate.example.com"]'
+  FORWARDED_ALLOW_IPS: "10.0.0.0/8"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: causalgate-demo-data
+  namespace: causalgate-demo
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: causalgate-demo
+  namespace: causalgate-demo
+  labels: { app: causalgate-demo }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: causalgate-demo }
+  template:
+    metadata:
+      labels: { app: causalgate-demo }
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: causalgate
+          image: ghcr.io/your-org/causalgate-enterprise:1.2.0
+          imagePullPolicy: IfNotPresent
+          ports: [{ containerPort: 8000, name: http }]
+          envFrom: [{ configMapRef: { name: causalgate-demo-config } }]
+          resources:
+            requests: { cpu: "250m", memory: "384Mi" }
+            limits: { cpu: "1", memory: "768Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          readinessProbe:
+            httpGet: { path: /ready, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 15
+            failureThreshold: 4
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: causalgate-demo-data }
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: causalgate-demo
+  namespace: causalgate-demo
+spec:
+  selector: { app: causalgate-demo }
+  ports: [{ name: http, port: 80, targetPort: http }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: causalgate-demo-lockdown
+  namespace: causalgate-demo
+spec:
+  podSelector: { matchLabels: { app: causalgate-demo } }
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: ingress-nginx } }
+      ports: [{ port: 8000, protocol: TCP }]
+  egress: []  # deny all: the public demo needs no outbound connection (OS-level backstop for the egress guard)

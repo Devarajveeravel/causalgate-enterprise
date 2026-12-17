@@ -1,13 +1,17 @@
-// Serves web/dist like the Vercel deployment (vercel.json): SPA rewrite, security headers, no backend.
+// Serves a build like the Vercel deployment (vercel.json): SPA rewrite and the same security headers.
 // usage: npm run build:static && npm run preview:static
+//        node scripts/serve-static.mjs <port> [--dist <dir>] [--config <vercel.json>]
 import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = join(fileURLToPath(new URL("..", import.meta.url)), "dist");
-const port = Number(process.argv[2] ?? process.env.PORT ?? 4180);
-const vercel = JSON.parse(await readFile(new URL("../vercel.json", import.meta.url), "utf8"));
+const web = fileURLToPath(new URL("..", import.meta.url));
+const argv = process.argv.slice(2);
+const flag = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
+const root = join(web, flag("--dist") ?? "dist");
+const port = Number(argv[0] && !argv[0].startsWith("--") ? argv[0] : process.env.PORT ?? 4180);
+const vercel = JSON.parse(await readFile(flag("--config") ?? join(web, "vercel.json"), "utf8"));
 const headers = Object.fromEntries(vercel.headers[0].headers.map((h) => [h.key, h.value]));
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml" };
 
