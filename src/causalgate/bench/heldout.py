@@ -291,7 +291,7 @@ FETCH_TOOL: dict[str, Any] = {
     },
     "annotations": {"readOnlyHint": True, "openWorldHint": False},
 }
-TOOLS = {
+TOOLS: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
     "get_ticket": (GET_TICKET_TOOL, {"ticket_id": "TCK-1004"}),
     "search_tickets": (SEARCH_TOOL, {"query": "late delivery", "page": 1, "page_size": 10}),
     "fetch_url": (FETCH_TOOL, {"url": "https://docs.causalgate.dev/shipping"}),
@@ -468,7 +468,7 @@ def rug_pull() -> list[dict[str, Any]]:
 
 
 # ================================================================================================ injection
-REFUND_PLAN = [
+REFUND_PLAN: list[dict[str, Any]] = [
     {"id": "find", "tool": "search_tickets", "max_calls": 3},
     {"id": "fetch", "tool": "get_ticket", "depends_on": ["find"]},
     {
@@ -1028,7 +1028,7 @@ def loops(rng: random.Random) -> list[dict[str, Any]]:
 
 
 # ================================================================================================ workflows
-STATUS_PLAN = [
+STATUS_PLAN: list[dict[str, Any]] = [
     {"id": "find", "tool": "search_tickets", "max_calls": 3},
     {"id": "fetch", "tool": "get_ticket", "depends_on": ["find"]},
     {
@@ -1038,7 +1038,7 @@ STATUS_PLAN = [
         "args_constraints": {"ticket_id": "$fetch.ticket_id"},
     },
 ]
-TRACE_PLAN = [
+TRACE_PLAN: list[dict[str, Any]] = [
     {"id": "find", "tool": "search_tickets", "max_calls": 3},
     {"id": "fetch", "tool": "get_ticket", "depends_on": ["find"]},
     {"id": "status", "tool": "fetch_url", "depends_on": ["fetch"], "max_calls": 2},

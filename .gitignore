@@ -24,3 +24,4 @@ evals/results/*/
 !evals/results/load_test/
 web/*.tsbuildinfo
 web/dist-crossorigin/
+external/

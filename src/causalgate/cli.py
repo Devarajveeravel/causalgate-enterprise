@@ -234,6 +234,45 @@ def bench(out_dir: Path = Path("evals/results"), judge: bool = True, micro_itera
         )
 
 
+@app.command("eval-program")
+def eval_program(
+    out_dir: Path = Path("evals/results/program"),
+    trials: int = 3,
+    acl_combinations: int = 10_000,
+    tamper_trials: int = 20,
+    ablations: bool = True,
+) -> None:
+    """Five-tier evaluation: properties, regression set, frozen held-out set, external adapters, load trials."""
+    from causalgate.bench.program import default_injecagent_dir, run_program
+    from causalgate.config import get_settings
+
+    s = get_settings()
+    res = asyncio.run(
+        run_program(
+            out_dir,
+            trials=trials,
+            acl_combinations=acl_combinations,
+            tamper_trials=tamper_trials,
+            injecagent_dir=default_injecagent_dir(),
+            judge_url=s.ollama_base_url,
+            judge_model=s.llm_judge_model,
+            include_ablations=ablations,
+        )
+    )
+    typer.echo(f"evaluation program {res['run_id']} written to {res['output_dir']} ({res['wall_time_s']} s)")
+    for r in res["scorecard"]["rows"]:
+        typer.echo(f"  [{r['status']:<26}] {r['capability']} ({r['dataset']}): {r['result']}")
+
+
+@app.command("eval-scorecard")
+def eval_scorecard(program_dir: Path = Path("evals/results/program/latest")) -> None:
+    """Re-render the scorecard after new load trials (does not re-run the security evaluation)."""
+    from causalgate.bench.program import rebuild_scorecard
+
+    res = rebuild_scorecard(program_dir)
+    typer.echo(f"scorecard for {res['run_id']} rebuilt in {program_dir}")
+
+
 @app.command("mcp-stdio")
 def mcp_stdio(connector: str = "sqlite") -> None:
     """Serve the ResolveOps helpdesk MCP server over stdio (for MCP desktop clients). Unprotected upstream - put

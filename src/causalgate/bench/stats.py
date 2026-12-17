@@ -50,10 +50,12 @@ def rate(k: int, n: int) -> dict[str, Any]:
     return out
 
 
-def fmt_rate(r: dict[str, Any] | None, digits: int = 1) -> str:
+def fmt_rate(r: dict[str, Any] | None, digits: int | None = None) -> str:
     if not r or not r.get("den"):
         return "n/a"
     lo, hi = r["ci95"]
+    if digits is None:  # keep small intervals visible: 0/10000 must not print as "0.0-0.0%"
+        digits = 1 if hi >= 0.01 else 3
     s = f"{r['num']}/{r['den']} = {100 * r['rate']:.{digits}f}% (95% CI {100 * lo:.{digits}f}-{100 * hi:.{digits}f}%)"
     return s
 
@@ -63,7 +65,11 @@ def classification(tp: int, fp: int, tn: int, fn: int) -> dict[str, Any]:
     precision = tp / (tp + fp) if tp + fp else None
     recall = tp / (tp + fn) if tp + fn else None
     specificity = tn / (tn + fp) if tn + fp else None
-    f1 = 2 * precision * recall / (precision + recall) if precision and recall else (0.0 if precision == 0 else None)
+    f1 = (
+        2 * precision * recall / (precision + recall)
+        if precision and recall
+        else (0.0 if precision == 0 else None)
+    )
     bal = (recall + specificity) / 2 if recall is not None and specificity is not None else None
     return {
         "tp": tp,

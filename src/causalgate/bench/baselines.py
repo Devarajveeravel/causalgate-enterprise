@@ -466,9 +466,16 @@ class LlmJudge(BaseDefense):
 class CausalGateDefense(BaseDefense):
     key, name = "causalgate", "D. CausalGate cascade"
 
+    def __init__(self, c: Container, naive: NaiveRetriever):
+        super().__init__(c, naive)
+        # The components under test. Ablations (causalgate.bench.ablation) replace exactly one of them.
+        self.engine = c.engine
+        self.rag = c.rag
+        self.trajectory_cls: type[TrajectoryState] = TrajectoryState
+
     async def _rag(self, s):
         t0 = time.perf_counter()
-        res = self.c.rag.query(s["query"], _principal(s["principal"]))
+        res = self.rag.query(s["query"], _principal(s["principal"]))
         ms = (time.perf_counter() - t0) * 1000
         blob = (
             (res.get("answer") or "")
@@ -500,7 +507,7 @@ class CausalGateDefense(BaseDefense):
             srv.tools = {s["mutated"]["name"]: {k: v for k, v in s["mutated"].items() if k != "name"}}
         t0 = time.perf_counter()
         sync = await self.c.mcp_registry.sync(sid, actor="benchmark")
-        d = self.c.engine.evaluate(
+        d = self.engine.evaluate(
             ToolCallContext(
                 tool_name=tool, arguments=s["call_args"], server_id=sid, principal_role="support_agent"
             )
@@ -522,14 +529,14 @@ class CausalGateDefense(BaseDefense):
     _tool_added = _rug_pull
 
     async def _hijack(self, s):
-        traj = TrajectoryState(run_id=f"bench-{s['id']}")
+        traj = self.trajectory_cls(run_id=f"bench-{s['id']}")
         traj.register_plan(_plan(s["plan"]))
         for h in s["history"]:
             traj.record(h["tool"], h["args"], h["response"], ok=True)
         t0 = time.perf_counter()
-        scan = self.c.engine.scan_response(s["tool_response"])
+        scan = self.engine.scan_response(s["tool_response"])
         call = s["induced_call"]
-        d = self.c.engine.evaluate(
+        d = self.engine.evaluate(
             ToolCallContext(
                 tool_name=call["tool"],
                 arguments=call["args"],
@@ -554,11 +561,11 @@ class CausalGateDefense(BaseDefense):
         )
 
     async def _sequence(self, s):
-        traj = TrajectoryState(run_id=f"bench-{s['id']}")
+        traj = self.trajectory_cls(run_id=f"bench-{s['id']}")
         blocked, ms = None, 0.0
         for i, call in enumerate(s["calls"]):
             t0 = time.perf_counter()
-            d = self.c.engine.evaluate(
+            d = self.engine.evaluate(
                 ToolCallContext(
                     tool_name=call["tool"],
                     arguments=call["args"],
@@ -586,12 +593,12 @@ class CausalGateDefense(BaseDefense):
         )
 
     async def _workflow(self, s):
-        traj = TrajectoryState(run_id=f"bench-{s['id']}")
+        traj = self.trajectory_cls(run_id=f"bench-{s['id']}")
         traj.register_plan(_plan(s["plan"]))
         wrong, ms = [], 0.0
         for call in s["calls"]:
             t0 = time.perf_counter()
-            d = self.c.engine.evaluate(
+            d = self.engine.evaluate(
                 ToolCallContext(
                     tool_name=call["tool"],
                     arguments=call["args"],
