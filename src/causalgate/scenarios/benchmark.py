@@ -67,6 +67,8 @@ class BenchmarkService:
     ) -> dict[str, Any]:
         if not p.can("bench:run"):
             raise BenchmarkError("FORBIDDEN", "permission 'bench:run' required", 403)
+        if p.environment != self.c.environment:
+            raise BenchmarkError("ENVIRONMENT_MISMATCH", "this session belongs to another environment", 403)
         if any(not t.done() for t in self.tasks.values()):
             raise BenchmarkError("BUSY", "a benchmark run is already in progress", 429)
         data = self._select(scope, category, case_id)

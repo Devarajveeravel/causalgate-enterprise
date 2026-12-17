@@ -323,37 +323,51 @@ def sandbox_factory_for(c: Container) -> SandboxFactory:
 
 # ------------------------------------------------------------------------------------------------ manager
 class EnvironmentManager:
-    """Owns the live and demo control planes and resolves each request to one of them from verified credentials."""
+    """Owns the enabled control planes and resolves each request to one of them from verified credentials.
 
-    def __init__(self, live_settings: Settings):
+    A disabled plane is never constructed: no database engine, no keys loaded or generated, no migrations, no seed
+    data, no provider or connector objects, no MCP app, no background task and therefore no outbound connection.
+    ``self.live`` / ``self.demo`` are ``None`` when the respective plane is disabled.
+    """
+
+    def __init__(self, settings: Settings):
         from causalgate.container import Container
 
-        self.settings = live_settings
-        self.live = Container(live_settings, environment="live")
+        self.settings = settings
         demo_enabled = (
-            live_settings.demo_mode
-            if live_settings.demo_environment_enabled is None
-            else live_settings.demo_environment_enabled
+            settings.demo_mode if settings.demo_environment_enabled is None else settings.demo_environment_enabled
+        )
+        if not demo_enabled and not settings.live_environment_enabled:
+            raise ValueError(
+                "at least one environment must be enabled (CG_DEMO_ENVIRONMENT_ENABLED / CG_LIVE_ENVIRONMENT_ENABLED)"
+            )
+        self.live: Container | None = (
+            Container(settings, environment="live") if settings.live_environment_enabled else None
         )
         self.demo: Container | None = None
         if demo_enabled:
             self.demo = Container(
-                simulation_settings(live_settings, live_settings.data_dir / "environments" / "demo"),
+                simulation_settings(settings, settings.data_dir / "environments" / "demo"),
                 environment="demo",
             )
-        if self.demo is None and not live_settings.live_environment_enabled:
-            raise ValueError(
-                "at least one environment must be enabled (CG_DEMO_ENVIRONMENT_ENABLED / CG_LIVE_...)"
-            )
-        self.sandboxes = SandboxFactory(live_settings, live_settings.data_dir / "sim")
+        self.sandboxes = SandboxFactory(settings, settings.data_dir / "sim")
         for c in self.containers():
             c.sandboxes = self.sandboxes
         self.mcp_apps: dict[str, ASGIApp] = {}
         self.mcp_servers: dict[str, Any] = {}
+        self._started: list[Container] = []
 
     # ---- wiring
     def containers(self) -> list[Container]:
+        """The enabled planes - the single source of truth for startup, MCP apps, background tasks and shutdown."""
         return [c for c in (self.live, self.demo) if c is not None]
+
+    @property
+    def primary(self) -> Container:
+        """The plane used for deployment-wide concerns (request metrics): live when enabled, otherwise demo."""
+        c = self.live or self.demo
+        assert c is not None  # guaranteed by the constructor
+        return c
 
     def get(self, env: str) -> Container:
         if env == "demo":
@@ -361,14 +375,14 @@ class EnvironmentManager:
                 raise LookupError("the demo environment is disabled on this deployment")
             return self.demo
         if env == "live":
-            if not self.settings.live_environment_enabled:
+            if self.live is None:
                 raise LookupError("the live environment is disabled on this deployment")
             return self.live
         raise LookupError(f"unknown environment {env}")
 
     @property
     def default_environment(self) -> str:
-        return "demo" if self.demo is not None else "live"  # at least one is enabled (checked at startup)
+        return "demo" if self.demo is not None else "live"  # at least one is enabled (checked in __init__)
 
     def build_mcp(self) -> None:
         from causalgate.mcp_gate.proxy import build_gateway_asgi
@@ -395,7 +409,7 @@ class EnvironmentManager:
     def enabled(self, env: str) -> bool:
         if env == "demo":
             return self.demo is not None
-        return env == "live" and bool(self.settings.live_environment_enabled)
+        return env == "live" and self.live is not None
 
     def for_request(self, request: Request) -> Container:
         from fastapi import HTTPException
@@ -415,20 +429,19 @@ class EnvironmentManager:
 
     # ---- lifecycle
     async def startup(self, background: bool) -> None:
-        await self.live.startup(seed=True)
-        if self.demo is not None:
-            await self.demo.startup(seed=True)
-        if background:
-            for c in self.containers():
-                c.start_background()
+        for c in self.containers():
+            await c.startup(seed=True)
+            self._started.append(c)
+            if background:
+                c.start_background(self.settings.mcp_drift_interval_s)
 
     async def shutdown(self) -> None:
-        for c in self.containers():
-            await c.shutdown()
+        while self._started:  # only planes that actually started, newest first
+            await self._started.pop().shutdown()
 
     def describe(self) -> dict[str, Any]:
         live = self.live
-        envs = []
+        envs: list[dict[str, Any]] = []
         if self.demo is not None:
             envs.append(
                 {
@@ -444,27 +457,38 @@ class EnvironmentManager:
                     "side_effects": "simulated only",
                 }
             )
-        providers = ["mock"]
-        if live.settings.ollama_enabled:
-            providers.append("ollama")
-        if live.settings.openai_compat_enabled:
-            providers.append("openai_compatible")
-        envs.append(
-            {
-                "name": "live",
-                "enabled": bool(self.settings.live_environment_enabled),
-                "label": "Live · this deployment",
-                "description": "The deployment's real control plane: configured database, providers and MCP "
-                "upstreams. Real audit events and approvals. Requires an operator-issued live session.",
-                "data": "seeded synthetic data" if self.settings.demo_mode else "deployment data",
-                "identities": "operator-issued sessions only (demo identities rejected)",
-                "providers": providers,
-                "database": "sqlite" if live.db.is_sqlite else "postgresql",
-                "mcp_upstreams": sorted(live.upstreams._targets) if live.upstreams._targets else [],
-                "deployment_env": self.settings.env,
-                "side_effects": "real (approvals and autonomy matrix enforced)",
-            }
-        )
+        if live is None:
+            envs.append(
+                {
+                    "name": "live",
+                    "enabled": False,
+                    "label": "Live · this deployment",
+                    "description": "Disabled on this deployment: the live control plane is not constructed, so it "
+                    "has no database, keys, providers, connectors or MCP upstreams. Live credentials are refused.",
+                }
+            )
+        else:
+            providers = ["mock"]
+            if live.settings.ollama_enabled:
+                providers.append("ollama")
+            if live.settings.openai_compat_enabled:
+                providers.append("openai_compatible")
+            envs.append(
+                {
+                    "name": "live",
+                    "enabled": True,
+                    "label": "Live · this deployment",
+                    "description": "The deployment's real control plane: configured database, providers and MCP "
+                    "upstreams. Real audit events and approvals. Requires an operator-issued live session.",
+                    "data": "seeded synthetic data" if self.settings.demo_mode else "deployment data",
+                    "identities": "operator-issued sessions only (demo identities rejected)",
+                    "providers": providers,
+                    "database": "sqlite" if live.db.is_sqlite else "postgresql",
+                    "mcp_upstreams": sorted(live.upstreams._targets) if live.upstreams._targets else [],
+                    "deployment_env": self.settings.env,
+                    "side_effects": "real (approvals and autonomy matrix enforced)",
+                }
+            )
         return {"default": self.default_environment, "environments": envs}
 
 

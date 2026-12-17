@@ -189,7 +189,8 @@ async def execute(
     c: Container = Depends(get_container),
     p: Principal = Depends(require("scenarios:run")),
 ) -> dict[str, Any]:
-    env = body.environment or ("live" if c.environment == "live" else "demo")
+    # The verified credential selected ``c``; the body may only confirm that plane (mismatches are refused).
+    env = body.environment or c.environment
     try:
         return await service_for(c).execute(
             scenario_id, p, environment=env, options=body.model_dump(exclude={"environment"}, exclude_none=True)
@@ -242,6 +243,8 @@ def validate(definition: dict[str, Any], _: Principal = Depends(require("scenari
 
 # ---------------------------------------------------------------- executions
 def _visible(ex: dict[str, Any], p: Principal) -> dict[str, Any]:
+    if ex["environment"] != p.environment:  # never expose a record of another plane (legacy rows included)
+        raise HTTPException(404, "execution not found")
     if ex["environment"] == "live" and ex["requested_by"] != p.id and not p.can("*"):
         raise HTTPException(403, "live executions are visible to their requester and administrators")
     return ex
@@ -258,7 +261,12 @@ def list_executions(
     rows = service_for(c).list_executions(
         scenario_id=scenario_id, requested_by=p.id if mine else None, limit=limit
     )
-    return [r for r in rows if r["environment"] == "demo" or r["requested_by"] == p.id or p.can("*")]
+    return [
+        r
+        for r in rows
+        if r["environment"] == p.environment
+        and (r["environment"] == "demo" or r["requested_by"] == p.id or p.can("*"))
+    ]
 
 
 @router.get("/api/scenario-executions/{execution_id}")

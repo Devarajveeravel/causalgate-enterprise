@@ -39,6 +39,74 @@ _CSP = (
 _CSP_EXEMPT = ("/docs", "/redoc")
 
 
+class BodyLimitMiddleware:
+    """Rejects request bodies above ``limit`` bytes with 413, by Content-Length and while streaming (chunked)."""
+
+    def __init__(self, app: ASGIApp, limit: int):
+        self.app = app
+        self.limit = limit
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or self.limit <= 0:
+            await self.app(scope, receive, send)
+            return
+        for k, v in scope.get("headers", []):
+            if k == b"content-length":
+                try:
+                    if int(v) > self.limit:
+                        await _reject_413(send, self.limit)
+                        return
+                except ValueError:
+                    await _reject_413(send, self.limit)
+                    return
+        seen = 0
+        started = False
+        rejected = False
+
+        async def limited_receive() -> Message:
+            nonlocal seen, started, rejected
+            if rejected:
+                return {"type": "http.disconnect"}
+            msg = await receive()
+            if msg["type"] == "http.request":
+                seen += len(msg.get("body", b""))
+                if seen > self.limit:
+                    # Answer 413 ourselves and tell the app the client went away; frameworks often turn body-read
+                    # exceptions into 400s, so raising here would not reliably produce a 413.
+                    rejected = True
+                    if not started:
+                        started = True
+                        await _reject_413(send, self.limit)
+                    return {"type": "http.disconnect"}
+            return msg
+
+        async def guarded_send(message: Message) -> None:
+            nonlocal started
+            if rejected:
+                return  # the 413 has been sent; drop whatever the app produces after the disconnect
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, limited_receive, guarded_send)
+        except Exception:
+            if not rejected:  # only failures caused by our own disconnect after a 413 are swallowed
+                raise
+
+
+async def _reject_413(send: Send, limit: int) -> None:
+    body = f'{{"error":"request_too_large","limit_bytes":{limit}}}'.encode()
+    await send(
+        {
+            "type": "http.response.start",
+            "status": 413,
+            "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())],
+        }
+    )
+    await send({"type": "http.response.body", "body": body})
+
+
 class ObserveMiddleware:
     """Pure ASGI middleware (cheaper than BaseHTTPMiddleware): request metrics + security headers."""
 
@@ -75,7 +143,7 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
     logging.basicConfig(level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     envs = EnvironmentManager(settings)
     envs.build_mcp()
-    container = envs.live
+    container = envs.primary  # deployment-wide concerns only; requests are routed per credential
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -87,7 +155,7 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
                 "CausalGate %s ready (env=%s, db=%s, environments=%s)",
                 __version__,
                 settings.env,
-                "sqlite" if container.db.is_sqlite else "postgresql",
+                ["sqlite" if c.db.is_sqlite else "postgresql" for c in envs.containers()],
                 [c.environment for c in envs.containers()],
             )
             yield
@@ -96,13 +164,17 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
                 await c.scenarios.shutdown()
         await envs.shutdown()
 
+    docs = settings.api_docs_enabled
     app = FastAPI(
         title="CausalGate Enterprise",
         version=__version__,
         lifespan=lifespan,
         description="Security & governance control plane for autonomous AI agents.",
+        docs_url="/docs" if docs else None,
+        redoc_url="/redoc" if docs else None,
+        openapi_url="/openapi.json" if docs else None,
     )
-    app.state.container = container  # the live control plane (back-compat)
+    app.state.container = container  # primary plane (back-compat for code without an EnvironmentManager)
     app.state.environments = envs
 
     app.add_middleware(
@@ -125,6 +197,7 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
     )
 
     app.add_middleware(ObserveMiddleware, container=container)
+    app.add_middleware(BodyLimitMiddleware, limit=settings.max_request_bytes)  # outermost: before any parsing
 
     @app.exception_handler(Exception)
     async def unhandled(request: Request, exc: Exception) -> JSONResponse:  # never leak stack traces
@@ -141,7 +214,9 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
     ):
         app.include_router(r)
     app.mount("/mcp", EnvironmentMcpDispatcher(envs))
-    if settings.demo_mode:
+    if settings.demo_mode and settings.env != "production":
+        # Developer convenience only: the in-process connector never needs this mount, and an unauthenticated mock
+        # REST API has no place on a production or public deployment.
         app.mount("/mock-jira", container.jira_app)
 
     dist = Path(os.environ.get("CG_WEB_DIST", "web/dist"))

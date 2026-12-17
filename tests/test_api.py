@@ -253,3 +253,59 @@ def test_security_headers_and_csp(client):
     csp = r.headers["content-security-policy"]
     assert "default-src 'self'" in csp and "frame-ancestors 'none'" in csp and "object-src 'none'" in csp
     assert "content-security-policy" not in client.get("/docs").headers
+
+
+# ------------------------------------------------------------------ HTTP hardening (P1.6)
+def _app(tmp_path, **kw):
+    from fastapi.testclient import TestClient
+
+    from causalgate.app import create_app
+    from tests.conftest import make_settings
+
+    return TestClient(create_app(make_settings(tmp_path, **kw), background=False))
+
+
+def test_request_body_limit_by_length_and_while_streaming(tmp_path) -> None:
+    with _app(tmp_path, max_request_bytes=2048) as tc:
+        h = login(tc, "sam.security")
+        big = {"query": "x" * 1500, "note": "y" * 1500}
+        r = tc.post("/api/rag/query", json=big, headers=h)
+        assert r.status_code == 413 and r.json()["limit_bytes"] == 2048
+
+        def chunks():  # no Content-Length: the limit is enforced while the body streams in
+            for _ in range(10):
+                yield b"x" * 512
+
+        r = tc.post("/api/rag/query", content=chunks(), headers={**h, "Content-Type": "application/json"})
+        assert r.status_code == 413
+        assert tc.post("/api/rag/query", json={"query": "refund policy"}, headers=h).status_code == 200
+
+
+def test_production_hides_api_docs_mock_jira_and_unauthenticated_metrics(tmp_path) -> None:
+    import os
+
+    from fastapi.testclient import TestClient
+
+    from causalgate.app import create_app
+    from causalgate.config import Settings
+
+    # production with Live disabled needs no live keys (the demo plane uses its own workspace keys)
+    s = Settings(
+        env="production", data_dir=tmp_path, live_environment_enabled=False, metrics_token="scrape-secret"
+    )
+    assert os.environ.get("CG_ENV") != "production"
+    with TestClient(create_app(s, background=False)) as tc:
+        for path in ("/docs", "/redoc", "/openapi.json"):  # no API schema or Swagger/ReDoc UI is served
+            body = tc.get(path).text.lower()
+            assert "swagger" not in body and "redoc" not in body and '"openapi"' not in body
+        assert tc.get("/mock-jira/rest/api/2/serverInfo").headers.get("content-type", "").startswith(
+            "text/html"
+        ) or (
+            tc.get("/mock-jira/rest/api/2/serverInfo").status_code == 404
+        )  # not mounted: the SPA fallback (or 404) answers instead of the mock Jira API
+        assert tc.get("/metrics").status_code == 404
+        assert tc.get("/metrics", headers={"X-CausalGate-Metrics-Token": "wrong"}).status_code == 404
+        ok = tc.get("/metrics", headers={"X-CausalGate-Metrics-Token": "scrape-secret"})
+        assert ok.status_code == 200 and ok.headers["content-type"].startswith("text/plain")
+    with _app(tmp_path / "dev") as tc:  # development keeps the conveniences
+        assert tc.get("/openapi.json").status_code == 200 and tc.get("/metrics").status_code == 200

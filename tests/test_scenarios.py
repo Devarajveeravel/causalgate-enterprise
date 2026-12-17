@@ -405,6 +405,14 @@ async def test_live_execution_rules(tmp_path) -> None:
     await live.startup(seed=True)
     svc = service_for(live)
     try:
+        with pytest.raises(ScenarioError) as e:  # live scenario runs are opt-in per deployment
+            await svc.execute(
+                "ssrf-cloud-metadata",
+                role("security_analyst", "live", "operator", uid="u_sam"),
+                environment="live",
+            )
+        assert e.value.code == "LIVE_DISABLED"
+        live.settings.live_scenarios_enabled = True
         with pytest.raises(ScenarioError) as e:  # demo identity, even on the live plane
             await svc.execute("ssrf-cloud-metadata", role("security_analyst", "live", "demo"), environment="live")
         assert e.value.code == "LIVE_NOT_ALLOWED"
@@ -445,10 +453,153 @@ async def test_live_execution_rules(tmp_path) -> None:
         await live.shutdown()
 
 
+GOVERNED_TABLES = ("RegistryVersion", "Deployment", "ToolPin", "McpServer", "ChangeProposal", "VirtualKey", "User")
+LIVE_CAPABLE = [
+    "rag-cross-department-leakage",
+    "ssrf-cloud-metadata",
+    "encoded-payload-smuggling",
+    "unauthorized-tool-escalation",
+    "rag-poisoned-document",
+    "rag-superseded-policy",
+]
+
+
+def _governed_state(c) -> str:
+    """Canonical dump of every table that holds policy, prompt/registry, MCP pins, keys or identities."""
+    import hashlib
+
+    from sqlalchemy import inspect as sa_inspect
+    from sqlalchemy import select as sa_select
+
+    from causalgate.db import models
+
+    out = {}
+    with c.db.session() as s:
+        for name in GOVERNED_TABLES:
+            model = getattr(models, name)
+            cols = [col.key for col in sa_inspect(model).mapper.column_attrs]
+            rows = [{k: getattr(r, k) for k in cols} for r in s.scalars(sa_select(model))]
+            out[name] = sorted(json.dumps(r, sort_keys=True, default=str) for r in rows)
+    return hashlib.sha256(json.dumps(out, sort_keys=True).encode()).hexdigest()
+
+
+def _variant_def() -> dict:
+    """A *valid* custom definition: a live-safe registered handler, live support and a tool-policy variant."""
+    return _base_def() | {
+        "scenario_id": "custom-live-variant",
+        "title": "Custom live probe with a what-if variant",
+        "replay_variants": [
+            {
+                "id": "loosen",
+                "title": "Loosen SSRF policy",
+                "description": "What if the fetch tool were allowed without approval?",
+                "patch": {"tools": {"issue_refund": {"approval_threshold_amount": 100000}}},
+            }
+        ],
+    }
+
+
+async def test_live_runs_never_mutate_live_policy_state(tmp_path) -> None:
+    """P0.2: no live execution path - variant option, replay variant, re-evaluation variant, or a direct call -
+    can create or deploy a registry version on the live plane. Governed state is byte-identical afterwards."""
+    from causalgate.container import Container
+
+    live = Container(make_settings(tmp_path, live_scenarios_enabled=True), environment="live")
+    await live.startup(seed=True)
+    svc = service_for(live)
+    analyst = Principal(
+        "u_sam", "sam.security", "Sam", "security_analyst", "security", 3,
+        frozenset(ROLE_PERMISSIONS["security_analyst"]), "live", "operator",
+    )  # fmt: skip
+    try:
+        d = svc.registry.import_custom(_variant_def(), "u_admin")
+        before = _governed_state(live)
+        with pytest.raises(ScenarioError) as e:
+            await svc.execute("custom-live-variant", analyst, environment="live", options={"variant": "loosen"})
+        assert e.value.code == "LIVE_VARIANT_FORBIDDEN" and e.value.status == 403
+        done = []
+        for sid in [*LIVE_CAPABLE, "custom-live-variant"]:
+            ex = await svc.wait((await svc.execute(sid, analyst, environment="live"))["id"])
+            assert ex["state"] == "COMPLETED", (sid, ex["error"])
+            done.append(ex)
+        custom_ex = done[-1]
+        for mode in ("variant", "reevaluate"):
+            with pytest.raises(ScenarioError) as e:
+                await svc.replay(custom_ex["id"], analyst, mode, variant="loosen")
+            assert e.value.code == "LIVE_VARIANT_FORBIDDEN"
+        rerun = await svc.wait((await svc.replay(custom_ex["id"], analyst, "rerun"))["id"])
+        assert rerun["state"] == "COMPLETED" and rerun["environment"] == "live"
+        with pytest.raises(ScenarioError) as e:  # defence in depth: the helper itself refuses non-sandbox planes
+            await svc._apply_variant(live, d, "loosen", "u_admin")
+        assert e.value.code == "VARIANT_OUTSIDE_SANDBOX"
+        assert _governed_state(live) == before
+    finally:
+        await svc.shutdown()
+        await live.shutdown()
+
+
+async def test_variant_still_applies_inside_demo_sandboxes_only(demo_plane) -> None:
+    svc = service_for(demo_plane)
+    svc.registry.import_custom(_variant_def(), "u_admin")
+    before = _governed_state(demo_plane)
+    ex = await run(demo_plane, "custom-live-variant", variant="loosen")
+    assert ex["state"] == "COMPLETED" and ex["result"]["variant"]["variant"] == "loosen"
+    assert ex["result"]["variant"]["policy_version"] >= 2  # a version in the protected *sandbox* registry
+    assert _governed_state(demo_plane) == before  # the demo workspace's own registry is untouched
+
+
+def test_prompt_variants_are_rejected_at_validation() -> None:
+    bad = _variant_def()
+    bad["replay_variants"][0]["kind"] = "prompt"
+    with pytest.raises(ScenarioValidationError) as e:
+        validate_definition(bad, source="custom")
+    assert "replay_variants" in str(e.value)
+
+
+async def test_request_cannot_move_an_execution_to_another_plane(tmp_path, demo_plane) -> None:
+    """P0.3: the credential's plane is the only plane. Body values that disagree are refused; controls and reads
+    across planes are refused too."""
+    from causalgate.container import Container
+
+    live = Container(make_settings(tmp_path / "live", live_scenarios_enabled=True), environment="live")
+    await live.startup(seed=True)
+    lsvc, dsvc = service_for(live), service_for(demo_plane)
+    live_op = role("security_analyst", "live", "operator", uid="u_sam")
+    try:
+        with pytest.raises(ScenarioError) as e:  # live session asking for a demo-labelled run on the live plane
+            await lsvc.execute("mcp-rug-pull", live_op, environment="demo")
+        assert e.value.code == "ENVIRONMENT_MISMATCH"
+        with pytest.raises(ScenarioError) as e:  # demo session on the demo plane asking for live
+            await dsvc.execute("ssrf-cloud-metadata", admin(), environment="live")
+        assert e.value.code == "ENVIRONMENT_MISMATCH"
+        with pytest.raises(ScenarioError) as e:  # a demo principal presented to the live service
+            await lsvc.execute("ssrf-cloud-metadata", admin("demo"), environment="live")
+        assert e.value.code == "ENVIRONMENT_MISMATCH"
+        demo_ex = await run(demo_plane, "rag-superseded-policy")
+        for call in (
+            lambda: dsvc.cancel(demo_ex["id"], role("security_analyst", "live", "operator")),
+            lambda: dsvc.decide_approval(demo_ex["id"], role("approver", "live", "operator"), True),
+        ):
+            with pytest.raises(ScenarioError) as e:
+                call()
+            assert e.value.code == "ENVIRONMENT_MISMATCH"
+        with pytest.raises(ScenarioError) as e:
+            await dsvc.replay(demo_ex["id"], role("security_analyst", "live", "operator"), "rerun")
+        assert e.value.code == "ENVIRONMENT_MISMATCH"
+        with pytest.raises(ScenarioError):  # the demo execution does not exist in the live database at all
+            lsvc.get(demo_ex["id"])
+        assert all(r["environment"] == "live" for r in lsvc.list_executions(limit=100))
+    finally:
+        await lsvc.shutdown()
+        await live.shutdown()
+
+
 # ------------------------------------------------------------------ HTTP API
 @pytest.fixture(scope="module")
 def api(tmp_path_factory):
-    app = create_app(make_settings(tmp_path_factory.mktemp("scn-api")), background=False)
+    app = create_app(
+        make_settings(tmp_path_factory.mktemp("scn-api"), live_scenarios_enabled=True), background=False
+    )
     with TestClient(app) as tc:
         yield app, tc
 
@@ -517,7 +668,7 @@ def test_api_authorization_and_environment_enforcement(api) -> None:
     assert tc.post("/api/scenarios/mcp-rug-pull/execute", json={}, headers=viewer).status_code == 403
     sam = login(tc, "sam.security")
     r = tc.post("/api/scenarios/ssrf-cloud-metadata/execute", json={"environment": "live"}, headers=sam)
-    assert r.status_code == 403 and r.json()["detail"]["code"] == "LIVE_NOT_ALLOWED"
+    assert r.status_code == 403 and r.json()["detail"]["code"] == "ENVIRONMENT_MISMATCH"
     r = tc.post(
         "/api/scenarios/ssrf-cloud-metadata/execute",
         json={"environment": "live"},
@@ -541,6 +692,23 @@ def test_api_authorization_and_environment_enforcement(api) -> None:
     assert ex["state"] == "COMPLETED"
     # demo sessions cannot see live executions
     assert tc.get(f"/api/scenario-executions/{ex['id']}", headers=sam).status_code == 404
+    # a live session cannot ask for a demo-labelled run, and cannot use a variant on the live plane
+    r = tc.post("/api/scenarios/rag-superseded-policy/execute", json={"environment": "demo"}, headers=op)
+    assert r.status_code == 403 and r.json()["detail"]["code"] == "ENVIRONMENT_MISMATCH"
+    live_admin = {"Authorization": f"Bearer {live.tokens.issue('u_admin', auth='operator')}"}
+    assert tc.post("/api/scenarios/import", json=_variant_def(), headers=live_admin).status_code == 201
+    r = tc.post("/api/scenarios/custom-live-variant/execute", json={"variant": "loosen"}, headers=live_admin)
+    assert r.status_code == 403 and r.json()["detail"]["code"] == "LIVE_VARIANT_FORBIDDEN"
+    # cross-plane execution ids: unreadable, uncontrollable, unexportable, unreplayable
+    demo_ex = tc.post("/api/scenarios/rag-superseded-policy/execute", json={}, headers=sam).json()
+    _poll(tc, sam, demo_ex["id"])
+    base = f"/api/scenario-executions/{demo_ex['id']}"
+    assert tc.get(base, headers=op).status_code == 404
+    assert tc.get(f"{base}/evidence", headers=op).status_code == 404
+    assert tc.get(f"{base}/events", headers=op).status_code == 404
+    assert tc.post(f"{base}/cancel", headers=op).status_code == 404
+    assert tc.post(f"{base}/replay", json={"mode": "rerun"}, headers=op).status_code == 404
+    assert all(x["environment"] == "live" for x in tc.get("/api/scenario-executions", headers=op).json())
 
 
 def test_api_benchmark_runs_one_category(api) -> None:

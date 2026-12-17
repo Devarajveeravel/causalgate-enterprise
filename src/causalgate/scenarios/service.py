@@ -197,11 +197,28 @@ class ScenarioService:
             )
 
     # ================================================================ authorization
+    def _authorize_plane(self, p: Principal) -> None:
+        """The verified credential chooses the plane. A principal can only act on executions of its own plane, and
+        a request can never move an execution to another plane (no cross-plane records, reads or controls)."""
+        if p.environment != self.c.environment:
+            raise ScenarioError(
+                "ENVIRONMENT_MISMATCH",
+                f"this session belongs to the {p.environment} plane, not the {self.c.environment} plane",
+                403,
+            )
+
     def _authorize_execute(self, d: ScenarioDefinition, environment: str, p: Principal) -> None:
         if not p.can("scenarios:run"):
             raise ScenarioError("FORBIDDEN", "permission 'scenarios:run' required", 403)
         if environment not in ("demo", "live"):
             raise ScenarioError("BAD_ENVIRONMENT", "environment must be demo or live")
+        if environment != self.c.environment or p.environment != self.c.environment:
+            raise ScenarioError(
+                "ENVIRONMENT_MISMATCH",
+                f"a {p.environment} session on the {self.c.environment} plane cannot start a {environment} "
+                f"execution; sign in to the {environment} environment instead",
+                403,
+            )
         if environment == "demo":
             return
         # ---- live: every condition is checked on the server
@@ -226,6 +243,7 @@ class ScenarioService:
             )
 
     def _authorize_control(self, execution: dict[str, Any], p: Principal) -> None:
+        self._authorize_plane(p)
         if execution["requested_by"] != p.id and not p.can("*"):
             raise ScenarioError(
                 "FORBIDDEN", "only the requester or an administrator can control this execution", 403
@@ -258,6 +276,14 @@ class ScenarioService:
         if environment == "live" and decision_policy != "interactive":
             raise ScenarioError("BAD_OPTION", "automatic approval decisions are only available in demo mode")
         variant_id = options.get("variant")
+        if variant_id and environment == "live":
+            # Variants create and deploy a registry version. That is only ever acceptable on a throwaway sandbox,
+            # never on the live plane - whatever the definition says (custom imports included).
+            raise ScenarioError(
+                "LIVE_VARIANT_FORBIDDEN",
+                "what-if variants are simulation-only; run this variant from a demo session instead",
+                403,
+            )
         if variant_id and not any(v.id == variant_id for v in d.replay_variants):
             raise ScenarioError("BAD_OPTION", f"unknown variant {variant_id}")
         exec_id = f"sx_{uuid.uuid4().hex[:16]}"
@@ -424,7 +450,11 @@ class ScenarioService:
     ) -> dict[str, Any]:
         from causalgate.scenarios.handlers.governance import _merge
 
+        if c.environment != "sandbox":  # fail closed: variants never touch a demo or live plane's registry
+            raise ScenarioError("VARIANT_OUTSIDE_SANDBOX", "variants can only be applied to a sandbox", 500)
         v = next(x for x in d.replay_variants if x.id == variant_id)
+        if v.kind != "tool_permission":
+            raise ScenarioError("UNSUPPORTED_VARIANT", f"variant kind {v.kind} is not supported")
         _, base = c.tool_policy()
         pol = copy.deepcopy(base)
         _merge(pol, v.patch)
@@ -729,6 +759,7 @@ class ScenarioService:
         return self.get(execution_id)
 
     def decide_approval(self, execution_id: str, p: Principal, approve: bool) -> dict[str, Any]:
+        self._authorize_plane(p)
         ex = self.get(execution_id)
         if ex["requested_by"] != p.id and not p.can("approvals:decide"):
             raise ScenarioError("FORBIDDEN", "only the requester or an approver can decide", 403)
@@ -770,7 +801,14 @@ class ScenarioService:
     ) -> dict[str, Any]:
         if mode not in REPLAY_MODES:
             raise ScenarioError("BAD_MODE", f"mode must be one of {REPLAY_MODES}")
+        self._authorize_plane(p)
         orig = self.get(execution_id)
+        if variant and orig["environment"] == "live":
+            raise ScenarioError(
+                "LIVE_VARIANT_FORBIDDEN",
+                "what-if variants are simulation-only; replay the scenario with a variant from a demo session",
+                403,
+            )
         if orig["state"] != "COMPLETED":
             raise ScenarioError("NOT_REPLAYABLE", "only completed executions can be replayed", 409)
         d = self.registry.load_snapshot(orig["definition_id"])
@@ -782,6 +820,7 @@ class ScenarioService:
             if (
                 orig["options"].get("approval_decision") is None
                 and d.environment_requirements.approval_interaction
+                and orig["environment"] == "demo"
             ):
                 opts["approval_decision"] = "auto_reject" if mode == "rerun" else "interactive"
             if variant:
@@ -789,7 +828,9 @@ class ScenarioService:
             return await self.execute(
                 d.scenario_id,
                 p,
-                environment="demo",
+                # A replay stays on the plane that owns the original execution (a live re-run is authorized as a
+                # new live run); it never creates a record labelled for another plane.
+                environment=orig["environment"],
                 options=opts,
                 definition=d,
                 replay_of=execution_id,

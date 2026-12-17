@@ -5,11 +5,15 @@ from __future__ import annotations
 import base64
 import json
 import socket
+import threading
+import time
 
 import pytest
 from fastapi.testclient import TestClient
 
 from causalgate.app import create_app
+from causalgate.auth import TokenService
+from causalgate.config import Settings
 from causalgate.environments import (
     EgressBlocked,
     SandboxFactory,
@@ -166,19 +170,115 @@ async def test_sandboxes_are_isolated_clones(tmp_path) -> None:
     assert f.prune(keep=set()) == 1
 
 
+class _ConnectionRecorder:
+    """A TCP listener that counts every connection attempt. It stands in for PostgreSQL, Redis, Jira, Ollama and an
+    OpenAI-compatible provider, so a test can prove that nothing tried to reach them."""
+
+    def __init__(self) -> None:
+        self.sock = socket.socket()
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(64)
+        self.sock.settimeout(0.05)
+        self.port = self.sock.getsockname()[1]
+        self.connections = 0
+        self._stop = False
+        self._t = threading.Thread(target=self._loop, daemon=True)
+        self._t.start()
+
+    def _loop(self) -> None:
+        while not self._stop:
+            try:
+                conn, _ = self.sock.accept()
+            except OSError:
+                continue
+            self.connections += 1
+            conn.close()
+
+    @property
+    def url(self) -> str:
+        return f"127.0.0.1:{self.port}"
+
+    def close(self) -> None:
+        self._stop = True
+        self._t.join(1)
+        self.sock.close()
+
+
+def _external_endpoints(rec: _ConnectionRecorder) -> dict:
+    return {
+        "database_url": f"postgresql+psycopg://cg:cg@{rec.url}/causalgate",
+        "redis_url": f"redis://{rec.url}/0",
+        "jira_base_url": f"http://{rec.url}",
+        "ollama_enabled": True,
+        "ollama_base_url": f"http://{rec.url}",
+        "openai_compat_enabled": True,
+        "openai_compat_base_url": f"http://{rec.url}/v1",
+        "mcp_drift_interval_s": 0.1,
+    }
+
+
+def test_recorder_positive_control_enabled_live_plane_does_connect(tmp_path) -> None:
+    """Control for the next test: the same endpoints ARE contacted when the live plane is enabled."""
+    rec = _ConnectionRecorder()
+    try:
+        app = create_app(Settings(env="test", data_dir=tmp_path, **_external_endpoints(rec)), background=False)
+        with pytest.raises(Exception), TestClient(app):
+            pass
+        assert rec.connections >= 1
+    finally:
+        rec.close()
+
+
+def test_disabled_live_plane_is_never_constructed_started_or_connected(tmp_path) -> None:
+    """P0.1: with Live disabled there is no live database, no keys, no seed, no providers/connectors, no MCP app and
+    no background task - and zero connection attempts to any configured live endpoint, even in production without
+    live keys, and even after several drift-watch intervals."""
+    rec = _ConnectionRecorder()
+    try:
+        settings = Settings(
+            env="production", data_dir=tmp_path, live_environment_enabled=False, **_external_endpoints(rec)
+        )
+        app = create_app(settings, background=True)
+        envs = app.state.environments
+        assert envs.live is None and [c.environment for c in envs.containers()] == ["demo"]
+        assert sorted(envs.mcp_apps) == ["demo"]
+        with TestClient(app) as tc:
+            time.sleep(0.6)  # > 5 drift-watch intervals
+            assert len(envs.demo._bg) == 1  # the demo plane's own drift watch only
+            assert tc.get("/ready").json()["planes"] == {
+                "demo": {"database": "ok", "events_written": envs.demo.events.written},
+                "live": {"enabled": False},
+            }
+            live = next(e for e in tc.get("/api/environment").json()["environments"] if e["name"] == "live")
+            assert live["enabled"] is False and not {"database", "providers", "mcp_upstreams"} & set(live)
+            # the demo workspace is fully operational: login and a scenario run
+            h = login(tc, "sam.security")
+            ex = tc.post("/api/scenarios/mcp-rug-pull/execute", headers=h, json={}).json()
+            for _ in range(100):
+                got = tc.get(f"/api/scenario-executions/{ex['id']}", headers=h).json()
+                if got["state"] in ("COMPLETED", "FAILED", "CANCELLED"):
+                    break
+                time.sleep(0.1)
+            assert got["state"] == "COMPLETED" and got["verdict"] == "CONTAINED"
+        assert rec.connections == 0
+        assert not (tmp_path / "keys").exists() and not (tmp_path / "causalgate.db").exists()
+    finally:
+        rec.close()
+
+
 def test_disabled_live_environment_refuses_live_credentials(tmp_path) -> None:
-    """Public-demo profile: CG_LIVE_ENVIRONMENT_ENABLED=false must refuse live sessions, keys and MCP traffic -
-    a disabled environment is never reached by re-routing."""
+    """A credential for the disabled plane is refused (403) for the API, /v1 and /mcp - never re-routed to demo."""
     app = create_app(make_settings(tmp_path, live_environment_enabled=False), background=False)
     with TestClient(app) as tc:
-        envs = app.state.environments
         assert [e["name"] for e in tc.get("/api/environment").json()["environments"] if e["enabled"]] == ["demo"]
-        live_tok = {"Authorization": f"Bearer {envs.live.tokens.issue('u_admin', auth='operator')}"}
+        # a correctly signed live session (as issued by a deployment where Live was enabled)
+        live_tok = {
+            "Authorization": f"Bearer {TokenService(b'a-live-secret', 60, 'live').issue('u_admin', auth='operator')}"
+        }
         assert tc.get("/api/auth/me", headers=live_tok).status_code == 403
-        live_key = envs.live.gateway.create_key("support", "probe", "u_admin")["key"]  # a real live virtual key
         r = tc.post(
             "/v1/chat/completions",
-            headers={"Authorization": f"Bearer {live_key}"},
+            headers={"Authorization": "Bearer cgk_" + "a" * 40},  # live virtual-key prefix
             json={"model": "mock-small", "messages": [{"role": "user", "content": "hi"}]},
         )
         assert r.status_code == 403
@@ -192,6 +292,7 @@ def test_disabled_live_environment_refuses_live_credentials(tmp_path) -> None:
         )
         # the demo workspace keeps working, and an unauthenticated "live" hint falls back to the default (demo)
         assert tc.get("/api/auth/me", headers=login(tc, "sam.security")).json()["environment"] == "demo"
+        assert tc.get("/api/environment", headers={"X-CausalGate-Environment": "live"}).status_code == 200
 
 
 def test_at_least_one_environment_must_be_enabled(tmp_path) -> None:

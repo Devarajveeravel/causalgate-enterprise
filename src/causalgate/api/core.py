@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import hmac
 import platform
 import sys
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 from sqlalchemy import func, select
 
@@ -26,10 +27,32 @@ def health() -> dict[str, Any]:
 
 
 @router.get("/ready")
-def ready(c: Container = Depends(get_container)) -> dict[str, Any]:
-    with c.db.session() as s:
-        s.scalar(select(func.count()).select_from(User))
-    return {"status": "ready", "database": "ok", "events_written": c.events.written}
+def ready(request: Request) -> JSONResponse:
+    """Readiness of every *enabled* plane (a disabled plane is reported as such, never probed)."""
+    envs = getattr(request.app.state, "environments", None)
+    planes = envs.containers() if envs is not None else [request.app.state.container]
+    report: dict[str, Any] = {}
+    ok = True
+    for c in planes:
+        try:
+            with c.db.session() as s:
+                s.scalar(select(func.count()).select_from(User))
+            report[c.environment] = {"database": "ok", "events_written": c.events.written}
+        except Exception as exc:  # report the failure class only; never connection strings
+            ok = False
+            report[c.environment] = {"database": "error", "error": type(exc).__name__}
+    if envs is not None:
+        for name in ("live", "demo"):
+            if not envs.enabled(name):
+                report[name] = {"enabled": False}
+    primary = report.get(planes[0].environment, {})
+    body = {
+        "status": "ready" if ok else "not_ready",
+        "database": primary.get("database"),
+        "events_written": primary.get("events_written"),
+        "planes": report,
+    }
+    return JSONResponse(body, status_code=200 if ok else 503)
 
 
 class DemoLogin(BaseModel):
@@ -252,7 +275,16 @@ def events(
 
 
 @router.get("/metrics", response_class=PlainTextResponse)
-def prometheus(c: Container = Depends(get_container)) -> str:
+def prometheus(request: Request) -> str:
+    """Prometheus scrape endpoint. Open outside production; in production it needs ``CG_METRICS_TOKEN`` (sent as
+    ``X-CausalGate-Metrics-Token``) and is otherwise hidden (404)."""
+    envs = getattr(request.app.state, "environments", None)
+    c = envs.primary if envs is not None else request.app.state.container
+    s = envs.settings if envs is not None else c.settings  # deployment settings, not a simulation plane's
+    if s.env == "production" or s.metrics_token:
+        given = request.headers.get("x-causalgate-metrics-token", "")
+        if not s.metrics_token or not hmac.compare_digest(given.encode(), s.metrics_token.encode()):
+            raise HTTPException(404, "not found")
     return c.metrics.prometheus()
 
 

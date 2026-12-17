@@ -104,13 +104,17 @@ class EnvRequirements(BaseModel):
 
 
 class ReplayVariant(BaseModel):
-    """A what-if policy or prompt change, applied only inside a simulation sandbox as a new registry version."""
+    """A what-if tool-permission policy change, applied only inside a simulation sandbox as a new registry version.
+
+    Prompt variants are not supported: a prompt change would need its own versioned prompt registry evidence in the
+    scenario sandbox, so ``kind="prompt"`` is rejected at validation instead of being misapplied as a policy patch.
+    """
 
     model_config = ConfigDict(extra="forbid")
     id: str = Field(pattern=r"^[a-z0-9-]{2,40}$")
     title: str = Field(max_length=120)
     description: str = Field(max_length=600)
-    kind: Literal["tool_permission", "prompt"] = "tool_permission"
+    kind: Literal["tool_permission"] = "tool_permission"
     patch: dict[str, Any]
 
 

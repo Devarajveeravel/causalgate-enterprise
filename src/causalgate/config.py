@@ -75,6 +75,11 @@ class Settings(BaseSettings):
     # Environments (see causalgate.environments). The demo environment follows demo_mode unless set explicitly.
     demo_environment_enabled: bool | None = None
     live_environment_enabled: bool = True
+    mcp_drift_interval_s: float = 30.0  # periodic MCP definition re-sync (drift watch) per enabled plane
+    # HTTP hardening. API docs default to on outside production; /metrics needs a scrape token in production.
+    expose_api_docs: bool | None = None
+    metrics_token: str | None = None
+    max_request_bytes: int = 1_048_576  # 1 MiB; 0 disables (not recommended)
     # Scenario engine limits
     scenario_timeout_s: float = 90.0
     scenario_max_concurrent: int = 3
@@ -83,7 +88,12 @@ class Settings(BaseSettings):
     # Executions (and their events) kept per plane; 0 keeps everything. Demo workspaces default to 500 so a public
     # demonstration cannot grow its database without bound.
     scenario_execution_retention: int = 0
-    live_scenarios_enabled: bool = True
+    # Live scenario runs (read-only / dry-run handlers only) are opt-in: an operator enables them explicitly.
+    live_scenarios_enabled: bool = False
+
+    @property
+    def api_docs_enabled(self) -> bool:
+        return self.expose_api_docs if self.expose_api_docs is not None else self.env != "production"
 
     @property
     def resolved_database_url(self) -> str:
