@@ -18,7 +18,7 @@ with their reason.
 
 | Check | Command | Result |
 |---|---|---|
-| Backend tests, SQLite | `pytest -rs` | **309 passed, 3 skipped** (126 s). Skips: real-Redis test, PostgreSQL backup/restore, PostgreSQL replica lease - each needs its service. |
+| Backend tests, SQLite | `pytest -rs` | **309 passed, 3 skipped** (126 s). Skips: real-Redis test, PostgreSQL backup/restore, PostgreSQL replica lease - each needs its service. Without the `postgres` extra one more test (the P0.1 positive control) skips with its reason (§9). |
 | Backend tests, PostgreSQL 16 + Redis 7 | `CG_TEST_POSTGRES_URL=... CG_TEST_REDIS_URL=... pytest -rs` | **312 passed, 0 skipped** (183 s) |
 | Lint / format | `ruff check` + `ruff format --check` (src, tests, scripts) | clean (124 files) |
 | Types | `mypy src`; `tsc -b --noEmit` | `no issues found in 88 source files`; clean |
@@ -38,7 +38,7 @@ with their reason.
 | Compose | `docker compose [--profile ...] config -q` for default, postgres, redis, ollama, public-demo; `up` of the public-demo service | all valid; service healthy, admin login 403, read-only rootfs, caps dropped |
 | Dependency audit | `pip-audit -r requirements.lock`; `npm audit` | 0 known vulnerabilities |
 | SBOM / licences / secrets | cyclonedx-bom, `npm sbom`, pip-licenses, detect-secrets | `docs/reports/supply-chain/` |
-| Release archive | `scripts/verify_release.py` | §9 |
+| Release archive and re-test from the extracted ZIP | `scripts/verify_release.py`, full re-run | §9 |
 
 ## 2. Backend test inventory (312)
 
@@ -156,4 +156,20 @@ app `VISITOR_BUSY`); demo-login rate limit exactly 5 refusals in 10 rapid reques
 
 ## 9. Release re-verification from the extracted ZIP
 
-Filled in after packaging; see below.
+Archive `causalgate-enterprise-1.2.0-5077bbb.zip` (pass 1) was extracted into an empty directory and checked there with
+a fresh virtual environment and a fresh `npm ci`. Nothing from the working tree was used.
+
+| Check | Result |
+|---|---|
+| `scripts/verify_release.py` | 9/9 checks PASS, `RESULT: VERIFIED` (624 files) |
+| `scripts/dev.sh --skip-frontend` (fresh `.venv` from `requirements.lock`) | installed, seeded, served; `/health` reports 1.2.0 |
+| `pytest` (SQLite, default `.[dev]` install) | **1 failure found**: the P0.1 positive-control test needs the PostgreSQL driver, which the default install does not contain (CI's backend job would have failed the same way). Fixed: the control now skips with a reason when `psycopg` is absent; the P0.1 test itself never needed it. Re-run of the module: 15 passed, 1 skipped. |
+| `pytest` (SQLite, `.[dev,postgres,redis]`) | **309 passed, 3 skipped** (services not set), exit 0 |
+| `pytest --cov` (PostgreSQL 16 + Redis 7) | **312 passed, 0 skipped**; coverage **91%** (11,680 statements, 1,078 missed; v1.1.0 was 93% of 10,138 - the new evaluation and operations code is exercised mostly through integration paths) |
+| Browser suites (fresh `npm ci`, Chrome) | backend 18/18, cross-origin 4/4, public demo 3/3, static 3/3 |
+| `causalgate attack-lab` | 51/51 |
+| `causalgate eval-program --trials 3` | all **5,390 case decisions identical** to the committed results (`program_20261217T130811Z_6d45` vs `..._053517Z_3d84`); every scorecard row identical |
+| CI-sized `eval-program --trials 1 --acl-combinations 1000 --tamper-trials 5` | runs in 47 s; InjecAgent and baseline C correctly NOT EXECUTED without data/model |
+
+The final archive differs from pass 1 only in this test fix and in documentation (§H of the final audit report lists the
+check).

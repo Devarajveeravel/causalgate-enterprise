@@ -346,7 +346,13 @@ def _external_endpoints(rec: _ConnectionRecorder) -> dict:
 
 
 def test_recorder_positive_control_enabled_live_plane_does_connect(tmp_path) -> None:
-    """Control for the next test: the same endpoints ARE contacted when the live plane is enabled."""
+    """Control for the next test: the same endpoints ARE contacted when the live plane is enabled.
+
+    The live plane connects to its database at startup, so the control needs the PostgreSQL driver (the `postgres`
+    extra; CI's PostgreSQL job installs it). The P0.1 test below does not depend on it."""
+    pytest.importorskip(
+        "psycopg", reason="positive control needs the postgres extra (pip install -e '.[postgres]')"
+    )
     rec = _ConnectionRecorder()
     try:
         app = create_app(Settings(env="test", data_dir=tmp_path, **_external_endpoints(rec)), background=False)

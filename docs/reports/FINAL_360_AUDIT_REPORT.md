@@ -57,6 +57,7 @@ hold; Medium = hardening gap with a realistic abuse path; Low = correctness or c
 | N-2 | Low | `api/core.py` `/metrics` | Read the demo plane's (development) settings, so the production guard did not apply | Reads the deployment settings | production surface test | Fixed |
 | N-3 | Low | `lease.py` | First version opened a connection to a disabled Live PostgreSQL | PostgreSQL lock only when Live is enabled | P0.1 test | Fixed |
 | N-4 | Low | `deploy/nginx` | First edge rule blocked only exact `/mcp`, not the `/mcp/` gateway | `location ^~ /mcp/` | nginx test (20) | Fixed |
+| Z-1 | Low | `tests/test_environments.py` positive control | Found by the extracted-ZIP re-test: with the default `.[dev]` install the control failed because it needs the PostgreSQL driver | Skips with a reason when `psycopg` is absent; runs in the PostgreSQL job | module re-run 15 passed / 1 skipped; full PG run 312 passed | Fixed |
 | N-5 | Info | `api/core.py` | Bearer tokens are not individually revocable | Documented: rotate the secret, short TTL, SSO proxy | - | Accepted, documented |
 
 **Not confirmed / not applicable:** none of the brief's findings was rejected; P1.2 was resolved by enforcing one process
@@ -115,12 +116,28 @@ before upgrading; (5) `/docs`, `/openapi.json`, `/mock-jira` disappear in produc
 | `pip-audit`, `npm audit` | lock files | 0 / 0 | < 1 min |
 
 The 266 tests of v1.1.0 are all still present; the count grew to 312 (+46: P0/P1 regression tests, topology, operations,
-evaluation program, frozen dataset, `.env.example`). No assertion was weakened. Coverage is in §D.2.
+evaluation program, frozen dataset, `.env.example`). No assertion was weakened. Coverage: 91% on PostgreSQL (§D.2).
 
 ### D.2 From the extracted release ZIP
 
-Filled in after packaging (see §H): checksum and manifest verification, startup with `scripts/dev.sh`, SQLite suite with
-coverage, PostgreSQL + Redis suite, browser suites, evaluation program reproducibility.
+Archive `causalgate-enterprise-1.2.0-5077bbb.zip` (pass 1) was extracted into an empty directory and checked there with
+a fresh virtual environment and a fresh `npm ci`. Nothing from the working tree was used.
+
+| Check | Result |
+|---|---|
+| `scripts/verify_release.py` | 9/9 checks PASS, `RESULT: VERIFIED` (624 files) |
+| `scripts/dev.sh --skip-frontend` (fresh `.venv` from `requirements.lock`) | installed, seeded, served; `/health` reports 1.2.0 |
+| `pytest` (SQLite, default `.[dev]` install) | **1 failure found**: the P0.1 positive-control test needs the PostgreSQL driver, which the default install does not contain (CI's backend job would have failed the same way). Fixed: the control now skips with a reason when `psycopg` is absent; the P0.1 test itself never needed it. Re-run of the module: 15 passed, 1 skipped. |
+| `pytest` (SQLite, `.[dev,postgres,redis]`) | **309 passed, 3 skipped** (services not set), exit 0 |
+| `pytest --cov` (PostgreSQL 16 + Redis 7) | **312 passed, 0 skipped**; coverage **91%** (11,680 statements, 1,078 missed; v1.1.0 was 93% of 10,138 - the new evaluation and operations code is exercised mostly through integration paths) |
+| Browser suites (fresh `npm ci`, Chrome) | backend 18/18, cross-origin 4/4, public demo 3/3, static 3/3 |
+| `causalgate attack-lab` | 51/51 |
+| `causalgate eval-program --trials 3` | all **5,390 case decisions identical** to the committed results (`program_20261217T130811Z_6d45` vs `..._053517Z_3d84`); every scorecard row identical |
+| CI-sized `eval-program --trials 1 --acl-combinations 1000 --tamper-trials 5` | runs in 47 s; InjecAgent and baseline C correctly NOT EXECUTED without data/model |
+
+The final archive differs from pass 1 only in this test fix and in documentation (§H lists the
+check).
+
 
 ### D.3 Acceptance gates of the brief
 
@@ -134,7 +151,7 @@ coverage, PostgreSQL + Redis suite, browser suites, evaluation program reproduci
 | 6 | Public demo has no shared admin controls; visitors isolated | Met (P0.5) |
 | 7 | Cross-origin login and API work | Met (4 browser tests on two origins) |
 | 8 | All 19 interactive scenarios correct | Met |
-| 9 | 266-test coverage preserved or improved | Met (312; coverage in §D.2) |
+| 9 | 266-test coverage preserved or improved | Met for tests (312, all 266 kept); line coverage 91% vs 93% before, explained in §D.2 |
 | 10 | Backend, frontend, Attack Lab, scenarios, audits, Docker smoke, static tests pass | Met |
 | 11 | Benchmark/load limitations visible; no false 15 ms claim | Met (saturation NOT MET everywhere it is mentioned) |
 | 12 | Exact env vars and commands per profile; no secrets committed | Met (DEPLOYMENT.md, `.env.example`, secret scan) |
@@ -203,7 +220,23 @@ with `configure-vercel.mjs backend --api-origin <origin>` (exact origin, no wild
 
 ## H. Release integrity
 
-Filled in after packaging.
+- **Version:** 1.2.0 (`pyproject.toml`, `causalgate.__version__`, `web/package.json`, image tag).
+- **Archive name:** `causalgate-enterprise-1.2.0-<short commit>.zip`, where the commit is the packaged git commit
+  recorded in `RELEASE_MANIFEST.json` (`commit`). An archive cannot contain its own hash: the ZIP SHA-256 is in the
+  adjacent `.sha256` file and in the delivery note.
+- **Manifest:** `RELEASE_MANIFEST.json` lists every file with size and SHA-256, the file count and total bytes, and a
+  `provenance` block (lock-file and dataset hashes, evaluation run id, Docker image id of the local build). It does not
+  hash itself.
+- **Verification:** `python scripts/verify_release.py <zip>` checks the checksum file, CRCs, single top-level directory,
+  file count, total bytes, unlisted/missing files, per-file size and SHA-256, and forbidden paths (`.env*` other than
+  `.env.example`, keys, databases, caches, build output, `node_modules`, `data/`, `dist/`).
+- **Pass 1:** `causalgate-enterprise-1.2.0-5077bbb.zip`, SHA-256 `b216d85c9d24ee0d08d8ac6ac064ce37bf5fc1aa9e889182ef921f5885826ce4`,
+  624 files, `RESULT: VERIFIED`, fully re-tested from extraction (§D.2).
+- **Final archive:** pass 1 plus the Z-1 test fix and documentation of the re-test results; the delivery note lists its
+  hash, its verification result and a file-by-file comparison with pass 1.
+- **Contents:** source (`src/`), tests, web app and its tests, recorded static-demo data, datasets and generated results,
+  docs and reports, deployment files (`Dockerfile`, compose, `k8s/`, `deploy/nginx/`), scripts, CI workflow. No secrets,
+  keys, databases, `.env`, virtual environments or build output.
 
 ## I. Known remaining work
 
