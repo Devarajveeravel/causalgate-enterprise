@@ -17,6 +17,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from causalgate import __version__
 from causalgate.api import core, environment, gateway, knowledge, scenarios, security
+from causalgate.api import interactive as interactive_api
 from causalgate.api import oidc as oidc_api
 from causalgate.api import sessions as sessions_api
 from causalgate.config import Settings, get_settings
@@ -230,6 +231,7 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
         scenarios.router,
         sessions_api.router,
         oidc_api.router,
+        interactive_api.router,
     ):
         app.include_router(r)
     app.mount("/mcp", EnvironmentMcpDispatcher(envs))

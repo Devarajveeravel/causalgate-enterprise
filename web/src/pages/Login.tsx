@@ -3,6 +3,7 @@ import { useState } from "react";
 import { EnvBadge, RealVsSimulated } from "../components/scenario";
 import { Badge, Button, cx, ErrorBox, inputCls, Loading } from "../components/ui";
 import { useAuth } from "../lib/auth";
+import { apiBase } from "../lib/api";
 import { useApi } from "../lib/hooks";
 
 interface DemoUser { username: string; display_name: string; role: string; department: string; clearance: number }
@@ -13,6 +14,7 @@ export default function Login() {
   const [tab, setTab] = useState<"demo" | "live">(pendingEnv ?? (env === "live" ? "live" : "demo"));
   const users = useApi<DemoUser[]>("/api/auth/demo-users");
   const envs = useApi<EnvDesc>("/api/environment");
+  const sso = useApi<{ enabled: boolean; login_path: string | null }>("/api/auth/oidc/config");
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [token, setToken] = useState("");
@@ -71,6 +73,14 @@ export default function Login() {
             <div className="flex items-start gap-2 text-sm text-[#fca5a5]"><ShieldAlert size={16} className="mt-0.5 shrink-0" />
               <span>Live sessions are issued by an operator (demo identities are rejected cryptographically): <code className="text-ink">causalgate auth issue-token &lt;user&gt; --env live</code></span></div>
             {!liveEnabled && <ErrorBox error="The live environment is disabled on this deployment." />}
+            {sso.data?.enabled && sso.data.login_path && liveEnabled && (
+              <div className="rounded-lg border border-line p-3">
+                <Button variant="primary" onClick={() => window.location.assign(`${apiBase}${sso.data!.login_path}?next=/`)} data-testid="sso-login">
+                  <KeyRound size={14} />Sign in with SSO
+                </Button>
+                <p className="mt-2 text-xs text-ink-3">OpenID Connect (code flow + PKCE). Your CausalGate role decides what you can do; approver and admin roles require multi-factor authentication at your identity provider.</p>
+              </div>
+            )}
             <label className="block text-sm text-ink-2" htmlFor="live-token">Operator session token</label>
             <textarea id="live-token" className={cx(inputCls, "font-mono text-xs")} rows={3} value={token} onChange={(e) => setToken(e.target.value)} placeholder="cgs.…" data-testid="live-token" />
             <div className="flex items-center gap-2">

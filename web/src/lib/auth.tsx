@@ -12,6 +12,8 @@ export interface Me {
   environment?: EnvName;
   auth_method?: string;
   public_demo_visitor?: boolean;
+  session_id?: string | null;
+  mfa?: boolean;
 }
 
 interface AuthState {
@@ -22,6 +24,8 @@ interface AuthState {
   pendingEnv: EnvName | null;
   login: (username: string) => Promise<void>;
   loginWithToken: (token: string) => Promise<void>;
+  /** redeem the one-time code the SSO callback put in the URL fragment; returns the path to continue to */
+  completeSso: (code: string) => Promise<void>;
   logout: () => void;
   switchEnv: (target: EnvName) => Promise<"activated" | "needs_login">;
   cancelSwitch: () => void;
@@ -88,7 +92,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [refresh],
   );
 
+  const completeSso = useCallback(
+    async (code: string) => {
+      const res = await api<{ token: string }>("/api/auth/oidc/complete", { json: { code } });
+      await loginWithToken(res.token);
+    },
+    [loginWithToken],
+  );
+
   const logout = useCallback(() => {
+    // Revoke the session server-side (best effort), then forget it locally either way.
+    if (!STATIC_DEMO && session.token) void api("/api/auth/logout", { method: "POST" }).catch(() => undefined);
     session.clear();
     setMe(null);
   }, []);
@@ -128,7 +142,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <Ctx.Provider value={{ me, ready, env, pendingEnv, login, loginWithToken, logout, switchEnv, cancelSwitch, can }}>
+    <Ctx.Provider value={{ me, ready, env, pendingEnv, login, loginWithToken, completeSso, logout, switchEnv, cancelSwitch, can }}>
       {children}
     </Ctx.Provider>
   );

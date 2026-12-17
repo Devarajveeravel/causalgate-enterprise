@@ -295,6 +295,7 @@ _VISITOR_WRITES = tuple(
         r"^/api/mcp/scan-response$",
         r"^/api/plans/validate$",
         r"^/api/auth/logout$",
+        r"^/api/playground/evaluate$",
     )
 )
 

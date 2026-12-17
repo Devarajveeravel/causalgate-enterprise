@@ -1,5 +1,5 @@
 import {
-  Activity, BookLock, Bot, Cpu, FlaskConical, Gauge, GitCompareArrows, Landmark, Layers, LifeBuoy, LogOut, Menu, Settings as SettingsIcon,
+  Activity, BarChart3, BookLock, Bot, Cpu, FlaskConical, Radio, SlidersHorizontal, Gauge, GitCompareArrows, Landmark, Layers, LifeBuoy, LogOut, Menu, Settings as SettingsIcon,
   ShieldHalf, Swords, Theater, X,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
@@ -26,6 +26,10 @@ const Overview = lazy(() => import("./pages/Overview"));
 const Replay = lazy(() => import("./pages/Replay"));
 const ResolveOps = lazy(() => import("./pages/ResolveOps"));
 const Settings = lazy(() => import("./pages/Settings"));
+const Sso = lazy(() => import("./pages/Sso"));
+const Playground = lazy(() => import("./pages/Playground"));
+const LiveStream = lazy(() => import("./pages/LiveStream"));
+const Evaluation = lazy(() => import("./pages/Evaluation"));
 
 export const NAV: { to: string; label: string; icon: ReactNode; el: ReactNode }[] = [
   { to: "/", label: "Overview", icon: <Gauge size={16} />, el: <Overview /> },
@@ -33,11 +37,14 @@ export const NAV: { to: string; label: string; icon: ReactNode; el: ReactNode }[
   { to: "/gateway", label: "LLM Gateway", icon: <Cpu size={16} />, el: <Gateway /> },
   { to: "/mcp", label: "MCP Security", icon: <ShieldHalf size={16} />, el: <McpSecurity /> },
   { to: "/agents", label: "Agent Monitor", icon: <Bot size={16} />, el: <AgentMonitor /> },
+  { to: "/playground", label: "Policy Playground", icon: <SlidersHorizontal size={16} />, el: <Playground /> },
+  { to: "/live", label: "Live Decisions", icon: <Radio size={16} />, el: <LiveStream /> },
   { to: "/attack-lab", label: "Security Attack Lab", icon: <Swords size={16} />, el: <AttackLab /> },
   { to: "/knowledge", label: "Knowledge & RAG", icon: <BookLock size={16} />, el: <Knowledge /> },
   { to: "/replay", label: "Replay Debugger", icon: <GitCompareArrows size={16} />, el: <Replay /> },
   { to: "/governance", label: "Governance", icon: <Landmark size={16} />, el: <Governance /> },
   { to: "/benchmarks", label: "Benchmark Center", icon: <FlaskConical size={16} />, el: <Benchmark /> },
+  { to: "/evaluation", label: "Evaluation Explorer", icon: <BarChart3 size={16} />, el: <Evaluation /> },
   { to: "/resolveops", label: "ResolveOps", icon: <LifeBuoy size={16} />, el: <ResolveOps /> },
   { to: "/settings", label: "Settings", icon: <SettingsIcon size={16} />, el: <Settings /> },
 ];
@@ -70,6 +77,7 @@ export default function App() {
     if (me) api<{ env: string }>("/api/settings").then((s) => setDeployEnv(s.env)).catch(() => setDeployEnv(""));
   }, [me]);
 
+  if (loc.pathname === "/sso") return <Suspense fallback={<Loading />}><Sso /></Suspense>;
   if (!ready) return <div className="p-10"><Loading rows={4} /></div>;
   if (!me) return <Login />;
   if (loc.pathname === "/interview") return <Suspense fallback={<Loading />}><Interview /></Suspense>;
