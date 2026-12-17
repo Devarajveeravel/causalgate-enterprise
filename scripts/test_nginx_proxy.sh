@@ -52,10 +52,11 @@ code() { "${C[@]}" -o /dev/null -w '%{http_code}' "$@"; }
 
 check "HTTP redirects to HTTPS" "$(code "http://$HOST:$HTTP_PORT/")" 301
 check "SPA served over TLS" "$(code "$U/")" 200
+check "dashboard deep link /mcp (page) still served" "$(code "$U/mcp")" 200
 check "health over TLS" "$(code "$U/health")" 200
 check "unknown Host on HTTP is dropped (444 -> empty reply)" "$(curl -s --noproxy "*" -o /dev/null -w '%{http_code}' -H 'Host: evil.example' "http://127.0.0.1:$HTTP_PORT/" || true)" 000
 check "TLS without the demo SNI is refused" "$(curl -sk --noproxy "*" -o /dev/null -w '%{http_code}' "https://127.0.0.1:$HTTPS_PORT/" || true)" 000
-for p in /docs /redoc /openapi.json /metrics /mock-jira/rest/api/2/serverInfo /mcp /mcp/; do check "edge hides $p" "$(code "$U$p")" 404; done
+for p in /docs /redoc /openapi.json /metrics /mock-jira/rest/api/2/serverInfo /mcp/; do check "edge hides $p" "$(code "$U$p")" 404; done
 check "1 MiB body limit" "$(head -c 1200000 /dev/zero | code -X POST -H 'Content-Type: application/json' --data-binary @- "$U/api/rag/query")" 413
 
 TOKEN=$("${C[@]}" -X POST -H 'Content-Type: application/json' -d '{"username":"sam.security"}' "$U/api/auth/demo-login" | "$PY" -c 'import json,sys; print(json.load(sys.stdin)["token"])')

@@ -247,9 +247,8 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
     return app
 
 
-_NOT_SPA = frozenset(
-    {"api", "v1", "mcp", "docs", "redoc", "openapi.json", "metrics", "mock-jira", "health", "ready"}
-)
+# "mcp" is absent on purpose: /mcp is the dashboard's MCP Security page; the MCP gateway is the /mcp/ mount.
+_NOT_SPA = frozenset({"api", "v1", "docs", "redoc", "openapi.json", "metrics", "mock-jira", "health", "ready"})
 
 
 def app_factory() -> FastAPI:  # uvicorn --factory causalgate.app:app_factory

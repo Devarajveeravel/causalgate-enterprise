@@ -324,7 +324,8 @@ def test_dashboard_fallback_never_answers_api_or_operational_paths(tmp_path, mon
 
     app = create_app(Settings(env="production", data_dir=tmp_path / "data", live_environment_enabled=False))
     with TestClient(app) as tc:
-        for path in ("/docs", "/redoc", "/openapi.json", "/metrics", "/api/no-such-route", "/v1/nothing", "/mcp"):
+        for path in ("/docs", "/redoc", "/openapi.json", "/metrics", "/api/no-such-route", "/v1/nothing"):
             assert tc.get(path).status_code == 404, path
-        r = tc.get("/scenarios/mcp-rug-pull")
-        assert r.status_code == 200 and "CausalGate" in r.text
+        for path in ("/scenarios/mcp-rug-pull", "/mcp", "/governance"):  # dashboard deep links still work
+            r = tc.get(path)
+            assert r.status_code == 200 and "CausalGate" in r.text, path
