@@ -1,180 +1,199 @@
-# Deployment guide
+# Deployment guide (v1.2.0)
 
-Every path below runs without paid services. Commands are given exactly. Where a path was **not executed** in the development environment, that is stated.
+Read LIMITATIONS.md first. Use DEPLOYMENT_CHECKLIST.md to sign off a deployment. Every command below was run while
+preparing this release unless it is marked **not executed here**.
 
-| Path | Verified in development environment? |
-|---|---|
-| Local (venv + npm) | **Yes**: tests, e2e, load test, benchmark all ran this way |
-| Production mode with external keys (local) | **Yes**: init, token issuance, `/ready`, demo login refused (403) |
-| `docker build` (real image) | **Yes, with substitute base images.** Docker Hub is blocked here, so the image was built with `--build-arg PYTHON_IMAGE/NODE_IMAGE` pointing at locally bootstrapped Ubuntu 24.04 + CPython 3.12 and Node 22 images (§2.1). The official base images were not pulled. |
-| Running the image | **Yes**: `CG_ENV=production` with external keys against PostgreSQL 16 + Redis 7 (healthy, uid 10001, demo + live scenarios, gateway cache hit in Redis, audit chain verified). It refuses to start without keys. |
-| `docker compose up` (default service) | **Yes** with `--no-build` on the locally built image: read-only root FS, `cap_drop: ALL`, `no-new-privileges`, healthy, scenarios run |
-| `docker compose config` (all profiles) | **Yes**: valid |
-| PostgreSQL 16 + pgvector | **Yes**: full test suite (`make test-postgres`) and the production container on a real server. The compose `postgres` profile image itself was not pulled. |
-| Redis | **Yes**: integration test and production container against a real Redis 7 |
-| Kubernetes manifest | **No**: manifest provided; not applied to a cluster |
-| Vercel static demo | Built locally (`npm run build:static`) and served with the same rewrites/headers by `npm run preview:static` (3 browser tests). Not deployed to Vercel from here. |
+## 0. Choose a profile
 
-## 0. Choosing a public deployment profile
-
-| Profile | What the public sees | Settings | Risk |
+| | A. Static showcase | B. Public interactive demo | C. Private operator deployment |
 |---|---|---|---|
-| **A. Static showcase** (recommended for a public link) | The full dashboard and Scenario Center with recorded executions of all 19 scenarios; actions disabled | Vercel, `web/` (§5) | No backend, no secrets, nothing to attack |
-| **B. Public interactive demo** | Anyone can pick a demo identity and run scenarios in the isolated demo workspace | `CG_LIVE_ENVIRONMENT_ENABLED=false`, demo enabled, production keys, rate limiting at the proxy | Demo workspace only. Live sessions, live virtual keys and live MCP traffic are refused (403). Executions are bounded (3 concurrent per plane, 500 retained). Add proxy rate limits against abuse. |
-| **C. Internal deployment** | Operators use the live plane with operator-issued sessions; the demo workspace is optional | `CG_ENV=production`, `CG_DEMO_ENVIRONMENT_ENABLED=false` or keep it for training, SSO proxy | Standard production checklist (§3) |
+| What runs | Recorded API responses on Vercel; no backend | Backend with the demo workspace only | Backend with the Live control plane (demo optional) |
+| Who uses it | Anyone | Anyone, as anonymous visitors | A trusted team behind SSO |
+| Live plane | none | **disabled - never constructed** | enabled |
+| Key settings | `web/vercel.json` | `CG_ENV=production`, `CG_LIVE_ENVIRONMENT_ENABLED=false`, `CG_PUBLIC_DEMO=true` | `CG_ENV=production`, explicit keys, `CG_DEMO_MODE=false` (or keep the demo for training) |
+| Keys needed | none | none (the demo workspace uses its own generated keys) | session secret, audit HMAC key, Ed25519 checkpoint key |
+| Edge | Vercel | TLS reverse proxy with rate limits (`deploy/nginx/causalgate-public-demo.conf`) | TLS + authenticating proxy (`deploy/nginx/causalgate-private-operator.conf` template) on a private network |
+| Network egress | n/a | none needed (verified with `--network none`) | only to your configured providers / Jira / MCP servers |
+| Replicas | n/a | exactly 1 | exactly 1 |
 
-The demo workspace is a separate control plane (own SQLite database, keys and MCP servers), and its tokens are rejected by the live plane. Anyone who signs in to the demo can act as any *demo* identity, including the demo admin, but only inside that synthetic workspace.
+Commercial multi-tenant SaaS is **not** a supported profile.
 
-## 1. Local (recommended first run)
+**Public demo isolation (profile B).** Each browser gets a visitor-scoped session (16-hex `vis` claim). Visitors cannot
+choose the demo administrator, cannot change shared policy, servers, documents or keys (403 "read-only public demo"),
+cannot see or control another visitor's executions, favourites or benchmark runs (404), cannot use the MCP gateway, and
+are limited to `CG_PUBLIC_DEMO_EXECUTIONS_PER_HOUR` (30), `CG_PUBLIC_DEMO_BENCHMARK_RUNS_PER_HOUR` (3) and
+`CG_PUBLIC_DEMO_CONCURRENT_PER_VISITOR` (1). Per-IP limits belong at the proxy.
 
-Requirements: Python 3.12, Node 22, `uv` or `pip`.
+## 1. Local development
 
-```bash
-git clone <your-fork> causalgate-enterprise && cd causalgate-enterprise
-make setup      # .venv with pinned deps, npm ci, migrate + seed (prints 3 demo virtual keys once)
-make build      # builds web/dist; the API serves it
-make dev        # http://127.0.0.1:8000
-```
-
-Without `make`:
-
-```bash
-python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev,charts]"
-(cd web && npm ci && npm run build)
-.venv/bin/causalgate init
-CG_WEB_DIST=web/dist .venv/bin/causalgate serve --host 127.0.0.1 --port 8000
-```
-
-`requirements.lock` holds the exact versions used for the measured results (`pip install -r requirements.lock`).
-
-Useful CLI commands:
+Linux / macOS (verified from the extracted release ZIP):
 
 ```bash
-.venv/bin/causalgate resolve "My headphones arrived damaged, order ORD-5001" --user alex.agent
-.venv/bin/causalgate attack-lab
-.venv/bin/causalgate bench --no-judge
-.venv/bin/causalgate audit verify
-.venv/bin/causalgate mcp-stdio          # helpdesk MCP server over stdio for desktop MCP clients (unprotected upstream)
+scripts/dev.sh                 # .venv from requirements.lock, dashboard build, seed, serve on http://127.0.0.1:8000
+scripts/dev.sh --skip-frontend --port 8080
 ```
 
-Connect an MCP client to the **protected** gateway at `http://127.0.0.1:8000/mcp/` with `Authorization: Bearer <session token>` (from the dashboard, or `causalgate auth issue-token alex.agent`).
+Windows PowerShell 5.1 or 7 (**not executed here** - no Windows host was available):
 
-Point an OpenAI-compatible SDK at the gateway:
-
-```python
-from openai import OpenAI
-client = OpenAI(base_url="http://127.0.0.1:8000/v1", api_key="cgk_...")   # a virtual key printed by `causalgate init`
-client.chat.completions.create(model="auto", messages=[{"role": "user", "content": "Summarize our refund policy"}])
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass   # only if script execution is blocked
+.\scripts\dev.ps1
+.\scripts\dev.ps1 -SkipFrontend -Port 8080
 ```
 
-## 2. Docker Compose
+Requirements: Python 3.12+, Node 22+ for the dashboard. Equivalent manual steps: `make setup && make build && make dev`.
+Demo identities are on the login page; live operator tokens come from
+`causalgate auth issue-token <user> --env live`.
+
+## 2. Configuration
+
+`.env.example` documents **every** setting with its default (a test keeps it complete and parseable). Copy it to `.env`
+for local work; in deployments set environment variables. Never commit `.env`.
+
+Settings that matter per profile:
+
+| Variable | A | B | C |
+|---|---|---|---|
+| `CG_ENV` | - | `production` | `production` |
+| `CG_LIVE_ENVIRONMENT_ENABLED` | - | `false` | `true` |
+| `CG_DEMO_MODE` / `CG_DEMO_ENVIRONMENT_ENABLED` | - | `true` | `false` (or `true` for a training workspace) |
+| `CG_PUBLIC_DEMO` | - | `true` | `false` |
+| `CG_SESSION_SECRET`, `CG_AUDIT_HMAC_KEY[_FILE]`, `CG_CHECKPOINT_PRIVATE_KEY_FILE` | - | not needed | **required**, >= 32 random bytes, distinct |
+| `CG_CORS_ORIGINS`, `CG_MCP_ALLOWED_ORIGINS`, `CG_MCP_ALLOWED_HOSTS` | - | exact public origin/host | exact internal origin/host |
+| `FORWARDED_ALLOW_IPS` | - | the proxy's address | the proxy's address |
+| `CG_METRICS_TOKEN` | - | set if you scrape `/metrics` | set if you scrape `/metrics` |
+| `CG_LIVE_SCENARIOS_ENABLED` | - | `false` | `false` unless operators need read-only live scenarios |
+| `CG_DATABASE_URL` | - | unset (SQLite on a volume) | PostgreSQL recommended |
+| `CG_SESSION_TTL_MINUTES` | - | default | short (e.g. 60): tokens cannot be revoked individually |
+
+**Secret validation.** In `production` and `staging` the process refuses to start without the three keys, and refuses
+symmetric keys that are shorter than 32 bytes, placeholders (`change-me`, `secret`, ...), low-variety, or identical
+session/audit values. Generate them:
 
 ```bash
-docker compose up --build                       # app + SQLite volume on :8000
-docker compose --profile postgres up --build    # adds pgvector/pg16 and a second app instance on :8001 using it
-docker compose --profile redis up --build       # adds Redis; set CG_REDIS_URL=redis://redis:6379/0 on the app
-docker compose --profile ollama up --build      # adds Ollama on :11434
+python -c "import secrets; print(secrets.token_urlsafe(48))"   # session secret, audit HMAC key (run twice)
+openssl genpkey -algorithm ed25519 -out ed25519.pem             # checkpoint signing key (PKCS#8 PEM)
 ```
 
-The app container runs as UID 10001 with a read-only root filesystem, `no-new-privileges` and all capabilities dropped. Data lives in the `cg-data` volume.
+Keep keys in a secret store (Kubernetes secrets, Docker secrets, a vault) mounted as files where possible
+(`CG_AUDIT_HMAC_KEY_FILE`). Rotate `CG_SESSION_SECRET` to revoke all sessions. The audit HMAC key and the checkpoint
+key must stay stable for the chain to verify; rotate them only with a planned checkpoint and key-id change.
 
-### 2.1 Building without Docker Hub (air-gapped or mirror-only hosts)
+**Production surface.** In production `/docs`, `/redoc`, `/openapi.json` and `/mock-jira` are not served, `/metrics`
+answers only with `X-CausalGate-Metrics-Token`, requests above `CG_MAX_REQUEST_BYTES` (1 MiB) get 413, and only peers in
+`FORWARDED_ALLOW_IPS` may set `X-Forwarded-*`.
 
-The Dockerfile takes its base images as build arguments; the defaults are the official `node:22-bookworm-slim` and `python:3.12-slim-bookworm`. Where those cannot be pulled:
+## 3. Containers
 
 ```bash
-sudo make docker-local-base      # debootstrap Ubuntu 24.04 + CPython 3.12 (from the Ubuntu archive) and copy the host Node 22,
-                                 # then: docker build --build-arg NODE_IMAGE=cg-local/node:22-noble \
-                                 #                     --build-arg PYTHON_IMAGE=cg-local/ubuntu-python:3.12-noble ...
+docker build -t causalgate-enterprise:1.2.0 .              # official bases (CI)
+make docker-local-base                                     # substitute bases when Docker Hub is unreachable (used here)
+scripts/test_container_profiles.sh causalgate-enterprise:1.2.0   # 23 checks across the profiles
 ```
 
-Behind a TLS-intercepting proxy, pass its CA as a BuildKit secret. It is mounted only for the download steps and never written to a layer:
+The image runs uvicorn with **one worker** as UID 10001; run it with `--read-only --tmpfs /tmp --cap-drop ALL
+--security-opt no-new-privileges`. Compose publishes on 127.0.0.1 only:
 
 ```bash
-BUILD_CA=/path/to/proxy-ca.pem make docker-local-base
-# equivalent: docker build --network host --build-arg HTTPS_PROXY=$HTTPS_PROXY --secret id=build_ca,src=/path/to/proxy-ca.pem ...
+docker compose up --build                                       # private evaluation instance on 127.0.0.1:8000
+docker compose --profile public-demo up --build causalgate-public-demo   # profile B on 127.0.0.1:8002
+docker compose --profile postgres up --build                    # app on PostgreSQL (127.0.0.1:8001)
+docker compose --profile redis up --build                       # adds Redis for the exact cache
+docker compose --profile ollama up --build                      # local Ollama (baseline C / real models)
 ```
 
-The Python dependencies are installed with `-c requirements.lock`, so the image uses the exact pinned versions.
+**Exactly one serving process.** The app takes a lease at startup (file lock on the data volume; PostgreSQL advisory lock
+when the Live plane uses PostgreSQL). A second process or replica exits with "another CausalGate API process already
+serves ...". Do not run `--workers 2` or scale replicas: scenario controls and SSE are in-process.
 
-**Using Ollama for real models (and benchmark baseline C):** the profile starts Ollama but does not switch the app to it. Pull a model and enable the provider:
+## 4. Edge proxy
 
-```bash
-docker compose exec ollama ollama pull llama3.2:3b
-# then on the app service: CG_OLLAMA_ENABLED=true and CG_OLLAMA_BASE_URL=http://ollama:11434
-docker compose run --rm causalgate causalgate bench        # baseline C executes only if the model responds
-```
+**Profile B** - `deploy/nginx/causalgate-public-demo.conf` (tested with real nginx by `scripts/test_nginx_proxy.sh`):
+TLS 1.2/1.3 with HSTS, exact `server_name` (other Host/SNI dropped), per-client limits (demo-login 10/min, execute and
+replay 6/min, benchmark runs 2/min, evidence 20/min, other API 20/s, 4 concurrent SSE streams), 1 MiB body limit,
+`X-Forwarded-For` overwritten with the real client address, SSE without buffering, and `/docs`, `/redoc`,
+`/openapi.json`, `/metrics`, `/mock-jira` and the `/mcp/` gateway return 404 at the edge. Start the backend with
+`FORWARDED_ALLOW_IPS=<proxy address>`. Tune the limits to your traffic.
 
-If Ollama is unreachable, baseline C is reported as **NOT EXECUTED**; no numbers are invented.
+**Profile C** - `deploy/nginx/causalgate-private-operator.conf` is a template (syntax-checked, the SSO flow is **not
+executed here**): oauth2-proxy via `auth_request` in front of every path, optional network allowlist, `/metrics` only
+from the internal network. Never publish the bearer-token login without the authenticating proxy.
 
-## 3. Production settings
+## 5. Kubernetes (schema-validated, not applied to a cluster)
 
-The process refuses to start in `CG_ENV=production` unless all three keys are supplied explicitly.
-
-```bash
-openssl genpkey -algorithm ed25519 -out ed25519.pem     # checkpoint signing key (PKCS#8 PEM)
-openssl rand -base64 32 > hmac.key                      # audit HMAC key
-export CG_ENV=production CG_DEMO_MODE=false \
-       CG_AUDIT_HMAC_KEY_FILE=$PWD/hmac.key \
-       CG_CHECKPOINT_PRIVATE_KEY_FILE=$PWD/ed25519.pem \
-       CG_SESSION_SECRET="$(openssl rand -hex 32)" \
-       CG_MCP_ALLOWED_ORIGINS='["https://causalgate.example.com"]' \
-       CG_MCP_ALLOWED_HOSTS='["causalgate.example.com"]' \
-       CG_CORS_ORIGINS='["https://causalgate.example.com"]'
-causalgate init && causalgate serve --host 0.0.0.0 --port 8000
-causalgate auth issue-token priya.approver --ttl-minutes 60   # operator-issued session (demo login is disabled)
-```
-
-`causalgate init` also seeds the synthetic demo dataset. For a real deployment, remove or replace the seeded users and knowledge base. There is no built-in SSO; put an authenticating reverse proxy in front, or extend `auth.py` (see LIMITATIONS).
-
-**Environments.** `CG_LIVE_ENVIRONMENT_ENABLED` (default `true`) and `CG_DEMO_ENVIRONMENT_ENABLED` (default: follows `CG_DEMO_MODE`) select the planes. At least one must be on. A credential for a disabled plane is refused, never re-routed. Live scenario runs additionally need `CG_LIVE_SCENARIOS_ENABLED=true` (default) and the `scenarios:run_live` permission. Engine limits: `CG_SCENARIO_TIMEOUT_S` (90), `CG_SCENARIO_MAX_CONCURRENT` (3), `CG_SCENARIO_SANDBOX_RETENTION` (30), `CG_SCENARIO_MAX_EVENTS` (2000), `CG_SCENARIO_EXECUTION_RETENTION` (0 = keep all on live; the demo workspace keeps 500).
-
-```bash
-causalgate auth issue-token sam.security --env live --ttl-minutes 60   # live operator session (paste into Login → Live)
-```
-
-Production checklist: externalized keys · demo mode off · Origin/Host allowlists · TLS at the ingress · Postgres with backups · signed checkpoints exported to write-once storage · per-tool egress allowlists · `CG_SSRF_RESOLVE_DNS=true` with an egress proxy · approver role assignments reviewed.
-
-## 4. Kubernetes
-
-`k8s/causalgate.yaml` defines a namespace, ConfigMap (production, demo off), PVC, Deployment (non-root, read-only root, seccomp `RuntimeDefault`, probes), Service and NetworkPolicy. Create the secrets first; nothing secret is committed:
+- `k8s/causalgate.yaml` - profile C: one replica, `Recreate` strategy, non-root, read-only root, seccomp
+  `RuntimeDefault`, probes, ingress only from the `ingress-nginx` namespace, egress only DNS.
+- `k8s/networkpolicy-egress-optional.yaml` - explicit egress for in-cluster PostgreSQL/Redis/Ollama and an
+  `ipBlock` placeholder for external HTTPS providers. Edit every selector and CIDR; never replace it with allow-all.
+  NetworkPolicy matches IPs, not names: use provider CIDRs or an FQDN-aware CNI policy.
+- `k8s/public-demo.yaml` - profile B: Live disabled, public demo on, **deny-all egress**.
 
 ```bash
 kubectl create namespace causalgate
-kubectl -n causalgate create secret generic causalgate-session --from-literal=secret="$(openssl rand -hex 32)"
+kubectl -n causalgate create secret generic causalgate-session --from-literal=secret="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
 kubectl -n causalgate create secret generic causalgate-audit-hmac --from-file=hmac.key=./hmac.key
 kubectl -n causalgate create secret generic causalgate-checkpoint-key --from-file=ed25519.pem=./ed25519.pem
-# build and push the image to your registry, then edit `image:` in the manifest
-kubectl apply -f k8s/causalgate.yaml
+kubectl apply -f k8s/causalgate.yaml        # after setting image:, hosts and the ingress namespace labels
 ```
 
-The manifest uses one replica because SQLite is single-writer. For more replicas, set `CG_DATABASE_URL` to PostgreSQL and `CG_REDIS_URL` for a shared cache.
+Validation used here: `kubernetes-validate --strict k8s/*.yaml` (3 files, 14 resources). Cluster behaviour, CNI
+enforcement and the ingress controller labels are not verified.
 
-## 5. Vercel static demo (free, no backend, no secrets)
+## 6. Vercel
+
+**Profile A (static showcase):** `node web/scripts/configure-vercel.mjs static` (the committed `web/vercel.json`), then
+deploy `web/` as a Vercel project (framework "Other", root `web`). `make static-demo` re-records the data from a real
+run. Preview locally with `cd web && npm run preview:static`.
+
+**Frontend on Vercel + separate backend:**
 
 ```bash
-make static-demo        # records 328 API responses from a seeded run (incl. one real execution of each of the 19
-                        # scenarios, a replay and a benchmark run), then builds web/dist with VITE_STATIC_DEMO=true
-(cd web && npm run preview:static)   # serve dist exactly like vercel.json (rewrites + headers) on :4180
+node web/scripts/configure-vercel.mjs backend --api-origin https://api.example.com   # exact-origin CSP connect-src
 ```
 
-Deploy `web/` as a Vercel project (framework preset "Other", root directory `web`). `web/vercel.json` sets `buildCommand: npm run build:static`, `outputDirectory: dist`, the SPA rewrite and security headers (CSP, HSTS, `X-Frame-Options: DENY`, `nosniff`, referrer and permissions policies, immutable caching for hashed assets). The site shows a banner explaining that every view is recorded data and actions are disabled.
+Commit the generated `web/vercel.json`, set the Vercel environment variable `VITE_API_BASE_URL=https://api.example.com`,
+and on the backend set `CG_CORS_ORIGINS='["https://<your-vercel-domain>"]'` (exact, no wildcard). Verified locally on two
+origins in a browser (`npm run test:e2e:crossorigin`): demo and live-token login, API calls, SSE, downloads, logout, and
+refusal of any other origin by both CSP and CORS. For profile B on Vercel the backend still needs the edge proxy of §4.
 
-**Frontend on Vercel with a live backend:** build with `VITE_API_BASE_URL=https://<your-backend>` (without `VITE_STATIC_DEMO`) and add the Vercel origin to `CG_CORS_ORIGINS` and `CG_MCP_ALLOWED_ORIGINS` on the backend.
-
-## 6. Hosting the backend at low or no cost
-
-Any host that runs a container with a persistent volume works (a small VM, a container platform with a free or hobby tier, or a home server behind a tunnel). Free tiers change often and may sleep idle containers or wipe ephemeral disks; check the provider's current terms. SQLite needs a **persistent volume**, otherwise the audit chain and data are lost on restart. For a public URL use profile A or B (§0): never expose the live plane with demo identities. The demo identity picker only ever issues demo-workspace sessions, which the live plane rejects.
-
-## 7. CI
-
-`.github/workflows/ci.yml`: backend (ruff, mypy, pytest with coverage, pip-audit, attack lab, benchmark with `--no-judge`), postgres-redis (the full suite against `pgvector/pgvector:pg16` and `redis:7` service containers), frontend (typecheck, build, static build, npm audit), e2e (Playwright on the backend, then on the static build), docker (image build, health, and a scenario execution inside the container). The workflow has not been run on GitHub from this environment; every individual command in it was run locally.
-
-## 8. Verifying a deployment
+## 7. Backup, restore, rollback
 
 ```bash
-curl -s http://HOST:8000/health          # liveness
-curl -s http://HOST:8000/ready           # database reachable
-causalgate attack-lab                    # expected: all scenarios pass in your environment
-causalgate audit verify                  # chain and checkpoints intact
+causalgate db backup --out backup-$(date +%F).tar.gz        # SQLite online backup or pg_dump; manifest with SHA-256s
+causalgate db backup --out b.tar.gz --include-generated-keys   # also the dev/demo generated keys (keep it secret)
+# stop the server first (restore refuses while the lease is held)
+causalgate db restore backup-2026-12-17.tar.gz --yes        # verifies checksums, moves the old DB aside, restores,
+                                                            # then runs audit verify (exit 0 only if the chain is intact)
+causalgate demo reset --yes                                 # profile B: discard the demo workspace (server stopped)
 ```
+
+Archives are written with mode 0600. Restore never drops an existing PostgreSQL database (`pg_restore --no-owner`
+without `--clean`); restore into an empty database. Verified: SQLite backup -> restore into a clean deployment with a
+valid audit chain; tampered archive rejected; PostgreSQL backup -> restore into an empty database.
+
+**Rollback of a release:** keep the previous image tag, stop the service, restore the backup taken before the upgrade,
+start the previous image. Database migrations run forward at startup; there is no automated down-migration, so a
+rollback across a schema change requires the pre-upgrade backup.
+
+## 8. Observability and graceful failure
+
+- `/health` (liveness), `/ready` (per-plane readiness; 503 if any enabled plane fails), `/metrics` (Prometheus, token
+  required in production), `Server-Timing` on responses, structured logs at `CG_LOG_LEVEL`.
+- `causalgate audit verify` - chain and checkpoint verification; export checkpoints off-host.
+- SIGTERM: uvicorn drains for up to 20 s (`--timeout-graceful-shutdown`), background tasks stop, the lease is released.
+- Redis outage: the exact cache fails open to the database path. Provider outage: fallback chain, then a clear error.
+
+## 9. Verify a deployment
+
+```bash
+curl -s https://HOST/health && curl -s https://HOST/ready
+causalgate attack-lab              # all scenarios pass in your environment
+causalgate audit verify            # chain and checkpoints intact
+python scripts/verify_release.py causalgate-enterprise-1.2.0-<sha>.zip   # before you deploy a release archive
+```
+
+## 10. CI
+
+`.github/workflows/ci.yml` runs lint, types, the backend suite (also on PostgreSQL + Redis service containers), the attack
+lab, the regression benchmark, the frontend builds, the browser suites and the container smoke test. It has not been run
+on GitHub from this environment; every command in it was run locally.

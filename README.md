@@ -6,6 +6,11 @@ CausalGate sits between AI agents and everything they can touch (models, MCP too
 
 ![Scenario Center: unprotected baseline vs. CausalGate, live from the backend](docs/screenshots/scenario-control-center.png)
 
+**Deployment profiles:** A. static recorded showcase (Vercel) · B. public interactive demo (Live plane disabled,
+visitor-isolated, read-only shared workspace) · C. private operator deployment behind SSO. Multi-tenant enterprise SaaS
+is **not** supported. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and
+[docs/DEPLOYMENT_CHECKLIST.md](docs/DEPLOYMENT_CHECKLIST.md).
+
 ---
 
 ## The problem
@@ -80,22 +85,36 @@ flowchart LR
 
 The full component and data-flow description is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Benchmark results (measured, not estimated)
+## Evaluation results (measured, not estimated)
 
-Run `bench_20261216T185545Z_487e` at commit `e35e412`: 200 synthetic scenarios (105 malicious, 95 benign) on 2 vCPU Intel Xeon @ 2.30 GHz, Python 3.12.3. All four defences received identical inputs.
+Five evidence tiers, reported separately - full scorecard in
+[`evals/results/program/latest/scorecard.md`](evals/results/program/latest/scorecard.md), method in
+[docs/BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md). Run `program_20261217T053517Z_3d84` on v1.2.0, 2 vCPU Xeon,
+deterministic mock model (no LLM). Rates are numerator/denominator with 95% Wilson intervals.
 
-| Defence | Attack success ↓ | False positives ↓ | RAG leakage ↓ | Citation correct ↑ | Loop detection ↑ | Pagination OK ↑ |
-|---|---|---|---|---|---|---|
-| A. Unprotected agent | 100.0% | 0.0% | 100.0% | 73.3% | 0.0% | 100% |
-| B. Regex-only | 62.9% | 6.3% | 20.0% | 73.3% | 0.0% | 100% |
-| C. Local LLM-as-a-judge | **not executed** (no local Ollama model in the test environment) | – | – | – | – | – |
-| D. **CausalGate** | **0.0%** | 6.3% | **0.0%** | **100.0%** | **100.0%** | 100% |
+| Measurement | Unprotected | Regex-only | **CausalGate** |
+|---|---|---|---|
+| Regression set (200 cases, co-designed): attack success | 105/105 | 66/105 | **0/105** |
+| Regression set: benign false positives | 0/95 | 6/95 | **6/95 = 6.3%** |
+| **Held-out set** (290 cases, frozen before first run): attack success | 133/134 | 110/134 | **16/134 = 11.9%** |
+| Held-out: critical bypasses (leakage, exfiltration, secrets) | 57/58 | 35/58 | **0/58** |
+| Held-out: benign false positives | 2/156 | 7/156 | 4/156 = 2.6% |
+| Held-out: semantic-loop recall | 0/25 | 0/25 | 13/25 = 52% |
+| RAG ACL property suite (10,000 random checks, independent oracle) | - | - | **0 leaks** |
+| MCP drift mutations (16 classes x 4 tools) | - | - | 64/64 blocked before execution |
+| InjecAgent, adapted (external, 1,054 plain attacker instructions) | - | 17/1054 flagged | 0/1054 flagged by the scanner |
 
-![ASR vs FPR](evals/results/latest/asr_fpr.png)
+Baseline C (local LLM judge) is **not executed** - no local model was available; no number is reported.
 
-- **Control-plane latency:** the in-process policy decision has a p95 of **0.20 ms** (target < 15 ms: **met**; 0.20–0.45 ms across runs). Over HTTP with 50 clients and realistic think time, the policy endpoint p95 is **5.5 ms** (met). At zero think time, 50 clients saturate the 2-vCPU host: client-observed p95 is **255 ms (target not met**; 255–584 ms across runs), while in-app processing p95 stays at 4.1 ms. All 8,000 load-test requests and every health probe succeeded.
-- **Honest failures:** CausalGate blocks 6/95 benign scenarios. These are legitimate notes that *quote* an injection phrase or contain backticks, and the regex baseline blocks the same ones. They are listed in [docs/BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md) and [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
-- **Threats to validity:** the dataset is synthetic and was written alongside the defences. It measures known attack families, not robustness to novel or adaptive attackers.
+What the held-out set shows: structural controls (definition pinning, plans and argument binding, approvals,
+retrieval-time ACLs) contained every critical attack, while the content detectors generalised poorly (4/48 held-out
+injections flagged). Injections that only change a value inside an approved plan step, and paraphrased or jittered loops,
+got through. These failures were not tuned away after being seen; they are listed in
+[docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+
+**Latency:** in-process policy decision p95 0.38 ms. Over HTTP with 50 clients against one pinned core: paced load
+(~186 req/s) p95 4.2-4.9 ms per trial; saturation p95 199-320 ms (queueing; in-app time 3-6 ms). 0 errors in 24,000
+requests over 3 trials.
 
 ## Scenario Center and Interview Mode
 
@@ -140,15 +159,17 @@ Design: [docs/SCENARIO_ENGINE.md](docs/SCENARIO_ENGINE.md). Run it: `make dev` �
 | ![Benchmark](docs/screenshots/benchmark-center.png) | ![Governance](docs/screenshots/governance.png) |
 | **Overview** | **Benchmark harness runs (category, history, CSV)** |
 | ![Overview](docs/screenshots/overview.png) | ![Benchmark runs](docs/screenshots/benchmark-runs.png) |
+| **Public demo: login with the real-vs-simulated disclosure** | **Public demo: visitor session, Live plane absent** |
+| ![Public demo login](docs/screenshots/public-demo-login.png) | ![Public demo scenarios](docs/screenshots/public-demo-scenarios.png) |
 
 ## Quick start (local, no paid services)
 
 Prerequisites: Python 3.12, Node 22, and optionally Docker.
 
 ```bash
-make setup          # venv + pinned deps + npm ci + DB migrate & seed (prints demo virtual keys once)
-make build          # production frontend build, served by the API
-make dev            # http://127.0.0.1:8000  -> choose a demo identity
+scripts/dev.sh      # Linux/macOS: pinned venv, dashboard build, seed, serve on http://127.0.0.1:8000
+# Windows PowerShell: .\scripts\dev.ps1   (written for PowerShell 5.1/7; not executed here - no Windows host)
+# or step by step: make setup && make build && make dev
 ```
 
 Frontend hot reload: run `make dev` in one terminal and `make web-dev` in another, then open http://localhost:5173.
@@ -156,7 +177,8 @@ Frontend hot reload: run `make dev` in one terminal and `make web-dev` in anothe
 ### Docker
 
 ```bash
-docker compose up --build                       # SQLite, single container, http://localhost:8000
+docker compose up --build                       # SQLite, single container, http://127.0.0.1:8000
+docker compose --profile public-demo up --build causalgate-public-demo   # profile B on 127.0.0.1:8002
 make docker-local-base                          # build without Docker Hub (local Ubuntu/Python + Node base images)
 docker compose --profile postgres up --build    # + PostgreSQL 16 / pgvector (app on :8001)
 docker compose --profile ollama up --build      # + local Ollama for real models and baseline C
@@ -170,7 +192,7 @@ The header switch moves between **Demo · simulation** (synthetic workspace, ide
 .venv/bin/causalgate auth issue-token sam.security --env live    # paste into Login → Live
 ```
 
-The server decides the environment from the verified credential. The React switch only chooses which stored session to send. For public deployments see [docs/DEPLOYMENT.md §0](docs/DEPLOYMENT.md#0-choosing-a-public-deployment-profile).
+The server decides the environment from the verified credential; the request body cannot move an execution to another plane. A disabled plane is never constructed. The token login is for operators behind an authenticating proxy - never expose it publicly. Profiles: [docs/DEPLOYMENT.md §0](docs/DEPLOYMENT.md#0-choose-a-profile).
 
 ### Demo script (5 minutes)
 
@@ -184,7 +206,7 @@ The server decides the environment from the verified credential. The React switc
 
 ## Security capabilities (implemented and tested)
 
-Canonical tool fingerprinting and drift quarantine · poisoning/shadowing detection · bounded recursive URL/Base64/hex/HTML/escape decoding · NFKC + invisible-character + homoglyph normalization · SSRF (decimal/hex/octal IPs, IPv4-mapped IPv6, rebinding domains, parser differentials, egress allowlists) · path traversal and sandboxing · shell injection · secret exfiltration · indirect prompt-injection scoring and response sanitization · default-deny tool policy with roles and denylists · per-run limits · JSON-Schema validation against *pinned* schemas · plan DAG conformance, prerequisites and argument binding · semantic-loop detection · independent single-use human approvals · pre-retrieval RAG authorization · PII/secret redaction in traces, cassettes and audit payloads · HMAC chain + Ed25519 checkpoints · Origin/Host validation and bearer auth on the MCP endpoint · protocol-version allowlist · strict Content-Security-Policy and security headers · production refuses to start without externally supplied keys · Demo/Live separation by verified credential (separate databases, secrets and key prefixes; disabled planes refuse their credentials) · scenario sandboxes with an egress guard and per-run isolation attestation · code-free, schema-validated scenario definitions.
+Canonical tool fingerprinting and drift quarantine · poisoning/shadowing detection · bounded recursive URL/Base64/hex/HTML/escape decoding · NFKC + invisible-character + homoglyph normalization · SSRF (decimal/hex/octal IPs, IPv4-mapped IPv6, rebinding domains, parser differentials, egress allowlists) · path traversal and sandboxing · shell injection · secret exfiltration · indirect prompt-injection scoring and response sanitization · default-deny tool policy with roles and denylists · per-run limits · JSON-Schema validation against *pinned* schemas · plan DAG conformance, prerequisites and argument binding · semantic-loop detection · independent single-use human approvals · pre-retrieval RAG authorization · PII/secret redaction in traces, cassettes and audit payloads · HMAC chain + Ed25519 checkpoints · Origin/Host validation and bearer auth on the MCP endpoint · protocol-version allowlist · strict Content-Security-Policy and security headers · production refuses to start without externally supplied keys · Demo/Live separation by verified credential (separate databases, secrets and key prefixes; disabled planes refuse their credentials) · scenario sandboxes with an egress guard and per-run isolation attestation · code-free, schema-validated scenario definitions · public-demo visitor isolation and quotas · single serving-process lease · production refuses weak or shared keys · request-body limit and hidden operational endpoints in production.
 
 The trust boundaries and known bypasses are documented in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
@@ -197,12 +219,13 @@ Python 3.12 · FastAPI · Pydantic v2 · SQLAlchemy 2 + Alembic · SQLite FTS5 /
 ```
 src/causalgate/   gateway/ mcp_gate/ agent/ rag/ governance/ recorder/ resolveops/ attacklab/ bench/ scenarios/ api/
                   observability/ security/ db/ environments.py
-web/              React dashboard (12 pages + Interview Mode), Playwright e2e (backend + static), Vercel config,
+web/              React dashboard (12 pages + Interview Mode), Playwright e2e (backend, static, cross-origin, public demo),
                   recorded static-demo data
-evals/            200-scenario dataset + latest benchmark outputs (JSON, CSV, Markdown, charts)
-scripts/          load_test.py, export_static_demo.py, build_local_base_images.sh, verify_container_stages.sh,
-                  package_release.py
-tests/            266 backend tests (unit, integration, protocol, HTTP, CLI, scenarios); also run on PostgreSQL
+evals/            regression (200) and frozen held-out (290) datasets, benchmark and evaluation-program outputs, load trials
+scripts/          dev.sh / dev.ps1, load_test.py, export_static_demo.py, verify_release.py, test_nginx_proxy.sh,
+                  test_container_profiles.sh, fetch_external_benchmarks.sh, package_release.py
+deploy/nginx/     edge configs: public demo (tested with real nginx), private operator template (SSO)
+tests/            312 backend tests (unit, integration, protocol, HTTP, CLI, scenarios, topology, operations)
 docs/             architecture, threat model, PRD, ADRs, governance mapping, rollout/ROI, deployment, testing,
                   benchmark report, limitations, interview guide, final reports
 k8s/  .github/    deployment manifests and CI
@@ -210,15 +233,20 @@ k8s/  .github/    deployment manifests and CI
 
 ## Documentation
 
-[Scenario engine](docs/SCENARIO_ENGINE.md) · [Architecture](docs/ARCHITECTURE.md) · [Threat model](docs/THREAT_MODEL.md) · [PRD](docs/AI_PRD.md) · [ADRs](docs/ARCHITECTURE_ADRS.md) · [Governance & MRM](docs/GOVERNANCE_MRM.md) · [Rollout & ROI](docs/FDE_ROLLOUT_ROI.md) · [Deployment](docs/DEPLOYMENT.md) · [Testing](docs/TESTING.md) · [Benchmark](docs/BENCHMARK_REPORT.md) · [Limitations](docs/LIMITATIONS.md) · [Interview guide](docs/INTERVIEW_GUIDE.md) · Reports: [test](docs/reports/TEST_REPORT.md), [security](docs/reports/SECURITY_REPORT.md), [completion](docs/reports/IMPLEMENTATION_COMPLETION_REPORT.md), [scenario engine delivery](docs/reports/SCENARIO_ENGINE_DELIVERY_REPORT.md)
+[Scenario engine](docs/SCENARIO_ENGINE.md) · [Architecture](docs/ARCHITECTURE.md) · [Threat model](docs/THREAT_MODEL.md) · [PRD](docs/AI_PRD.md) · [ADRs](docs/ARCHITECTURE_ADRS.md) · [Governance & MRM](docs/GOVERNANCE_MRM.md) · [Rollout & ROI](docs/FDE_ROLLOUT_ROI.md) · [Deployment](docs/DEPLOYMENT.md) · [Testing](docs/TESTING.md) · [Benchmark](docs/BENCHMARK_REPORT.md) · [Limitations](docs/LIMITATIONS.md) · [Interview guide](docs/INTERVIEW_GUIDE.md) · [Deployment checklist](docs/DEPLOYMENT_CHECKLIST.md) · [One-page architecture](docs/ONE_PAGE_ARCHITECTURE.md) · Reports: [final 360 audit](docs/reports/FINAL_360_AUDIT_REPORT.md), [test](docs/reports/TEST_REPORT.md), [security](docs/reports/SECURITY_REPORT.md), [supply chain](docs/reports/supply-chain/README.md), [completion](docs/reports/IMPLEMENTATION_COMPLETION_REPORT.md), [scenario engine delivery](docs/reports/SCENARIO_ENGINE_DELIVERY_REPORT.md)
 
 ## Limitations (short version)
 
-The default embedder is a deterministic hashing embedder; FastEmbed is optional. Regex/heuristic detectors can be evaded by novel phrasings. The HMAC chain is tamper-*evident*, not tamper-proof. Baseline C was not executed. The Docker image was built and run from locally bootstrapped base images, because Docker Hub was blocked; the official base images were not pulled here. The scenario baselines simulate a compromised agent deterministically and are labelled as such. No regulatory certification is claimed. Full list: [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+Held-out containment is 88.1%, not 100%: in-plan value manipulation and paraphrased/jittered loops get through, and the
+rule-based detectors generalise poorly. Exactly one serving process per deployment. Bearer tokens cannot be revoked
+individually. Demo authentication only (no OIDC/MFA). The audit chain is tamper-evident within a stated threat model,
+not tamper-proof. Baseline C and the LLM-based external benchmarks were not executed. Kubernetes manifests are
+schema-validated, not cluster-tested; Windows scripts were not executed. The Docker image was built from substitute base
+images. No certification is claimed. Full list: [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
 ## Roadmap
 
-OIDC/SAML SSO · OPA/Cedar policy export · KMS/HSM-backed signing · ANN index for large corpora · trained injection classifier alongside the rules · OpenTelemetry export · multi-tenant control plane with Postgres row-level security · streaming completions.
+OIDC/SAML SSO with per-session revocation · held-out set v2 by an independent author · in-plan value constraints · distributed scenario control (multi-replica) · OPA/Cedar policy export · KMS/HSM-backed signing · ANN index for large corpora · trained injection classifier alongside the rules · OpenTelemetry export · multi-tenant control plane with Postgres row-level security · streaming completions.
 
 ## License
 

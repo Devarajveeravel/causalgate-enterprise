@@ -35,6 +35,8 @@ jobs:
         run: CG_DATA_DIR=$(mktemp -d) causalgate attack-lab
       - name: Benchmark (200 scenarios)
         run: causalgate bench --no-judge --micro-iterations 2000
+      - name: Evaluation program (reduced sizes; full run is make eval-program)
+        run: causalgate eval-program --trials 1 --acl-combinations 1000 --tamper-trials 5 --out-dir /tmp/program
       - uses: actions/upload-artifact@v4
         with:
           name: benchmark-results
@@ -93,6 +95,10 @@ jobs:
       - run: python -m venv .venv && .venv/bin/pip install -e .
       - run: cd web && npm ci && npm run build && npx playwright install --with-deps chromium
       - run: cd web && PW_CHANNEL="" npx playwright test
+      - name: Cross-origin (Vercel frontend + separate backend) e2e
+        run: cd web && PW_CHANNEL="" npx playwright test -c playwright.crossorigin.config.ts
+      - name: Public demo e2e
+        run: cd web && npm run build && PW_CHANNEL="" npx playwright test -c playwright.publicdemo.config.ts
       - name: Static (Vercel) demo e2e
         run: cd web && npm run build:static && PW_CHANNEL="" npx playwright test -c playwright.static.config.ts
 
@@ -110,6 +116,8 @@ jobs:
           for i in $(seq 1 30); do curl -fs http://127.0.0.1:8000/health && break; sleep 2; done
           curl -fs http://127.0.0.1:8000/ready
           docker logs cg | tail -20
+      - name: Deployment profile checks (no keys, weak secrets, demo-only offline, public demo, operator, 2nd replica)
+        run: bash scripts/test_container_profiles.sh causalgate-enterprise:ci
       - name: Scenario engine smoke test (inside the container)
         run: |
           TOK=$(curl -fs -X POST http://127.0.0.1:8000/api/auth/demo-login -H 'content-type: application/json' \

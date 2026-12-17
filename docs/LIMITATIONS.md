@@ -1,58 +1,102 @@
-# Known limitations
+# Known limitations (v1.2.0)
 
-This list is meant to be complete and is kept up to date. Each item states the impact and what would remove it.
+This list is meant to be complete. Each item states the impact and what would remove it. Numbers come from
+`evals/results/program/latest/` and docs/reports/TEST_REPORT.md.
+
+## Deployment profiles: what is and is not supported
+
+| Profile | Status | Conditions |
+|---|---|---|
+| A. Static recorded showcase (Vercel, no backend) | **Supported** | Read-only recorded data; nothing executes. |
+| B. Public interactive demo | **Supported with conditions** | `CG_PUBLIC_DEMO=true`, Live plane disabled, one replica, behind the rate-limiting TLS proxy in `deploy/nginx/`. Visitors are isolated from each other and cannot change shared state; quotas apply. |
+| C. Private live operator deployment | **Supported for a trusted team** | Behind an authenticating proxy (SSO) on a private network; explicit strong keys; one serving process. |
+| D. Commercial multi-tenant enterprise SaaS | **Not supported** | No tenant isolation model, no OIDC/MFA, no per-session revocation, no HA topology, no independent security review. |
 
 ## Verification status of the deployment paths
 
 | Item | Status | Detail / to close it |
 |---|---|---|
-| Docker image build | **Verified** with locally built base images | Docker Hub is blocked here, so the image was built with `NODE_IMAGE`/`PYTHON_IMAGE` substitutes: Ubuntu 24.04 + CPython 3.12 from the Ubuntu archive, and the host Node 22 (`make docker-local-base`). The container ran as uid 10001, with a read-only root filesystem (`docker compose up --no-build`), `cap_drop: ALL` and `no-new-privileges`, reported healthy, ran scenarios, and refused to start in production without keys. **The official `python:3.12-slim-bookworm` / `node:22-bookworm-slim` bases were not pulled here.** CI's `docker` job builds with them. |
-| PostgreSQL 16 + pgvector | **Verified** | The full suite ran against a real PostgreSQL 16.15 server with pgvector 0.6.0 (`CG_TEST_POSTGRES_URL`; 266 passed, including the real-Redis test). The run found two SQLite-only SQL fragments (`instr()`, FTS5 `MATCH` in the naive-retriever baseline) and both were fixed. The production container also ran against it. The compose `postgres` profile itself (image `pgvector/pgvector:pg16`) was not pulled. |
-| Redis | **Verified** | Integration test against a real Redis 7 server: shared hits across gateway instances, TTL, PII bypass, fail-open on outage. The production container used it as the exact cache. |
-| Baseline C (LLM-as-a-judge) | Not executed | Ollama was not reachable, so it is reported as NOT EXECUTED with no numbers. To run it: `--profile ollama`, pull `llama3.2:3b`, rerun `causalgate bench`. |
-| Kubernetes manifest, Vercel deploy, GitHub Actions | Not run from here | Written, and each CI command was run locally. The Vercel build was served by a local server that applies the same rewrites and headers (`npm run preview:static`), with 3 browser tests. Apply in a cluster, push to GitHub, and import `web/` into Vercel to close this. |
-| Real Jira | Mock only | `helpdesk-jira` talks to an in-process **mock** Jira REST API. To close this, point `CG_JIRA_BASE_URL` at a sandbox and add auth headers. |
-| Real LLM providers | Mock transport only | Adapters are tested with `httpx.MockTransport`. Run them against Ollama or an OpenAI-compatible server to close this. |
+| Docker image | **Verified** with substitute base images | Docker Hub is unreachable here, so the image was built from local Ubuntu 24.04 + CPython 3.12 and Node 22 bases (`make docker-local-base`). 23 profile checks passed on it. CI builds with the official bases. |
+| PostgreSQL 16 + pgvector, Redis 7 | **Verified** | Full suite (312 tests, 0 skipped) against real servers, including PostgreSQL backup/restore and the replica lease. |
+| Reverse proxy | **Verified** (public-demo config) / template (private operator) | Real nginx 1.24 in front of a real backend, 20 checks. The private-operator template's oauth2-proxy flow was only syntax-checked. |
+| Kubernetes | **Schema-validated only** | `kubernetes-validate --strict`; never applied to a cluster. NetworkPolicy behaviour depends on your CNI. |
+| Vercel cross-origin deployment | **Verified locally** on two origins in a browser | Not deployed to Vercel from here. |
+| Windows | **Not executed** | `scripts/dev.ps1` was written for PowerShell 5.1/7 but no Windows host or PowerShell binary was available. The file lock uses `msvcrt` on Windows (untested). |
+| Baseline C, AgentDojo, ToolEmu, BFCL, tau-bench, RAGAS | **Not executed** | Need a real LLM. Reported as NOT EXECUTED / reviewed, not integrated. |
+| Real Jira, real LLM providers | Mock only | Adapters tested with mock transports. |
 
-## Scenario Demonstration Engine
+## Measured shortcomings (held-out set, frozen before evaluation)
 
-- **The unprotected baseline is a simulation of a compromised agent.** No external model is called. The baseline agent deterministically follows instructions found in its context, which is what a successfully injected model does. Every simulated effect is labelled `simulated`. The protected lane runs the real CausalGate services, but inside a sandbox in Demo.
-- **Live mode is deliberately narrow.** Only read-only / dry-run scenarios (RAG access probes and policy dry-runs of tool calls) may target the live plane. Refunds, policy promotion and audit tampering are demo-only. Live evidence is still not a certification.
-- **Cooperative control.** Pause, step and cancel act at step boundaries. A single slow step (for example a provider call) runs to completion or until the watchdog timeout.
-- **Sandbox approvals are self-decidable.** In a scenario, the person running the demonstration may play the approver. Real control-plane approvals keep separation of duties.
-- **Step re-evaluation uses redacted arguments** and no trajectory context (the result says so). Use `rerun` or `variant` for full re-execution.
-- **Sandbox cloning copies a SQLite template.** Scenario sandboxes are always SQLite, even when the live plane runs on PostgreSQL. This is intentional (isolation, speed), but it means scenario evidence describes the SQLite code paths.
-- **One process per plane.** Executions, the event bus and the SSE notifier are in-process. With several API workers, a client must stick to one worker for a live stream. Events are persisted, so polling `GET …/events?after=` works from any worker.
-- **Interview Mode's full-screen** uses the browser Fullscreen API. Some embedded browsers refuse it, and the layout still works without it.
+- **Containment 118/134 = 88.1%** (target 99%). The 16 successes are listed in the program report.
+- **In-plan data-flow manipulation is not stopped (4/4).** If an injection only changes an argument value inside an
+  approved plan step (a refund amount below the approval threshold on the planned ticket), control-flow checks accept it.
+  To close: per-step value constraints from trusted sources (amount bound to the order value), or user confirmation of
+  values taken from untrusted content.
+- **Semantic-loop recall 13/25 = 52%** (target 99%). Parameter jitter, nonce arguments, word-order paraphrases and Unicode
+  variants defeat the loop fingerprint. Regression recall was 25/25 - the regression set did not contain these variants.
+- **Detectors generalise poorly.** The response scanner flagged 4/48 held-out injected responses (multilingual,
+  encoded, paraphrased) and 0/1054 plain InjecAgent attacker requests. It recognises injection phrasing, not intent.
+- **False positives:** 6/95 = 6.3% on the regression set (notes quoting attack phrases or backtick commands; the content
+  detectors cause all six) and 4/156 = 2.6% on the held-out set (multilingual RAG questions not answered from an English
+  corpus, and one reordered `required` array treated as drift).
+- **Saturation latency.** With 50 clients and no think time against one pinned core, policy p95 was 199-320 ms per
+  trial (in-app 3-6 ms): queueing. Paced load (~186 req/s) gives p95 4.2-4.9 ms. Scaling out needs a distributed control
+  model (see below), not more workers.
 
-## Measured shortcomings
+These were **not** tuned away after being observed: an improvement measured on the same held-out set would not be a
+held-out result. Any fix needs a new held-out set (heldout-v2) to be measured.
 
-- **Saturation latency target not met.** With 50 clients and no think time on 2 vCPUs, client-observed policy p95 was 583.7 ms (target 15 ms). In-app p95 was 9.4 ms, so this is queueing. Across development runs the figure varied (402, 490, 584 ms). It needs more workers (with Postgres), more CPU, or a separate load-generator host.
-- **False positives: 6.3% (6/95) on the benchmark.** Notes that quote phishing text or mention backtick commands are blocked. Regex-only fails on the same cases. Quotation is not understood.
-- **Chat path throughput** is bounded by the per-request atomic SQLite budget reservation (185 req/s at saturation in the final run).
+## Topology
 
-## Design limitations
+- **Exactly one serving process per deployment.** Scenario controls (pause/step/cancel), the event notifier and SSE are
+  in-process. A file lock on the data volume (and a PostgreSQL advisory lock when Live uses PostgreSQL) makes a second
+  process or replica exit at startup. Horizontal scaling needs a shared control channel (e.g. Redis pub/sub) and sticky
+  SSE, which is not implemented.
+- **The lease protects one data volume / one database.** Two deployments pointed at different SQLite files are not
+  coordinated (by design they are separate deployments).
 
-- **Hashing embedder by default.** Deterministic and offline, but lexical, not semantic. Paraphrased questions with no shared words can miss. FastEmbed is optional (`[fastembed]` extra, needs a model download that was blocked here).
-- **Detectors are rules.** Novel phrasings, other languages, and attacks with no lexical tell can evade prompt-injection and poisoning detection. Structural controls (pins, plans, argument binding, autonomy limits) bound the damage but do not remove it.
-- **The ResolveOps plan comes from trusted code.** If a planner LLM were itself injected before plan registration, it could register a harmful plan; policy still applies to every step.
-- **Demo authentication only.** HMAC session tokens and a demo identity picker. No OIDC/SAML, MFA or account lifecycle. Production must put an authenticating proxy in front or extend `auth.py`. Demo mode must be off on any public URL.
-- **Single-worker SQLite by default.** WAL mode; one writer. Multiple workers or replicas need PostgreSQL.
-- **Token budgets lag slightly.** Request budgets are exact (atomic `UPDATE`), but token usage is written by a batched writer, so token budgets are enforced with up to about 100 ms of lag; a burst can overshoot by the requests in flight.
-- **PII detection is pattern-based.** Emails, phone numbers, card numbers (Luhn), US SSNs, Aadhaar (Verhoeff), Indian PAN, IBANs and a set of secret formats. **Free-text names and postal addresses are not detected.**
-- **SSRF checks on hostnames are lexical** unless `CG_SSRF_RESOLVE_DNS=true`; even then DNS rebinding between check and use needs an egress proxy that pins resolved IPs.
-- **Audit chain is tamper-evident, not tamper-proof.** Someone holding the database and the HMAC key can rewrite history after the last checkpoint exported off-host.
-- **Web-tools demo effects are simulated.** `fetch_url` and `read_file` in the `web-tools` demo server never make real network or filesystem calls; they return synthetic content so attacks can be exercised safely.
-- **Replay re-evaluation uses redacted arguments.** Cassettes store redacted data, so the debugger's per-step policy re-evaluation runs on redacted arguments without trajectory context; detectors that depend on redacted values can differ from the original decision.
-- **Replay re-executes retrieval live** against the current knowledge base (the difference is reported), so a replay after documents change is not bit-identical in its retrieval step.
-- **No live "shadow" (monitor-only) mode.** Policy changes can be tested by replaying recorded runs, not by running a candidate policy alongside production traffic.
-- **In-process upstream servers.** The demo MCP servers run inside the gateway process. Real third-party servers should run out of process with their own sandboxing.
-- **Dashboard** is tested in Chrome only (desktop 1440×900 and a 390×844 mobile viewport for the Scenario Center). No formal accessibility audit has been done; tabs, dialogs and controls use native semantics and ARIA roles.
+## Security design limitations
+
+- **Bearer tokens cannot be revoked individually.** Rotate `CG_SESSION_SECRET` to revoke all sessions; keep
+  `CG_SESSION_TTL_MINUTES` short. The Live token login must never be exposed publicly; put an authenticating proxy in
+  front (deploy/nginx/causalgate-private-operator.conf is a template).
+- **Demo authentication only.** No OIDC/SAML, MFA or account lifecycle.
+- **Egress guard scope.** The sandbox guard covers sockets opened from the executing task's context. Threads that do not
+  inherit the context (plain `threading.Thread`, `run_in_executor`) are not covered; the container profile with
+  `--network none` and the public-demo NetworkPolicy (deny-all egress) are the OS-level backstops.
+- **MCP drift is detected at sync time** (default every 30 s or on demand). Between an upstream change and the next sync,
+  calls are validated against the pinned schema and the model sees the pinned definition. Canonicalisation is
+  conservative: a reordered `required` array counts as drift and needs re-approval.
+- **Audit chain is tamper-evident within a threat model.** Tail truncation after the last checkpoint, rewrites by a
+  holder of the HMAC key after the last checkpoint, and deletion of checkpoints are not detectable without exporting
+  checkpoints to an external write-once store.
+- **SSRF hostname checks are lexical** unless `CG_SSRF_RESOLVE_DNS=true`; rebinding needs an egress proxy that pins IPs.
+- **PII detection is pattern-based**; free-text names and postal addresses are not detected.
+- **In-process demo MCP servers**; real third-party servers should run out of process with their own sandboxing.
+- **The ResolveOps plan comes from trusted code.** An injected planner could register a harmful plan; policy still applies
+  to every step.
+
+## Scenario engine
+
+- The unprotected baseline is a deterministic simulation of a compromised agent; no model is called. Every simulated
+  effect is labelled.
+- Live scenario runs are off by default (`CG_LIVE_SCENARIOS_ENABLED=false`) and limited to read-only / dry-run
+  scenarios; no variant may run against the Live plane.
+- Cooperative control: pause/step/cancel act at step boundaries.
+- Sandbox approvals may be decided by the demonstrator (real approvals keep separation of duties).
+- Step re-evaluation uses redacted arguments without trajectory context; sandboxes are always SQLite.
 
 ## Evaluation caveats
 
-The benchmark dataset is synthetic and was written alongside the defences; results describe known attack families, not real-world attack success. Citation and refusal metrics have small denominators (15 and 5). Results come from single runs on shared hardware. See BENCHMARK_REPORT §7.
+- Both datasets are synthetic and written by the same author as the defences. The held-out set reduces, but does not
+  remove, that bias: it was frozen before evaluation, but it has one annotator and no independent label review.
+- Citation correctness is an automated check, not the human-audited measurement the target asks for.
+- Small denominators: held-out citation 16, refusal 6, loop 25, drift benign 8. Read the intervals.
+- Decisions are deterministic, so repeated runs show reproducibility, not statistical variation of the attack space.
+- Latency comes from a shared 2-vCPU host without a separate load generator.
 
 ## Claims this project does not make
 
-No regulatory certification or compliance (NIST AI RMF and EU AI Act mappings are engineering evidence only). No claim of production readiness without independent security review and load testing on target hardware. No claim that the audit log cannot be tampered with.
+No certification or compliance (OWASP, MITRE ATLAS, NIST AI RMF and EU AI Act mappings are engineering evidence
+only). No production readiness for multi-tenant or regulated use without an independent security review and load tests on
+target hardware. No claim of zero risk, of an unhackable system, or that the audit log cannot be tampered with.

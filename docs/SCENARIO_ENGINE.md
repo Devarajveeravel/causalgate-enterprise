@@ -19,16 +19,18 @@ This document covers the design. Run instructions are in the [README](../README.
 **Enforcement is on the server.** The frontend switch only chooses which stored session to present. In the backend:
 
 - `get_container()` resolves the plane from the **verified credential**, not from a header. The `X-CausalGate-Environment` header is used only for unauthenticated public endpoints.
+- **The credential, not the request body, chooses the plane of an execution.** `execute` uses the body's `environment` only if it equals the credential's plane; every control path (pause, resume, cancel, reset, approval, replay, evidence, stream) checks `_authorize_plane`, and an execution from another plane is answered with 404 (`ENVIRONMENT_MISMATCH` 403 where the plane is named explicitly). Replays keep the original execution's plane.
+- **A disabled plane is never constructed.** With `CG_LIVE_ENVIRONMENT_ENABLED=false` the live container is not created, started, seeded or connected, and no background task runs for it; a live credential is refused, never re-routed. `/api/environment` reports only `enabled: false`.
 - The live plane rejects every token with `auth=demo`. A demo token cannot be replayed against live, because each environment has its own signing secret.
 - Virtual keys carry environment prefixes (`cgk_` live, `cgk_demo_`, `cgk_sbx_`), and a gateway rejects a key that has a foreign prefix.
 - `/mcp` is routed per credential by `EnvironmentMcpDispatcher`.
 - `POST /api/environment/switch` requires `confirm=true` and is audited. It **never mints a token**: switching to Live requires an operator session that was issued outside the browser.
-- A live scenario run requires all of the following: a live operator session on the live plane, permission `scenarios:run_live`, `settings.live_scenarios_enabled`, a definition that lists `live`, and a handler marked `live_safe`. State-changing scenarios (refunds, policy promotion, audit tampering) are demo-only, and the API returns `LIVE_UNSUPPORTED`.
+- A live scenario run requires all of the following: a live operator session on the live plane, permission `scenarios:run_live`, `CG_LIVE_SCENARIOS_ENABLED=true` (**off by default** since 1.2.0), a definition that lists `live`, and a handler marked `live_safe`. State-changing scenarios (refunds, policy promotion, audit tampering) are demo-only, and the API returns `LIVE_UNSUPPORTED`. **No replay variant may run against the live plane** (`LIVE_VARIANT_FORBIDDEN`): variants are applied only inside sandboxes, and `_apply_variant` fails closed elsewhere.
 - There is no silent fallback in either direction. A live request that cannot be honoured fails with a reason code. It never degrades to demo, and a live provider never degrades to a mock.
 
 ### Sandboxes
 
-Every execution gets fresh sandbox containers (environment `sandbox`). They are cloned in about 40 ms from a seeded template database built once per process (about 0.6 s). Sandboxes are created with `simulation_settings()`, which passes **every** sensitive field explicitly with `_env_file=None`. So a production `.env` (database URL, Redis URL, Jira URL, provider keys) cannot leak into a sandbox. Inside a sandbox, an **egress guard** (a ContextVar plus patched `socket.connect`/`connect_ex`/`getaddrinfo`) refuses every non-loopback connection.
+Every execution gets fresh sandbox containers (environment `sandbox`). They are cloned in about 40 ms from a seeded template database built once per process (about 0.6 s). Sandboxes are created with `simulation_settings()`, which passes **every** sensitive field explicitly with `_env_file=None`. So a production `.env` (database URL, Redis URL, Jira URL, provider keys) cannot leak into a sandbox. Inside a sandbox, an **egress guard** refuses every network connection: a ContextVar holds the execution's policy, and `socket.connect`, `connect_ex`, `sendto`, `sendmsg` (UDP), `getaddrinfo`, `gethostbyname[_ex]`, `gethostbyaddr` and `getnameinfo` are patched. There is no implicit loopback or `bytes`-host bypass, and UNIX sockets are refused. The only allowlist entries are exact endpoints (the local Ollama judge during an opted-in benchmark run). **Limit:** threads that do not inherit the context (plain threads, `run_in_executor`) are not covered; use `--network none` or a deny-all NetworkPolicy as the OS-level backstop.
 
 Before a lane runs, `attest_isolation()` checks the sandbox and records the result in the execution and the evidence:
 
@@ -38,7 +40,8 @@ Before a lane runs, `attest_isolation()` checks the sandbox and records the resu
 | `model_providers` | Mock only |
 | `ticket_connectors` | No Jira URL; in-process connectors only |
 | `cache_backend` | No Redis |
-| `dns_resolution` | A lookup of a public name is refused by the egress guard |
+| `network_egress_guard` | Real probes inside the guard - DNS lookup, TCP to a public address, TCP to loopback, UDP `sendto`, a UNIX socket - are all refused before the system call |
+| `policy_dns_lookups` | The policy engine performs no DNS resolution (`CG_SSRF_RESOLVE_DNS=false` in sandboxes) |
 | `environment_label` | Container environment is `sandbox`/`demo` |
 | `credentials` (vs. live) | Signing secrets differ from the live plane |
 | `separate_database` (vs. live) | Different database URL from the live plane |
@@ -155,9 +158,33 @@ The body is redacted *before* hashing. The notice states that it is simulation (
 | Mode | What happens |
 |---|---|
 | `rerun` | New execution, same definition snapshot, fresh sandboxes; every step is re-executed. |
-| `variant` | As `rerun`, with a replay variant's policy patch promoted inside the sandbox. |
+| `variant` | As `rerun`, with a replay variant's policy patch promoted inside the sandbox. Only `tool_permission` variants exist (prompt variants were removed in 1.2.0 because they were accepted but never applied). Refused for live executions. |
 | `reevaluate` | Recorded protected-lane tool decisions before step N are shown as *recorded*; from step N they are *re-evaluated* now (optionally under the variant). Tool outputs are never re-executed. The limitation is stated in the result. |
 | `timetravel` | ResolveOps scenarios only: the existing cassette `ReplayService` replays the recorded run offline under a variant and produces a step-aligned diff. |
+
+### Public demo mode (`CG_PUBLIC_DEMO=true`)
+
+For profile B (docs/DEPLOYMENT.md). Requires the Live plane to be disabled.
+
+- Each demo login gets a **visitor id** (`vis` claim, 16 hex). The demo administrator is neither offered nor accepted;
+  tokens without a visitor id are rejected.
+- Executions, favourites, recent results and benchmark runs are owned by `user~visitor`; another visitor - even with the
+  same demo identity - gets 404 for them and cannot pause, cancel, approve, replay or stream them.
+- The shared workspace is **read-only** for visitors: only scenario execution and control, benchmark runs and dry runs
+  (`/api/rag/query`, `/api/mcp/evaluate`, `/api/mcp/inspect-definition`, `/api/mcp/scan-response`,
+  `/api/plans/validate`) are allowed; every other write is 403 "read-only public demo". Dry runs write no events.
+- The MCP gateway is refused for the public demo. Quotas: `CG_PUBLIC_DEMO_EXECUTIONS_PER_HOUR` (30),
+  `CG_PUBLIC_DEMO_BENCHMARK_RUNS_PER_HOUR` (3), `CG_PUBLIC_DEMO_CONCURRENT_PER_VISITOR` (1) - `VISITOR_QUOTA` /
+  `VISITOR_BUSY`.
+- The dashboard shows a public-demo banner, hides the environment switch and the Live login tab, and shows the
+  "what is real and what is simulated" disclosure on the login and scenario pages.
+
+### One serving process
+
+Executions, the event notifier and SSE are in-process, so a deployment runs exactly one API process. A lease taken at
+startup (file lock on the data volume; PostgreSQL advisory lock when the Live plane uses PostgreSQL) makes a second
+process or replica exit with a clear message instead of splitting control. Events are persisted, so
+`GET .../events?after=` is always consistent.
 
 ## 4. Benchmark integration
 

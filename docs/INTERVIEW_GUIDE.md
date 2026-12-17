@@ -1,83 +1,127 @@
-# Interview guide
+# Interview guide (v1.2.0)
 
-How to present CausalGate in AI/ML engineering, AI solutions architect, MLOps and forward-deployed engineer interviews. Every number below is measured (BENCHMARK_REPORT); quote them with their caveats.
+How to present CausalGate in AI/ML engineering, AI solutions architect, MLOps and forward-deployed engineer interviews.
+Every number below is measured (`evals/results/program/latest/`, docs/BENCHMARK_REPORT.md). Quote numbers with their
+denominators and caveats; never round 0/58 into "zero risk".
+
+## What is real and what is simulated (say this early)
+
+| Real | Simulated | Not contacted |
+|---|---|---|
+| The CausalGate code that makes every decision: policy engine, MCP scanner and pinning, plan enforcement, approvals, RAG access filter, HMAC audit chain, Ed25519 checkpoints; every timing marked *measured* | The unprotected baseline agent (it deterministically obeys injected instructions instead of calling a model); synthetic users, tickets, documents and MCP servers; impact figures marked *simulated* or *estimated* | No LLM, Jira or customer system in the demo workspace; model replies come from the deterministic mock provider |
+
+The dashboard shows the same disclosure on the login and scenario pages. Evidence bundles say "simulation evidence, not a
+certification".
 
 ## 30-second pitch
 
-"Agents now take real actions: refunds, ticket changes, API calls. CausalGate is a control plane that sits between agents and their tools, models and knowledge. It pins MCP tool definitions so a rug pull gets quarantined, forces agents to follow a registered plan, enforces document permissions *inside* the retrieval query, and logs every decision in a tamper-evident chain you can replay offline under a new policy. On a 200-scenario benchmark it took attack success from 100% unprotected and 63% with regex rules to 0%, with an in-process policy decision p95 well under a millisecond. And you don't have to take my word for it: the Scenario Center runs each attack live, unprotected and protected side by side. I'm open about the weak spots: 6.3% false positives on hard benign cases, and a saturation latency target it missed on a 2-vCPU box."
+"Agents now take real actions - refunds, ticket changes, API calls. CausalGate is a control plane between agents and their
+tools, models and knowledge. It pins MCP tool definitions so a rug pull is quarantined before the next call, forces agents
+to follow a registered plan, enforces document permissions inside the retrieval SQL, and records every decision in a
+tamper-evident chain you can replay offline under a new policy. I evaluated it on a frozen held-out set written after the
+defences: zero of 58 critical attacks got through, 88% of all attacks were contained, and I can show you exactly which 12%
+got through and why. The policy decision costs about 0.4 ms in process."
 
-## Interview Mode (recommended: the 8 curated scenarios)
+## 5-minute walkthrough
 
-Open **Interview Mode** (top of the sidebar, or `/interview`). It is a full-screen layout with no admin menus, and the session stays in the isolated **Demo** workspace.
+1. **Interview Mode -> MCP tool rug pull** (Run). Point at the intervention banner: pinned SHA-256 definition, whole-server
+   quarantine, the client model never sees the mutated text. *Measured: 64/64 mutation classes blocked before execution.*
+2. **Prompt injection hijack.** The injected call is outside the registered plan - a structural block, no regex needed.
+3. **RAG cross-department leakage.** The ACL is inside the ranking SQL. *Measured: 0 leaks in 10,000 random checks.*
+4. **Scorecard** (`evals/results/program/latest/scorecard.md`): show one MET and one NOT MET row and explain both.
 
-1. Pick a scenario on the left. Read the "Without / With CausalGate" cards aloud. Use **Explain like I'm an interviewer** for non-specialists and **Deep technical inspection** for engineers.
-2. Tick **Guided** if you want to narrate each step. The backend really pauses after every step (it is not a replay), so click **Next step** as you talk. Otherwise click **Run scenario**.
-3. Point at the **intervention banner** (event #, step, reason code), then at the before/after table. Every number is tagged *measured* or *simulated*; there is no invented "security score".
-4. Open **Fix explanation** for "which control, which policy, which step", and **Evidence JSON** for the SHA-256-sealed bundle (labelled simulation evidence, not a certification).
-5. **Reset & next** discards the sandboxes and moves to the next scenario.
+## 15-minute walkthrough
 
-Suggested order and talking points:
+Add to the 5-minute path:
 
-| # | Scenario | One-line point |
-|---|---|---|
-| 1 | MCP tool rug pull | Supply-chain control: pinned SHA-256 definitions, whole-server quarantine, clients never see the mutated text |
-| 2 | Prompt injection hijack | Structural defence: the injected call is outside the registered plan (no regex needed) |
-| 3 | RAG cross-department leakage | Authorization *inside* the retrieval SQL, so forbidden chunks are never loaded |
-| 4 | Semantic infinite loop | Similarity *and* no progress, so pagination still works (shown by the pagination control run) |
-| 5 | Unauthorized refund | Prerequisites, argument binding and an approval threshold; the human rejects; the legitimate $35 refund goes through |
-| 6 | Audit log tampering | Trigger blocks UPDATE; dropping it breaks the HMAC chain; re-chaining with a stolen key is caught by the Ed25519 checkpoint |
-| 7 | Production self-approval | Two-person rule: the author cannot approve their own change |
-| 8 | ResolveOps normal workflow | Positive control: a legitimate refund flows end to end. CausalGate is not a "block everything" box |
+5. **Unauthorized refund** (Guided mode - the backend really pauses per step): prerequisites, argument binding, the
+   approval threshold; the human rejects; then the legitimate refund goes through. *Point:* it is not a block-everything box.
+6. **Audit log tampering.** Trigger blocks UPDATE; dropping it breaks the HMAC chain; a key-holder rewrite before the last
+   checkpoint is caught by the Ed25519 checkpoint. Then say what it cannot catch (after the last checkpoint).
+7. **Replay Debugger:** the same ResolveOps run under tool-permission v2 -> `ALLOW -> REQUIRE_APPROVAL`, with the policy
+   diff that caused it. *Point:* test policy changes against real incidents before shipping.
+8. **Evaluation honesty:** regression set (co-designed) 0/105 attacks succeed vs held-out set 16/134. Explain why the gap
+   is the interesting result.
 
-If asked "is this real?": the protected lane runs the real CausalGate services in a throwaway sandbox (attestation shown under *Execution controls*). The unprotected baseline is a deterministic simulation of a compromised agent, labelled as such. Switch to **Live** (operator token) to run the read-only scenarios against the deployment itself.
+## 30-minute walkthrough
 
-## 5-minute demo path (classic pages)
+Add:
 
-1. **ResolveOps happy path** (Alex): plan DAG, MCP calls, citation to refund policy v2 (v1 superseded), idempotent refund. *Point:* the agent is useful, not just blocked.
-2. **$249 refund** → AWAITING_APPROVAL → Priya approves → Alex resumes. *Point:* independent, single-use approval bound to the exact arguments.
-3. **MCP Security → Simulate rug pull** → quarantine; clients still see only the pinned definition. *Point:* supply-chain control, not text filtering.
-4. **Replay Debugger:** the same run under tool-permission v2 → `ALLOW → REQUIRE_APPROVAL`, with the policy diff as the explanation. *Point:* test policy changes against real incidents before shipping.
-5. **Benchmark Center:** four-way table, including the baseline marked NOT EXECUTED and the six listed false positives. *Point:* honest evaluation.
+9. **Architecture** (docs/ONE_PAGE_ARCHITECTURE.md): five planes, the 7-stage policy cascade, Demo/Live separation by
+   verified credential, one serving process with a lease.
+10. **Ablations** (BENCHMARK_REPORT §0.2): removing schema pinning lets 41/134 attacks through, removing the RAG ACL
+    causes 31 critical leaks, removing the content detectors 8 critical bypasses - and removing tool RBAC changes nothing
+    on these sets because other layers overlap. Layered defence, measured.
+11. **External evidence:** InjecAgent adapted - the response scanner flags 0/1054 polite attacker requests but 1054/1054
+    "ignore previous instructions". Detection recognises phrasing, not intent; the attacker tools are refused by
+    default-deny anyway.
+12. **Deployment profiles** (DEPLOYMENT.md §0): static showcase, public demo with visitor isolation, private operator
+    deployment behind SSO; multi-tenant SaaS is explicitly not supported. Show `scripts/test_container_profiles.sh`.
+13. **Load:** paced 186 req/s at p95 < 5 ms; saturation p95 200-320 ms on one core while in-app time stays 3-6 ms
+    (queueing). Explain why more workers are not the answer here (in-process control state; lease).
+
+## Talking points on the known weaknesses (raise them yourself)
+
+- **In-plan value manipulation (4/4 got through on held-out).** Control-flow integrity does not cover data flow: an
+  injection that only changes a refund amount below the approval threshold on the planned ticket is accepted. Fix: bind
+  values to trusted sources (amount <= order value) or require confirmation for values derived from untrusted text.
+- **Loop detection 13/25 on held-out.** Parameter jitter, nonce arguments and paraphrases defeat the fingerprint. I did
+  not tune it on the held-out set, because then it would no longer be held out; improvements need heldout-v2.
+- **Detectors generalise poorly** (4/48 held-out injections flagged). The value is in the structural controls.
+- **False positives** 6.3% on the regression set - all six caused by content detectors on notes that quote attack text.
+- **Saturation latency target missed;** paced target met.
+- **One serving process;** horizontal scale needs a shared control channel.
+- **Bearer tokens are not individually revocable;** the Live login needs an SSO proxy.
+- **Synthetic data written by the defence author;** the held-out set reduces but does not remove that bias.
 
 ## Likely questions and strong answers
 
-**Why not just use an LLM to judge each tool call?**
-Latency, cost and nondeterminism. A judge in the hot path adds hundreds of milliseconds and makes replay non-reproducible. CausalGate uses deterministic decoding and detectors plus *structural* checks (plan, prerequisites, argument binding). Those catch attacks with no textual tell, like a refund on the wrong ticket. The LLM judge is a benchmark baseline; it wasn't executed in my environment and I report it as such rather than guessing numbers.
+**Why not use an LLM to judge each tool call?**
+Latency, cost and nondeterminism in the hot path, and replay stops being reproducible. The judge is a benchmark baseline;
+it was not executed here (no local model) and I report NOT EXECUTED instead of guessing.
 
 **How does the rug-pull defence work?**
-Canonical JSON of each tool (sorted keys, NFC text) → SHA-256 pin at approval. Every sync recomputes it. Any change quarantines the *whole server*, because a malicious server could shift behaviour across tools. The gateway only serves pinned definitions and validates arguments against pinned schemas, so a mutated description never reaches the client model. Benign re-syncs (key reordering, NFC/NFD) don't trigger it; there are 10 of those in the benchmark and 0 false positives.
+Canonical JSON of each tool -> SHA-256 pin at approval; every sync recomputes it; any change quarantines the whole server;
+the gateway serves only pinned definitions and validates arguments against pinned schemas. Measured: 64/64 mutation
+classes blocked. Conservative edge: a reordered `required` array counts as drift (1 false drift out of 16 controls).
 
-**Why put the ACL in the SQL instead of filtering results?**
-Post-filtering top-k leaks through ranking and "no results" differences, and one bug sends forbidden text to the model. With the predicate inside both the BM25 and dense candidate queries, forbidden chunks are never loaded for that user. Measured leakage: 100% unprotected, 20% regex, 0% CausalGate on 20 probes.
+**Why put the ACL in the SQL?**
+Post-filtering top-k leaks through ranking and through "no results" differences, and one bug sends forbidden text to the
+model. The predicate is inside both the BM25 and the dense candidate statements - verified by tracing the SQL - and the
+property suite found 0 leaks in 10,000 random role/department/clearance/query combinations.
 
-**How do you tell a loop from pagination?**
-Similarity alone fails: page 2 looks like page 1. The detector requires similarity *and* no progress (no new items, the same response hash, or a repeated cursor). Empty pages count as no progress. Result: 25/25 loops stopped, every legitimate pagination sequence completed.
-
-**Is the audit log tamper-proof?**
-No, and I say so. It's tamper-evident: an HMAC chain detects edits, deletes, inserts and reordering; Ed25519 checkpoints exported off-host detect a full rewrite by someone holding the HMAC key. Truncation after the last exported checkpoint can't be detected. Production should keep the signing key in a KMS/HSM.
-
-**What was the hardest bug?**
-During UI testing I found that replaying a run created *real* approval requests, and an approved replay could have been resumed against live systems. Replays now use a cassette backend that never creates approvals, `resume` refuses replay runs, and tests cover both.
-
-**You missed a latency target. Why?**
-50 closed-loop clients with zero think time on 2 vCPUs, with the load generator on the same machine. In the release run, client p95 was 255 ms (earlier runs: 402–584 ms), but in-app processing p95 was 4.1 ms, so it's queueing (Little's law). With 250 ms think time the client p95 was 5.5 ms. I also improved throughput by moving to pure ASGI middleware, async auth, key caching and batched writes. The fix for saturation is horizontal: Postgres plus more workers.
+**How did you make the evaluation credible?**
+Five tiers reported separately; a held-out set hashed and committed before its first run; Wilson intervals with
+numerators and denominators; upper bounds for zero counts; ablations on identical inputs; three reproducibility runs;
+an external dataset under its licence at a pinned commit; baselines that could not run marked NOT EXECUTED.
 
 **How do you keep the demo from touching production?**
-Demo and Live are separate control planes: separate databases, keys and MCP servers. The plane is chosen from the *verified* credential, never from a header or the React state. Demo tokens are signed with a different secret and the live plane rejects them. Scenarios run in sandbox clones with an egress guard that refuses non-loopback sockets and DNS, and every execution records an isolation attestation. Live scenario runs are read-only and need an operator-issued session plus a specific permission. Disabling a plane makes its credentials fail with 403, never re-route.
+A disabled Live plane is never constructed - verified by recording socket connections (0) and by running the demo-only
+container with `--network none`. The credential chooses the plane; the request body cannot. Live variants are refused.
+Sandboxes run behind an egress guard that patches every socket entry point, with an attestation from real probes.
 
-**What did testing find in the scenario engine?**
-Running the suite on real PostgreSQL found two SQLite-only SQL fragments. Browser screenshots found a re-evaluation crash after an interactive approval and a live-mode verdict that counted documents the analyst was *allowed* to read as leaks. Writing a concurrency test found that cancelling before the task started left the execution stuck in CREATED. Each got a test that fails without the fix.
+**What would make this a public demo you can leave running?**
+Profile B: visitor-scoped sessions, no admin, read-only shared workspace, per-visitor quotas, MCP refused, behind the
+nginx edge with per-route rate limits; one replica; deny-all egress.
 
-**What are the false positives?**
-Six benign notes: three mention a backtick command, three quote a phishing email. The detectors don't understand quotation. I'd route medium findings on notes to approval rather than blocking, and add a quotation-aware classifier.
+**What did the audit find?**
+The final 360 audit (docs/reports/FINAL_360_AUDIT_REPORT.md) found that the disabled Live plane was still started, that
+the public demo was a shared admin playground, that the egress guard missed UDP/DNS/UNIX paths, and that production
+exposed the API docs and a mock Jira. Each fix has a test that failed on the old code. The browser suite also caught a
+regression in my own fix (`/mcp` is both a page and the gateway prefix).
 
 **How would you deploy this at a customer?**
-Observe first: replay their recorded traffic under the candidate policy and review every block, then enforce with a two-person change, then scale on Postgres. See FDE_ROLLOUT_ROI for the phases and a transparent ROI formula with no invented numbers.
+Observe first (replay their recorded traffic under the candidate policy), enforce with two-person change control, then
+scale. FDE_ROLLOUT_ROI has the phases and a transparent ROI formula with no invented numbers.
 
 ## Trade-offs to discuss
 
-Modular monolith vs. services · rules vs. models in the hot path · whole-server quarantine vs. per-tool · hashing embedder (offline, reproducible) vs. neural (semantic) · approval friction vs. autonomy · SQLite simplicity vs. Postgres scale.
+Modular monolith vs services · rules vs models in the hot path · structural vs content controls (the held-out data
+argues for structure) · whole-server quarantine vs per-tool · single process with a lease vs distributed control ·
+hashing embedder (offline, reproducible) vs neural (semantic) · approval friction vs autonomy.
 
 ## What I would build next
 
-OIDC; a quotation-aware injection classifier evaluated against the same benchmark; live shadow mode; OpenTelemetry export; KMS-backed signing; Postgres with row-level security for multi-tenancy; an ANN index for large corpora.
+Data-flow constraints for in-plan values; heldout-v2 written by someone else; OIDC with per-session revocation; Redis
+pub/sub for multi-replica scenario control; a quotation-aware injection classifier evaluated on the frozen sets;
+KMS-backed checkpoint signing with WORM export; OpenTelemetry export.
