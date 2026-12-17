@@ -76,6 +76,8 @@ class Principal:
     environment: str = "live"  # demo | live | sandbox - which control plane issued the session
     auth_method: str = "operator"  # demo (identity picker) | operator (CLI / SSO-issued)
     visitor: str | None = None  # public-demo visitor session id: isolates executions between anonymous visitors
+    session_id: str | None = None  # the token's jti (None for internal short-lived tokens)
+    mfa: bool = False  # the session was established with multi-factor authentication (OIDC amr/acr)
 
     def can(self, permission: str) -> bool:
         return "*" in self.permissions or permission in self.permissions
@@ -112,6 +114,8 @@ class Principal:
             "environment": self.environment,
             "auth_method": self.auth_method,
             "public_demo_visitor": self.visitor is not None,
+            "session_id": self.session_id,
+            "mfa": self.mfa,
         }
 
 
@@ -142,18 +146,31 @@ class TokenService:
         self.environment = environment
 
     def issue(
-        self, user_id: str, ttl_seconds: int | None = None, auth: str = "operator", visitor: str | None = None
+        self,
+        user_id: str,
+        ttl_seconds: int | None = None,
+        auth: str = "operator",
+        visitor: str | None = None,
+        *,
+        jti: str | None = None,
+        mfa: bool = False,
     ) -> str:
-        now = int(time.time())
+        now_ms = int(time.time() * 1000)
+        now = now_ms // 1000
         claims: dict[str, Any] = {
             "sub": user_id,
             "iat": now,
+            "iatm": now_ms,  # millisecond issue time: precise "sign out everywhere" cutoffs
             "exp": now + (ttl_seconds or self._ttl),
             "env": self.environment,
             "auth": auth,
         }
         if visitor:
             claims["vis"] = visitor
+        if jti:
+            claims["jti"] = jti
+        if mfa:
+            claims["mfa"] = True
         body = _b64(json.dumps(claims).encode())
         sig = _b64(hmac.new(self._secret, f"{self.PREFIX}.{body}".encode(), hashlib.sha256).digest())
         return f"{self.PREFIX}.{body}.{sig}"
@@ -231,6 +248,11 @@ def principal_from_token(container: Container, token: str | None) -> Principal |
     visitor = claims.get("vis")
     if visitor is not None and (not isinstance(visitor, str) or not re.fullmatch(r"[0-9a-f]{16,32}", visitor)):
         return None
+    sessions = getattr(container, "sessions", None)
+    if sessions is not None and not sessions.allows(claims):
+        return None  # revoked session, or issued before the user's "sign out everywhere" cutoff
+    jti = claims.get("jti") if isinstance(claims.get("jti"), str) else None
+    mfa = claims.get("mfa") is True
     cache_key = f"{user_id}|{auth_method}"
     cached = container.principal_cache.get(cache_key)
     if cached is None:
@@ -243,10 +265,10 @@ def principal_from_token(container: Container, token: str | None) -> Principal |
     if visitor is None:
         if container.settings.public_demo and container.environment == "demo":
             return None  # a public demo only accepts visitor-scoped sessions
-        return cached
+        return dataclasses.replace(cached, session_id=jti, mfa=mfa) if (jti or mfa) else cached
     if not container.settings.public_demo or cached.can("*"):
         return None  # visitor sessions exist only on a public demo plane, and never for administrators
-    return dataclasses.replace(cached, visitor=visitor)
+    return dataclasses.replace(cached, visitor=visitor, session_id=jti, mfa=mfa)
 
 
 def bearer_token(request: Request) -> str | None:
@@ -272,6 +294,7 @@ _VISITOR_WRITES = tuple(
         r"^/api/mcp/inspect-definition$",
         r"^/api/mcp/scan-response$",
         r"^/api/plans/validate$",
+        r"^/api/auth/logout$",
     )
 )
 
@@ -296,10 +319,26 @@ async def get_principal(request: Request, container: Container = Depends(get_con
     return p
 
 
+# Decisions that release a held action. With CG_APPROVALS_REQUIRE_MFA they need a session established with MFA.
+MFA_PERMISSIONS = frozenset({"approvals:decide", "governance:approve"})
+
+
 def require(permission: str):
-    async def _dep(principal: Principal = Depends(get_principal)) -> Principal:
+    async def _dep(
+        principal: Principal = Depends(get_principal), container: Container = Depends(get_container)
+    ) -> Principal:
         if not principal.can(permission):
             raise HTTPException(status.HTTP_403_FORBIDDEN, detail=f"Permission '{permission}' required")
+        if (
+            permission in MFA_PERMISSIONS
+            and container.settings.approvals_require_mfa
+            and container.environment == "live"
+            and not principal.mfa
+        ):
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                detail=f"'{permission}' requires a session established with multi-factor authentication",
+            )
         return principal
 
     return _dep

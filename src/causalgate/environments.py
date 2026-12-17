@@ -297,6 +297,11 @@ def simulation_settings(base: Settings, data_dir: Path) -> Settings:
         public_demo_benchmark_runs_per_hour=base.public_demo_benchmark_runs_per_hour,
         public_demo_concurrent_per_visitor=base.public_demo_concurrent_per_visitor,
         max_request_bytes=base.max_request_bytes,
+        # Simulation planes always anchor into their own workspace, so the demo shows external anchoring end to end.
+        audit_anchor_dir=data_dir / "anchors",
+        audit_anchor_interval_s=base.audit_anchor_interval_s,
+        revocation_refresh_seconds=base.revocation_refresh_seconds,
+        distributed_control=base.distributed_control,
     )
 
 
@@ -503,6 +508,16 @@ class EnvironmentManager:
             raise ValueError(
                 "CG_PUBLIC_DEMO=true needs the demo environment on and CG_LIVE_ENVIRONMENT_ENABLED=false "
                 "(a public deployment must not expose a live plane)"
+            )
+        if any((settings.oidc_issuer, settings.oidc_client_id, settings.oidc_redirect_uri)):
+            from causalgate.oidc import OidcClient
+
+            problems = OidcClient(settings).config_problems()
+            if problems:  # fail closed: a half-configured or plain-http SSO must not start
+                raise ValueError("invalid OIDC configuration: " + "; ".join(problems))
+        if settings.approvals_require_mfa and not settings.oidc_issuer:
+            raise ValueError(
+                "CG_APPROVALS_REQUIRE_MFA=true needs OIDC single sign-on (MFA is asserted by the IdP)"
             )
         if not demo_enabled and not settings.live_environment_enabled:
             raise ValueError(

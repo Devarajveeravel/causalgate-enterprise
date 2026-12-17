@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import random
 import re
 import shutil
@@ -453,6 +454,90 @@ def audit_tamper_suite(trials: int = 20, records: int = 330, interval: int = 50,
                 "detected": rate(sum(r["detected"] for r in results), trials),
                 "error_types": sorted({x for r in results for x in r["types"]}),
             }
+
+        # ---- external anchoring: the same attacker, but checkpoints were also exported to write-once storage.
+        from causalgate.governance.anchors import DirectoryAnchorSink, build_anchor, verify_with_anchors
+
+        extra = 6  # records appended after the newest anchor: the remaining, time-bounded window
+        anc_base = tmp / "anchored.db"
+        shutil.copy(base, anc_base)
+        adb = Database(f"sqlite:///{anc_base}")
+        alog = AuditLog(adb, keys, interval)
+        sink = DirectoryAnchorSink(tmp / "anchors")
+        sink.write(build_anchor(alog, alog.create_checkpoint(), "bench"))  # anchor at seq == records
+        for i in range(extra):
+            alog.append("user-x", "test.event", "item", f"tail-{i}", {"n": records + i})
+        adb.dispose()
+        anchors = sink.load("bench")
+        total = records + extra
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+        def anchored_trial(fn: Any, forged: bool = False) -> dict[str, Any]:
+            path = tmp / f"a-{uuid.uuid4().hex[:6]}.db"
+            shutil.copy(anc_base, path)
+            tdb = Database(f"sqlite:///{path}")
+            tlog = AuditLog(tdb, keys, interval)
+            with tdb.engine.begin() as conn:
+                conn.execute(text("DROP TRIGGER IF EXISTS audit_log_no_update"))
+                conn.execute(text("DROP TRIGGER IF EXISTS audit_log_no_delete"))
+                fn(conn, tlog)
+            use = anchors
+            if forged:  # attacker substitutes an anchor for the rewritten head, signed with their own key
+                head = (
+                    tdb.engine.connect()
+                    .execute(text("SELECT seq, mac FROM audit_log ORDER BY seq DESC LIMIT 1"))
+                    .one()
+                )
+                fake = json.loads(json.dumps(anchors[-1]))
+                fake["checkpoint"].update({"seq": head[0], "head_mac": head[1]})
+                body = canonical_json({"seq": head[0], "head_mac": head[1], "record_count": fake["checkpoint"]["record_count"],
+                                       "ts": fake["checkpoint"]["ts"], "audit_key_id": fake["audit_key_id"]}).encode()  # fmt: skip
+                fake["checkpoint"]["signature"] = Ed25519PrivateKey.generate().sign(body).hex()
+                use = [fake]
+            v = tlog.verify()
+            av = verify_with_anchors(tlog, use)
+            tdb.dispose()
+            path.unlink()
+            return {
+                "without": not v["ok"],
+                "with": not (v["ok"] and av["ok"]),
+                "types": sorted({e["type"] for e in v["errors"] + av["errors"]}),
+            }
+
+        def truncate_and_hide(conn: Any, t: int) -> None:
+            conn.execute(text("DELETE FROM audit_log WHERE seq > :s"), {"s": t})
+            conn.execute(text("DELETE FROM audit_checkpoints WHERE seq > :s"), {"s": t})  # remove in-DB evidence
+
+        def rewrite_and_hide(conn: Any, t: Any, start: int) -> None:
+            _edit_and_remac(conn, t, start, remac_from)
+            conn.execute(text("DELETE FROM audit_checkpoints WHERE seq >= :s"), {"s": start})
+
+        anchored: dict[str, tuple[str, Any, bool]] = {
+            "anchored: tail truncated after the last periodic checkpoint (in-DB checkpoints removed)": ("detect",
+                lambda conn, t: truncate_and_hide(conn, rng.randrange(last_cp, records)), False),
+            "anchored: key holder rewrites after the last periodic checkpoint (in-DB checkpoints removed)": ("detect",
+                lambda conn, t: rewrite_and_hide(conn, t, rng.randrange(last_cp + 1, records + 1)), False),
+            "anchored: all checkpoints deleted and tail truncated": ("detect", lambda conn, t: (
+                conn.execute(text("DELETE FROM audit_checkpoints")),
+                conn.execute(text("DELETE FROM audit_log WHERE seq > :s"), {"s": rng.randrange(1, records)}),
+            ), False),
+            "anchored: rewrite plus a substituted anchor signed without the checkpoint key": ("detect",
+                lambda conn, t: rewrite_and_hide(conn, t, rng.randrange(2, records + 1)), True),
+            "unanchored tail: truncation after the newest anchor": ("gap",
+                lambda conn, t: conn.execute(text("DELETE FROM audit_log WHERE seq > :s"),
+                                             {"s": rng.randrange(records, total)}), False),
+            "unanchored tail: key-holder rewrite after the newest anchor": ("gap",
+                lambda conn, t: _edit_and_remac(conn, t, rng.randrange(records + 1, total + 1), remac_from), False),
+        }  # fmt: skip
+        anchored_out: dict[str, Any] = {}
+        for name, (expect, fn, forged) in anchored.items():
+            results = [anchored_trial(fn, forged) for _ in range(trials)]
+            anchored_out[name] = {
+                "expected": "detected" if expect == "detect" else "not detectable by design",
+                "detected": rate(sum(r["with"] for r in results), trials),
+                "detected_without_anchors": rate(sum(r["without"] for r in results), trials),
+                "error_types": sorted({x for r in results for x in r["types"]}),
+            }
         return {
             "suite": "audit_tamper",
             "append_only_triggers": {
@@ -464,10 +549,15 @@ def audit_tamper_suite(trials: int = 20, records: int = 330, interval: int = 50,
             "checkpoint_interval": interval,
             "trials_per_class": trials,
             "classes": out,
+            "anchored_classes": anchored_out,
+            "unanchored_tail_records": extra,
             "threat_model_note": "The HMAC chain detects edits, deletions, reordering and forgery by anyone without "
             "the HMAC key. Signed checkpoints extend that to truncation and key-holder rewrites up to the last "
-            "checkpoint. Changes after the last checkpoint by a key holder, and deletion of the checkpoints "
-            "themselves, need an external anchor (export checkpoints to WORM storage or a separate system).",
+            "checkpoint. Exported anchors (CG_AUDIT_ANCHOR_DIR on write-once storage, or CG_AUDIT_ANCHOR_URL) extend "
+            "it to checkpoint deletion and to rewrites or truncation up to the newest anchor, even when the attacker "
+            "also removes the in-database checkpoints. Records written after the newest anchor remain undetectable "
+            "against a key holder; CG_AUDIT_ANCHOR_INTERVAL_S bounds that window. The anchored classes assume the "
+            "anchor store itself is out of the attacker's reach.",
         }
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

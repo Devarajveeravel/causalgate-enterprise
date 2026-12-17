@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     DateTime,
     Float,
@@ -565,3 +566,62 @@ class BenchmarkRun(Base):
     summary: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     results: Mapped[list[Any]] = mapped_column(JSON, default=list)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class AuthSession(Base):
+    """Every issued session token (``jti``). Revocation is per session or per user (cutoff)."""
+
+    __tablename__ = "auth_sessions"
+    jti: Mapped[str] = mapped_column(String(40), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(64), index=True)
+    environment: Mapped[str] = mapped_column(String(16))
+    auth_method: Mapped[str] = mapped_column(String(16))  # demo | operator | oidc
+    visitor: Mapped[bool] = mapped_column(Boolean, default=False)
+    mfa: Mapped[bool] = mapped_column(Boolean, default=False)
+    idp_subject: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    issued_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True, index=True)
+    revoked_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    revoke_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+
+class SessionCutoff(Base):
+    """Tokens of ``user_id`` issued at or before ``not_after_ms`` (epoch ms) are invalid: "sign out everywhere"."""
+
+    __tablename__ = "auth_session_cutoffs"
+    user_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    not_after_ms: Mapped[int] = mapped_column(BigInteger)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    updated_by: Mapped[str] = mapped_column(String(64))
+    reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+
+class OidcLoginState(Base):
+    """Server-side OIDC state (state, nonce, PKCE verifier) and one-time completion codes."""
+
+    __tablename__ = "oidc_login_states"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)  # sha256 of the state or completion code
+    kind: Mapped[str] = mapped_column(String(16))  # state | completion
+    nonce: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    code_verifier: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    next_path: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    # completion: who signed in (user id, MFA, IdP subject). The session token itself is minted only when the browser
+    # redeems the one-time code, so no usable credential is ever stored at rest.
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
+
+
+class ScenarioControl(Base):
+    """Cross-process control commands for a scenario execution (distributed mode)."""
+
+    __tablename__ = "scenario_controls"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    execution_id: Mapped[str] = mapped_column(String(40), index=True)
+    command: Mapped[str] = mapped_column(String(16))  # pause | resume | step | cancel | approval
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    issued_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    processed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True, index=True)

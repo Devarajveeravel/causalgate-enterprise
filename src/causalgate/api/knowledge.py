@@ -16,6 +16,7 @@ from sqlalchemy import func, select
 from causalgate.auth import Principal, get_container, require
 from causalgate.container import Container
 from causalgate.db.models import ApprovalRequest, AttackLabResult, GoldenEvalRun, Refund, SecurityEvent, Ticket
+from causalgate.governance.anchors import verify_with_anchors
 from causalgate.governance.proposals import GovernanceError
 from causalgate.governance.registry import KINDS, RegistryError
 from causalgate.rag.service import IngestError
@@ -216,6 +217,13 @@ def audit_verify(
     c: Container = Depends(get_container), p: Principal = Depends(require("audit:verify"))
 ) -> dict[str, Any]:
     report = c.audit.verify()
+    report["anchoring"] = c.anchors.status()
+    if c.anchors.directory is not None:
+        anchored = verify_with_anchors(c.audit, c.anchors.directory.load(c.environment))
+        report["anchors"] = anchored
+        report["ok"] = report["ok"] and anchored["ok"]
+        report["error_count"] += anchored["error_count"]
+        report["errors"] = (report["errors"] + anchored["errors"])[:200]
     c.audit.append(
         p.id,
         "audit.verified",
@@ -224,6 +232,24 @@ def audit_verify(
         {"ok": report["ok"], "errors": report["error_count"]},
     )
     return report
+
+
+@router.get("/api/governance/audit/anchors")
+def audit_anchors(
+    c: Container = Depends(get_container), _: Principal = Depends(require("governance:read"))
+) -> dict[str, Any]:
+    anchors = c.anchors.directory.load(c.environment) if c.anchors.directory is not None else []
+    return {"status": c.anchors.status(), "anchors": anchors[-50:]}
+
+
+@router.post("/api/governance/audit/anchor")
+def audit_anchor_now(
+    c: Container = Depends(get_container), p: Principal = Depends(require("audit:verify"))
+) -> dict[str, Any]:
+    if not c.anchors.enabled:
+        raise HTTPException(409, "audit anchoring is not configured (CG_AUDIT_ANCHOR_DIR / CG_AUDIT_ANCHOR_URL)")
+    cp = c.anchor_now()
+    return {"anchored": cp is not None, "checkpoint": cp, "status": c.anchors.status()}
 
 
 @router.post("/api/governance/audit/checkpoint")

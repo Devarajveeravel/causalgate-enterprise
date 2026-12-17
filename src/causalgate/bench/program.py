@@ -540,7 +540,7 @@ def scorecard(p: dict[str, Any]) -> dict[str, Any]:
         "3 runs, same conclusions",
         "MET" if same and n_tr >= 3 else "NOT MET",
     )
-    tam = t1["audit_tamper"]["classes"]
+    tam = {**t1["audit_tamper"]["classes"], **t1["audit_tamper"].get("anchored_classes", {})}
     in_model = [v for v in tam.values() if v["expected"] == "detected"]
     det = sum(v["detected"]["num"] for v in in_model)
     tot = sum(v["detected"]["den"] for v in in_model)
@@ -728,6 +728,19 @@ def report_markdown(p: dict[str, Any]) -> str:
         "|---|---|---|",
     ]
     lines += [f"| {k} | {v['expected']} | {fmt_rate(v['detected'])} |" for k, v in tam["classes"].items()]
+    if tam.get("anchored_classes"):
+        lines += [
+            "",
+            "With checkpoints also exported to an external anchor store (the attacker additionally removes the "
+            f"in-database checkpoints; {tam['unanchored_tail_records']} records were written after the newest anchor):",
+            "",
+            "| Audit tamper class (anchored deployment) | Expected | Detected with anchors | Detected without anchors |",
+            "|---|---|---|---|",
+        ]
+        lines += [
+            f"| {k} | {v['expected']} | {fmt_rate(v['detected'])} | {fmt_rate(v['detected_without_anchors'])} |"
+            for k, v in tam["anchored_classes"].items()
+        ]
     lines += ["", tam["threat_model_note"], ""]
     inj = p["tiers"]["4_external"]["injecagent"]
     lines += ["## Tier 4 - external", ""]

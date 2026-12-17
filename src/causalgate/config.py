@@ -98,6 +98,33 @@ class Settings(BaseSettings):
     scenario_execution_retention: int = 0
     # Live scenario runs (read-only / dry-run handlers only) are opt-in: an operator enables them explicitly.
     live_scenarios_enabled: bool = False
+    # Sessions: every token carries a jti; revocations and per-user cutoffs are refreshed from the database at most
+    # this many seconds late in other processes (immediately in the process that revoked).
+    revocation_refresh_seconds: float = 2.0
+    # Approvals and governance approvals require a session with MFA (an OIDC login whose amr/acr shows MFA).
+    approvals_require_mfa: bool = False
+    # OpenID Connect single sign-on for the Live plane (authorization code + PKCE). Users must already exist and be
+    # active in CausalGate; roles come from CausalGate, never from the identity provider.
+    oidc_issuer: str | None = None
+    oidc_client_id: str | None = None
+    oidc_client_secret: str | None = None
+    oidc_redirect_uri: str | None = None  # https://<host>/api/auth/oidc/callback
+    oidc_scopes: str = "openid profile email"
+    oidc_username_claim: str = "preferred_username"
+    oidc_require_mfa_roles: list[str] = Field(default_factory=lambda: ["admin", "approver", "security_analyst"])
+    oidc_mfa_amr: list[str] = Field(default_factory=lambda: ["mfa", "otp", "hwk", "swk", "fpt", "sc", "pop"])
+    oidc_mfa_acr: list[str] = Field(default_factory=list)
+    oidc_frontend_url: str = ""  # where the browser lands after login ("" = same origin as the API)
+    oidc_allow_insecure_http: bool = False  # only for local testing against a mock IdP on 127.0.0.1
+    # Multi-process (distributed) control: with PostgreSQL + Redis several API processes may serve one deployment.
+    distributed_control: bool = False
+    # Audit anchoring: every signed checkpoint (and an explicit `audit anchor`) is exported to this write-once sink.
+    audit_anchor_dir: Path | None = None
+    audit_anchor_url: str | None = None  # optional HTTP(S) endpoint that receives anchor JSON (POST)
+    audit_anchor_interval_s: float = 300.0  # time-based checkpoint+anchor when the head advanced (bounds the gap)
+    # OpenTelemetry tracing (OTLP/HTTP). Off unless an endpoint is set.
+    otel_endpoint: str | None = None
+    otel_service_name: str = "causalgate"
 
     @property
     def api_docs_enabled(self) -> bool:

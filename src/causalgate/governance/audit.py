@@ -6,7 +6,8 @@ Trust model (also in docs/THREAT_MODEL.md):
 * An attacker who obtains the HMAC key can rewrite the whole chain consistently. Signed checkpoints mitigate this:
   the Ed25519 private key can live in a different trust domain (HSM/KMS) and the public key can be published, so
   a rewritten history no longer matches previously exported checkpoint signatures.
-* Tail truncation after the last checkpoint is only detectable if checkpoints are exported off-host.
+* Tail truncation after the last checkpoint, and deletion of checkpoints, are detectable only against checkpoints
+  exported off-host: see ``governance/anchors.py`` (``CG_AUDIT_ANCHOR_DIR`` / ``CG_AUDIT_ANCHOR_URL``).
 This is tamper-*evident*, not tamper-proof.
 """
 
@@ -15,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import threading
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -39,6 +41,7 @@ class AuditLog:
         self.keys = keys
         self.checkpoint_interval = max(1, checkpoint_interval)
         self._lock = threading.Lock()
+        self.on_checkpoint: Callable[[dict[str, Any]], Any] | None = None  # e.g. AnchorExporter.export
 
     # ------------------------------------------------------------------ writing
     def _mac(
@@ -128,7 +131,10 @@ class AuditLog:
             )
             s.add(cp)
             s.flush()
-            return self._cp_dict(cp)
+            result = self._cp_dict(cp)
+        if self.on_checkpoint is not None:  # after commit: only durable checkpoints are anchored
+            self.on_checkpoint(result)
+        return result
 
     def _checkpoint_body(self, seq: int, head_mac: str, count: int, ts: str) -> bytes:
         return canonical_json(

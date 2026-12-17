@@ -133,16 +133,44 @@ def resolve(message: str, user: str = "alex.agent", connector: str = "sqlite") -
 
 
 @audit_app.command("verify")
-def audit_verify() -> None:
-    """Verify the HMAC chain and signed checkpoints. Exit code 1 on any integrity error."""
+def audit_verify(
+    anchors: Path | None = typer.Option(None, help="Directory of exported anchors to verify against"),
+) -> None:
+    """Verify the HMAC chain and signed checkpoints (and external anchors). Exit code 1 on any integrity error."""
+    from causalgate.governance.anchors import DirectoryAnchorSink, verify_with_anchors
+
     c = _container()
     c.db.upgrade()
     rep = c.audit.verify()
-    typer.echo(json.dumps({k: rep[k] for k in ("ok", "records_checked", "head_seq", "error_count")}, indent=2))
-    for e in rep["errors"][:20]:
-        typer.echo(f"  ! seq {e['seq']}: {e['type']} - {e['detail']}")
+    summary = {k: rep[k] for k in ("ok", "records_checked", "head_seq", "error_count")}
+    errors = list(rep["errors"])
+    anchor_dir = anchors or (c.anchors.directory.root if c.anchors.directory else None)
+    if anchor_dir is not None:
+        anc = verify_with_anchors(c.audit, DirectoryAnchorSink(anchor_dir).load(c.environment))
+        summary["anchors"] = {
+            k: anc[k] for k in ("ok", "anchors_checked", "last_anchored_seq", "unanchored_records")
+        }
+        summary["ok"] = summary["ok"] and anc["ok"]
+        errors += anc["errors"]
+    typer.echo(json.dumps(summary, indent=2))
+    for e in errors[:20]:
+        typer.echo(f"  ! seq {e.get('seq', '-')}: {e['type']} - {e['detail']}")
     c.events.stop()
-    raise typer.Exit(0 if rep["ok"] else 1)
+    raise typer.Exit(0 if summary["ok"] else 1)
+
+
+@audit_app.command("anchor")
+def audit_anchor() -> None:
+    """Checkpoint the current head and export it to the configured anchor sink(s)."""
+    c = _container()
+    c.db.upgrade()
+    if not c.anchors.enabled:
+        typer.echo("audit anchoring is not configured (set CG_AUDIT_ANCHOR_DIR or CG_AUDIT_ANCHOR_URL)")
+        c.events.stop()
+        raise typer.Exit(2)
+    cp = c.audit.create_checkpoint()
+    typer.echo(json.dumps({"checkpoint": cp, "status": c.anchors.status()}, indent=2))
+    c.events.stop()
 
 
 @audit_app.command("checkpoint")
@@ -158,8 +186,8 @@ def audit_checkpoint() -> None:
 def issue_token(username: str, ttl_minutes: int = 60, env: str = "live") -> None:
     """Issue an operator session token bound to one environment (live by default).
 
-    Live sessions can only be obtained this way (or via future SSO); demo identities are rejected by the live
-    control plane. ``--env demo`` issues an operator session for the demo workspace."""
+    Live sessions are obtained this way or through OIDC single sign-on; demo identities are rejected by the live
+    control plane. Every token is a recorded session that ``causalgate auth revoke`` can end. ``--env demo`` issues an operator session for the demo workspace."""
     from sqlalchemy import select
 
     from causalgate.db.models import User
@@ -183,7 +211,70 @@ def issue_token(username: str, ttl_minutes: int = 60, env: str = "live") -> None
     c.audit.append(
         "operator-cli", "auth.token_issued", "user", uid, {"ttl_minutes": ttl_minutes, "environment": env}
     )
-    typer.echo(c.tokens.issue(uid, ttl_minutes * 60, auth="operator"))
+    typer.echo(c.sessions.issue(uid, "operator", ttl_seconds=ttl_minutes * 60, user_agent="causalgate-cli"))
+    c.events.stop()
+
+
+def _live_plane():
+    c = _container()
+    c.db.upgrade()
+    return c
+
+
+@auth_app.command("sessions")
+def auth_sessions(username: str | None = None, include_inactive: bool = False) -> None:
+    """List recorded live-plane sessions (optionally for one user)."""
+    from sqlalchemy import select
+
+    from causalgate.db.models import User
+
+    c = _live_plane()
+    uid = None
+    if username:
+        with c.db.session() as s:
+            uid = s.scalar(select(User.id).where(User.username == username))
+        if uid is None:
+            raise typer.BadParameter("unknown user")
+    typer.echo(json.dumps(c.sessions.list(user_id=uid, active_only=not include_inactive), indent=2))
+    c.events.stop()
+
+
+@auth_app.command("revoke")
+def auth_revoke(session_id: str, reason: str = "revoked by operator") -> None:
+    """Revoke one live-plane session by its id (jti)."""
+    c = _live_plane()
+    ok = c.sessions.revoke(session_id, by="operator-cli", reason=reason)
+    if ok:
+        c.audit.append("operator-cli", "auth.session_revoked", "session", session_id, {"reason": reason})
+    c.events.stop()
+    if not ok:
+        raise typer.Exit(code=1)
+    typer.echo(f"revoked {session_id}")
+
+
+@auth_app.command("revoke-user")
+def auth_revoke_user(username: str, reason: str = "sign out everywhere (operator)") -> None:
+    """Revoke every live-plane session of a user, including tokens that were never recorded."""
+    from sqlalchemy import select
+
+    from causalgate.db.models import User
+
+    c = _live_plane()
+    with c.db.session() as s:
+        uid = s.scalar(select(User.id).where(User.username == username))
+    if uid is None:
+        raise typer.BadParameter("unknown user")
+    n = c.sessions.revoke_user(uid, by="operator-cli", reason=reason)
+    c.audit.append("operator-cli", "auth.user_sessions_revoked", "user", uid, {"sessions": n, "reason": reason})
+    c.events.stop()
+    typer.echo(f"revoked {n} recorded session(s); all earlier tokens of {username} are now refused")
+
+
+@auth_app.command("prune")
+def auth_prune(older_than_days: int = 7) -> None:
+    """Delete session records that expired more than N days ago."""
+    c = _live_plane()
+    typer.echo(f"pruned {c.sessions.prune(older_than_days)} expired session record(s)")
     c.events.stop()
 
 

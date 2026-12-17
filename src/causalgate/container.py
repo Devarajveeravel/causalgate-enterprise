@@ -16,8 +16,9 @@ from causalgate.attacklab.lab import AttackLab
 from causalgate.auth import Principal, TokenService
 from causalgate.config import Settings
 from causalgate.db import Database
-from causalgate.db.models import McpServer, VirtualKey
+from causalgate.db.models import AuditRecord, McpServer, VirtualKey
 from causalgate.gateway.service import GatewayService, KeyInfo
+from causalgate.governance.anchors import AnchorExporter
 from causalgate.governance.audit import AuditLog
 from causalgate.governance.proposals import GovernanceService
 from causalgate.governance.registry import RegistryService
@@ -26,6 +27,7 @@ from causalgate.mcp_gate.engine import SecurityEngine
 from causalgate.mcp_gate.registry import McpRegistry
 from causalgate.mcp_gate.upstream import UpstreamManager
 from causalgate.observability.metrics import EventWriter, Metrics
+from causalgate.oidc import OidcClient
 from causalgate.rag.embeddings import build_embedder
 from causalgate.rag.service import RagService
 from causalgate.recorder.replay import ReplayService
@@ -36,6 +38,7 @@ from causalgate.resolveops.mcp_server import build_resolveops_server
 from causalgate.resolveops.mock_jira import MockJiraConnector, build_mock_jira_app
 from causalgate.resolveops.workflow import ResolveOpsService
 from causalgate.security.keys import load_keyring
+from causalgate.sessions import SessionRegistry
 
 log = logging.getLogger(__name__)
 for _noisy in ("httpx", "httpx2", "mcp", "mcp.server", "mcp.client"):
@@ -59,10 +62,16 @@ class Container:
         self.db = Database(settings.resolved_database_url)
         self.keys = load_keyring(settings)
         self.tokens = TokenService(self.keys.session_secret, settings.session_ttl_minutes, environment)
+        self.sessions = SessionRegistry(self.db, self.tokens, settings, environment)
+        self.oidc: OidcClient | None = OidcClient(settings) if environment == "live" else None
         self.principal_cache: dict[str, Principal] = {}
         self.metrics = Metrics()
         self.events = EventWriter(self.db)
         self.audit = AuditLog(self.db, self.keys, settings.checkpoint_interval)
+        anchor_dir = settings.audit_anchor_dir / environment if settings.audit_anchor_dir else None
+        self.anchors = AnchorExporter(self.audit, environment, anchor_dir, settings.audit_anchor_url)
+        if self.anchors.enabled:
+            self.audit.on_checkpoint = self.anchors.export
         self.registry = RegistryService(self.db, self.audit)
         self.registry_env = "development" if settings.env in ("development", "test") else settings.env
         self.embedder = build_embedder(settings.embedder, settings.fastembed_model)
@@ -165,6 +174,24 @@ class Container:
                         log.exception("periodic drift sync failed for %s", sid)
 
         self._bg.append(asyncio.create_task(drift_watch()))
+        if self.anchors.enabled:
+            self._bg.append(asyncio.create_task(self._anchor_loop(self.settings.audit_anchor_interval_s)))
+
+    def anchor_now(self) -> dict[str, Any] | None:
+        """Checkpoint and anchor the current head if it advanced since the last anchor."""
+        with self.db.session() as s:
+            head = s.execute(select(AuditRecord.seq).order_by(AuditRecord.seq.desc()).limit(1)).scalar() or 0
+        if head <= self.anchors.last_seq:
+            return None
+        return self.audit.create_checkpoint()
+
+    async def _anchor_loop(self, interval_s: float) -> None:
+        while True:
+            await asyncio.sleep(interval_s)
+            try:
+                await asyncio.to_thread(self.anchor_now)
+            except Exception:  # pragma: no cover
+                log.exception("periodic audit anchor failed")
 
     async def shutdown(self) -> None:
         for t in self._bg:

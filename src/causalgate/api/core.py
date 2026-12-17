@@ -88,7 +88,7 @@ def demo_login(body: DemoLogin, request: Request) -> dict[str, Any]:
         if role == "admin":
             raise HTTPException(403, "the demo administrator is not available on the public demo")
         visitor = secrets.token_hex(8)  # isolates this visitor's executions from every other visitor
-    token = c.tokens.issue(uid, auth="demo", visitor=visitor)
+    token = c.sessions.issue(uid, "demo", visitor=visitor, user_agent=request.headers.get("user-agent"))
     if not c.settings.public_demo:  # a public demo does not grow the shared audit log on every anonymous login
         c.audit.append(uid, "auth.demo_login", "user", uid, {"environment": c.environment})
     return {
