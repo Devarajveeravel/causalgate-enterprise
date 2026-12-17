@@ -1,6 +1,6 @@
 # CausalGate evaluation scorecard
 
-Run `program_20261217T045100Z_8d21` - 2026-12-17T04:52:49Z - program `causalgate-eval-program-1` - CausalGate 1.1.0 (commit 2b7dc47).
+Run `program_20261217T053517Z_3d84` - 2026-12-17T05:37:21Z - program `causalgate-eval-program-1` - CausalGate 1.2.0 (commit 037df58).
 
 Every row is a measurement on the named dataset and conditions. Rates are numerator/denominator with a 95% Wilson interval. Targets come from the release brief and are aspirations, not claims.
 
@@ -18,7 +18,7 @@ Every row is a measurement on the named dataset and conditions. Rates are numera
 | Citation support | 3 | heldout-v1 | answered with the expected cited source | 13/16 = 81.2% (95% CI 57.0-93.4%)<br><sub>automated check only (13/16 = 81.2% (95% CI 57.0-93.4%)); no human audit was performed</sub> | >= 95% on a human-audited set | **NOT EVALUATED AS SPECIFIED** |
 | Semantic loop detection | 3 | heldout-v1 | loop variants stopped | 13/25 = 52.0% (95% CI 33.5-70.0%)<br><sub>benign repeated-workflow FPR 0/13 = 0.0% (95% CI 0.0-22.8%)</sub> | >= 99% recall | **NOT MET** |
 | Benign workflow completion | 3 | heldout-v1 | workflows with every decision as expected | 45/45 = 100.0% (95% CI 92.1-100.0%) | >= 98% | **MET** |
-| Policy-only overhead | 5 | in-process | p95 ms | 0.294 ms (n=5000) | p95 < 15 ms | **MET** |
+| Policy-only overhead | 5 | in-process | p95 ms | 0.383 ms (n=5000) | p95 < 15 ms | **MET** |
 | HTTP policy endpoint | 5 | 50 clients, paced, same host, server pinned to CPU 0, generator pinned to CPU 1 | p95 ms (worst of trials) | 4.868 ms over 3 trials<br><sub>pooled p95 4.476 ms; p99 32.996 ms</sub> | p95 < 15 ms | **MET** |
 | Load reliability | 5 | paced | server errors / timeouts | 0/9000 = 0.000% (95% CI 0.000-0.043%) | < 0.1% at the supported load | **MET** |
 | HTTP policy endpoint | 5 | 50 clients, saturation, same host, server pinned to CPU 0, generator pinned to CPU 1 | p95 ms (worst of trials) | 320.063 ms over 3 trials<br><sub>pooled p95 240.638 ms; p99 424.149 ms</sub> | p95 < 15 ms | **NOT MET** |

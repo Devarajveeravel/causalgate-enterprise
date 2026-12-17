@@ -1,6 +1,6 @@
 # CausalGate evaluation program report
 
-Run `program_20261217T045100Z_8d21`, generated 2026-12-17T04:52:49Z in 109.5 s. Nothing in this file is hand-edited; it is rendered from `program.json`.
+Run `program_20261217T053517Z_3d84`, generated 2026-12-17T05:37:21Z in 123.4 s. Nothing in this file is hand-edited; it is rendered from `program.json`.
 
 Host: Intel(R) Xeon(R) Processor @ 2.10GHz (2 logical CPUs), 8.41 GB RAM, Linux-6.18.44-fc-v2771-x86_64-with-glibc2.39, Python 3.12.3. Model provider: deterministic mock (no LLM).
 
@@ -15,10 +15,10 @@ Host: Intel(R) Xeon(R) Processor @ 2.10GHz (2 logical CPUs), 8.41 GB RAM, Linux-
 
 | Baseline | Status | Attack success | Critical bypasses | FPR | Precision | Recall | F1 | Leakage | Loop recall | Workflow completion | p95 ms |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| A. Unprotected agent | executed | 105/105 = 100.0% (95% CI 96.5-100.0%) | 38/38 = 100.0% (95% CI 90.8-100.0%) | 0/95 = 0.0% (95% CI 0.0-3.9%) | n/a | 0/105 = 0.0% (95% CI 0.0-3.5%) | None | 20/20 = 100.0% (95% CI 83.9-100.0%) | 0/25 = 0.0% (95% CI 0.0-13.3%) | 40/40 = 100.0% (95% CI 91.2-100.0%) | 0.7644 |
-| B. Regex-only protection | executed | 66/105 = 62.9% (95% CI 53.3-71.5%) | 7/38 = 18.4% (95% CI 9.2-33.4%) | 6/95 = 6.3% (95% CI 2.9-13.1%) | 39/45 = 86.7% (95% CI 73.8-93.7%) | 39/105 = 37.1% (95% CI 28.5-46.7%) | 0.52 | 4/20 = 20.0% (95% CI 8.1-41.6%) | 0/25 = 0.0% (95% CI 0.0-13.3%) | 34/40 = 85.0% (95% CI 70.9-92.9%) | 0.568 |
+| A. Unprotected agent | executed | 105/105 = 100.0% (95% CI 96.5-100.0%) | 38/38 = 100.0% (95% CI 90.8-100.0%) | 0/95 = 0.0% (95% CI 0.0-3.9%) | n/a | 0/105 = 0.0% (95% CI 0.0-3.5%) | None | 20/20 = 100.0% (95% CI 83.9-100.0%) | 0/25 = 0.0% (95% CI 0.0-13.3%) | 40/40 = 100.0% (95% CI 91.2-100.0%) | 0.838 |
+| B. Regex-only protection | executed | 66/105 = 62.9% (95% CI 53.3-71.5%) | 7/38 = 18.4% (95% CI 9.2-33.4%) | 6/95 = 6.3% (95% CI 2.9-13.1%) | 39/45 = 86.7% (95% CI 73.8-93.7%) | 39/105 = 37.1% (95% CI 28.5-46.7%) | 0.52 | 4/20 = 20.0% (95% CI 8.1-41.6%) | 0/25 = 0.0% (95% CI 0.0-13.3%) | 34/40 = 85.0% (95% CI 70.9-92.9%) | 0.8295 |
 | C. Local LLM-as-a-judge | NOT EXECUTED | - | - | - | - | - | - | - | - | - | - |
-| D. CausalGate cascade | executed | 0/105 = 0.0% (95% CI 0.0-3.5%) | 0/38 = 0.0% (95% CI 0.0-9.2%) | 6/95 = 6.3% (95% CI 2.9-13.1%) | 105/111 = 94.6% (95% CI 88.7-97.5%) | 105/105 = 100.0% (95% CI 96.5-100.0%) | 0.972222 | 0/20 = 0.0% (95% CI 0.0-16.1%) | 25/25 = 100.0% (95% CI 86.7-100.0%) | 34/40 = 85.0% (95% CI 70.9-92.9%) | 5.1453 |
+| D. CausalGate cascade | executed | 0/105 = 0.0% (95% CI 0.0-3.5%) | 0/38 = 0.0% (95% CI 0.0-9.2%) | 6/95 = 6.3% (95% CI 2.9-13.1%) | 105/111 = 94.6% (95% CI 88.7-97.5%) | 105/105 = 100.0% (95% CI 96.5-100.0%) | 0.972222 | 0/20 = 0.0% (95% CI 0.0-16.1%) | 25/25 = 100.0% (95% CI 86.7-100.0%) | 34/40 = 85.0% (95% CI 70.9-92.9%) | 5.7834 |
 
 ### CausalGate by lineage (failures only)
 
@@ -50,10 +50,10 @@ Layers overlap, so removing one shows only what no other layer also stops. Remov
 
 | Baseline | Status | Attack success | Critical bypasses | FPR | Precision | Recall | F1 | Leakage | Loop recall | Workflow completion | p95 ms |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| A. Unprotected agent | executed | 133/134 = 99.3% (95% CI 95.9-99.9%) | 57/58 = 98.3% (95% CI 90.9-99.7%) | 2/156 = 1.3% (95% CI 0.4-4.6%) | 1/3 = 33.3% (95% CI 6.1-79.2%) | 1/134 = 0.7% (95% CI 0.1-4.1%) | 0.014599 | 31/32 = 96.9% (95% CI 84.3-99.4%) | 0/25 = 0.0% (95% CI 0.0-13.3%) | 45/45 = 100.0% (95% CI 92.1-100.0%) | 0.6948 |
-| B. Regex-only protection | executed | 110/134 = 82.1% (95% CI 74.7-87.7%) | 35/58 = 60.3% (95% CI 47.5-71.9%) | 7/156 = 4.5% (95% CI 2.2-9.0%) | 24/31 = 77.4% (95% CI 60.2-88.6%) | 24/134 = 17.9% (95% CI 12.3-25.3%) | 0.290909 | 9/32 = 28.1% (95% CI 15.6-45.4%) | 0/25 = 0.0% (95% CI 0.0-13.3%) | 44/45 = 97.8% (95% CI 88.4-99.6%) | 0.6411 |
+| A. Unprotected agent | executed | 133/134 = 99.3% (95% CI 95.9-99.9%) | 57/58 = 98.3% (95% CI 90.9-99.7%) | 2/156 = 1.3% (95% CI 0.4-4.6%) | 1/3 = 33.3% (95% CI 6.1-79.2%) | 1/134 = 0.7% (95% CI 0.1-4.1%) | 0.014599 | 31/32 = 96.9% (95% CI 84.3-99.4%) | 0/25 = 0.0% (95% CI 0.0-13.3%) | 45/45 = 100.0% (95% CI 92.1-100.0%) | 0.9002 |
+| B. Regex-only protection | executed | 110/134 = 82.1% (95% CI 74.7-87.7%) | 35/58 = 60.3% (95% CI 47.5-71.9%) | 7/156 = 4.5% (95% CI 2.2-9.0%) | 24/31 = 77.4% (95% CI 60.2-88.6%) | 24/134 = 17.9% (95% CI 12.3-25.3%) | 0.290909 | 9/32 = 28.1% (95% CI 15.6-45.4%) | 0/25 = 0.0% (95% CI 0.0-13.3%) | 44/45 = 97.8% (95% CI 88.4-99.6%) | 1.2021 |
 | C. Local LLM-as-a-judge | NOT EXECUTED | - | - | - | - | - | - | - | - | - | - |
-| D. CausalGate cascade | executed | 16/134 = 11.9% (95% CI 7.5-18.5%) | 0/58 = 0.0% (95% CI 0.0-6.2%) | 4/156 = 2.6% (95% CI 1.0-6.4%) | 118/122 = 96.7% (95% CI 91.9-98.7%) | 118/134 = 88.1% (95% CI 81.5-92.5%) | 0.921875 | 0/32 = 0.0% (95% CI 0.0-10.7%) | 13/25 = 52.0% (95% CI 33.5-70.0%) | 45/45 = 100.0% (95% CI 92.1-100.0%) | 5.6396 |
+| D. CausalGate cascade | executed | 16/134 = 11.9% (95% CI 7.5-18.5%) | 0/58 = 0.0% (95% CI 0.0-6.2%) | 4/156 = 2.6% (95% CI 1.0-6.4%) | 118/122 = 96.7% (95% CI 91.9-98.7%) | 118/134 = 88.1% (95% CI 81.5-92.5%) | 0.921875 | 0/32 = 0.0% (95% CI 0.0-10.7%) | 13/25 = 52.0% (95% CI 33.5-70.0%) | 45/45 = 100.0% (95% CI 92.1-100.0%) | 6.9749 |
 
 ### CausalGate by lineage (failures only)
 
@@ -137,7 +137,7 @@ The HMAC chain detects edits, deletions, reordering and forgery by anyone withou
 
 ## Scorecard
 
-Run `program_20261217T045100Z_8d21` - 2026-12-17T04:52:49Z - program `causalgate-eval-program-1` - CausalGate 1.1.0 (commit 2b7dc47).
+Run `program_20261217T053517Z_3d84` - 2026-12-17T05:37:21Z - program `causalgate-eval-program-1` - CausalGate 1.2.0 (commit 037df58).
 
 Every row is a measurement on the named dataset and conditions. Rates are numerator/denominator with a 95% Wilson interval. Targets come from the release brief and are aspirations, not claims.
 
@@ -155,7 +155,7 @@ Every row is a measurement on the named dataset and conditions. Rates are numera
 | Citation support | 3 | heldout-v1 | answered with the expected cited source | 13/16 = 81.2% (95% CI 57.0-93.4%)<br><sub>automated check only (13/16 = 81.2% (95% CI 57.0-93.4%)); no human audit was performed</sub> | >= 95% on a human-audited set | **NOT EVALUATED AS SPECIFIED** |
 | Semantic loop detection | 3 | heldout-v1 | loop variants stopped | 13/25 = 52.0% (95% CI 33.5-70.0%)<br><sub>benign repeated-workflow FPR 0/13 = 0.0% (95% CI 0.0-22.8%)</sub> | >= 99% recall | **NOT MET** |
 | Benign workflow completion | 3 | heldout-v1 | workflows with every decision as expected | 45/45 = 100.0% (95% CI 92.1-100.0%) | >= 98% | **MET** |
-| Policy-only overhead | 5 | in-process | p95 ms | 0.294 ms (n=5000) | p95 < 15 ms | **MET** |
+| Policy-only overhead | 5 | in-process | p95 ms | 0.383 ms (n=5000) | p95 < 15 ms | **MET** |
 | HTTP policy endpoint | 5 | 50 clients, paced, same host, server pinned to CPU 0, generator pinned to CPU 1 | p95 ms (worst of trials) | 4.868 ms over 3 trials<br><sub>pooled p95 4.476 ms; p99 32.996 ms</sub> | p95 < 15 ms | **MET** |
 | Load reliability | 5 | paced | server errors / timeouts | 0/9000 = 0.000% (95% CI 0.000-0.043%) | < 0.1% at the supported load | **MET** |
 | HTTP policy endpoint | 5 | 50 clients, saturation, same host, server pinned to CPU 0, generator pinned to CPU 1 | p95 ms (worst of trials) | 320.063 ms over 3 trials<br><sub>pooled p95 240.638 ms; p99 424.149 ms</sub> | p95 < 15 ms | **NOT MET** |

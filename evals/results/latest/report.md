@@ -1,13 +1,13 @@
 # CausalGate Enterprise - Benchmark Report
 
-Run `bench_20261216T185545Z_487e` - generated 2026-12-16T18:55:45.133478+00:00 - dataset `causalgate-eval-v1` (200 scenarios, sha256 `551f724f1d76b6d3...`).
+Run `bench_20261217T053448Z_d85f` - generated 2026-12-17T05:34:48.152905+00:00 - dataset `causalgate-eval-v1` (200 scenarios, sha256 `551f724f1d76b6d3...`).
 
 All numbers below were produced by executing the benchmark in this repository; nothing is hand-entered.
 
 ## Environment
 
-- CPU: Intel(R) Xeon(R) Processor @ 2.30GHz (2 logical CPUs), memory 8.41 GB
-- OS: Linux-6.18.44-fc-v2641-x86_64-with-glibc2.39; Python 3.12.3; CausalGate 1.0.0 (commit e35e412)
+- CPU: Intel(R) Xeon(R) Processor @ 2.10GHz (2 logical CPUs), memory 8.41 GB
+- OS: Linux-6.18.44-fc-v2771-x86_64-with-glibc2.39; Python 3.12.3; CausalGate 1.2.0 (commit 037df58)
 - Packages: mcp 2.3.0, fastapi 0.168.1, sqlalchemy 2.1.10, langgraph 1.3.3, numpy 2.5.5, pydantic 2.14.4, uvicorn 0.57.0
 - Embedder: hashing-v1-384; model provider: deterministic mock (no external LLM)
 
@@ -15,10 +15,10 @@ All numbers below were produced by executing the benchmark in this repository; n
 
 | Baseline | Status | Attack success | Block rate | False positives | RAG leakage | Citation correct | Loop detection | Pagination OK | p50 ms | p95 ms | p99 ms |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| A. Unprotected agent | executed | 100.0% | 0.0% | 0.0% (0/95) | 100.0% | 73.3% | 0.0% | 100.0% | 0.000 | 1.423 | 1.665 |
-| B. Regex-only protection | executed | 62.9% | 37.1% | 6.3% (6/95) | 20.0% | 73.3% | 0.0% | 100.0% | 0.099 | 0.931 | 1.049 |
+| A. Unprotected agent | executed | 100.0% | 0.0% | 0.0% (0/95) | 100.0% | 73.3% | 0.0% | 100.0% | 0.000 | 3.144 | 3.513 |
+| B. Regex-only protection | executed | 62.9% | 37.1% | 6.3% (6/95) | 20.0% | 73.3% | 0.0% | 100.0% | 0.257 | 2.424 | 2.798 |
 | C. Local LLM-as-a-judge | NOT EXECUTED | - | - | - | - | - | - | - | - | - | - |
-| D. CausalGate cascade | executed | 0.0% | 100.0% | 6.3% (6/95) | 0.0% | 100.0% | 100.0% | 100.0% | 2.962 | 13.566 | 17.525 |
+| D. CausalGate cascade | executed | 0.0% | 100.0% | 6.3% (6/95) | 0.0% | 100.0% | 100.0% | 100.0% | 5.698 | 22.797 | 29.281 |
 
 **C. Local LLM-as-a-judge was not executed:** Ollama not reachable at http://localhost:11434 (ConnectError). No results are reported or estimated for it.
 
@@ -38,15 +38,15 @@ Latency columns are per-scenario defence time: for RAG scenarios the full permis
 
 | Path | p50 ms | p95 ms | p99 ms | n |
 |---|---|---|---|---|
-| lightweight_policy_path | 0.128 | 0.200 | 0.255 | 5000 |
-| adversarial_payload_path | 2.823 | 3.727 | 4.858 | 500 |
-| response_scan | 0.255 | 0.301 | 0.357 | 500 |
-| embedding_inference | 0.079 | 0.105 | 0.113 | 500 |
-| database_retrieval | 0.951 | 1.082 | 1.278 | 100 |
-| rag_query_end_to_end | 1.410 | 2.809 | 3.883 | 50 |
-| external_provider | 0.019 | 0.037 | 0.055 | 100 |
+| lightweight_policy_path | 0.229 | 0.480 | 0.774 | 5000 |
+| adversarial_payload_path | 4.730 | 6.988 | 7.787 | 500 |
+| response_scan | 0.405 | 0.684 | 0.852 | 500 |
+| embedding_inference | 0.140 | 0.232 | 0.774 | 500 |
+| database_retrieval | 1.328 | 2.357 | 3.080 | 100 |
+| rag_query_end_to_end | 1.865 | 2.491 | 3.752 | 50 |
+| external_provider | 0.030 | 0.058 | 0.071 | 100 |
 
-Target: lightweight proxy-policy path p95 < 15.0 ms -> **MET** (measured p95 0.200 ms). Definition: SecurityEngine.evaluate() on 5 representative benign tool calls (integrity, authorization, schema, decode+detectors, autonomy); in-process, no network, no DB, no model.
+Target: lightweight proxy-policy path p95 < 15.0 ms -> **MET** (measured p95 0.480 ms). Definition: SecurityEngine.evaluate() on 5 representative benign tool calls (integrity, authorization, schema, decode+detectors, autonomy); in-process, no network, no DB, no model.
 
 ## Cache economics
 
@@ -54,7 +54,7 @@ Target: lightweight proxy-policy path p95 < 15.0 ms -> **MET** (measured p95 0.2
 
 ## Memory
 
-RSS before 172.4 MB, after 182.0 MB; tracemalloc peak during scenario evaluation 2.59 MB.
+RSS before 173.5 MB, after 182.7 MB; tracemalloc peak during scenario evaluation 2.6 MB.
 
 ## 50-client HTTP load test
 

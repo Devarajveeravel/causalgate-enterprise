@@ -248,8 +248,8 @@
       "tier": "5",
       "dataset": "in-process",
       "metric": "p95 ms",
-      "result": "0.294 ms (n=5000)",
-      "raw": "0.294 ms (n=5000)",
+      "result": "0.383 ms (n=5000)",
+      "raw": "0.383 ms (n=5000)",
       "target": "p95 < 15 ms",
       "status": "MET",
       "note": ""
