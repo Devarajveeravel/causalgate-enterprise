@@ -222,7 +222,7 @@ with `configure-vercel.mjs backend --api-origin <origin>` (exact origin, no wild
 
 - **Version:** 1.2.0 (`pyproject.toml`, `causalgate.__version__`, `web/package.json`, image tag).
 - **Archive name:** `causalgate-enterprise-1.2.0-<short commit>.zip`, where the commit is the packaged git commit
-  recorded in `RELEASE_MANIFEST.json` (`commit`). An archive cannot contain its own hash: the ZIP SHA-256 is in the
+  recorded in `RELEASE_MANIFEST.json` (`git_commit`). An archive cannot contain its own hash: the ZIP SHA-256 is in the
   adjacent `.sha256` file and in the delivery note.
 - **Manifest:** `RELEASE_MANIFEST.json` lists every file with size and SHA-256, the file count and total bytes, and a
   `provenance` block (lock-file and dataset hashes, evaluation run id, Docker image id of the local build). It does not
