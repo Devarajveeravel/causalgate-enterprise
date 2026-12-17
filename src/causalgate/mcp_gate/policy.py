@@ -25,12 +25,20 @@ DEFAULT_TOOL_POLICY: dict[str, Any] = {
     "tools": {
         "search_tickets": {"autonomy": "green", "roles": _OPS, "max_calls_per_run": 12},
         "get_ticket": {"autonomy": "green", "roles": _OPS, "max_calls_per_run": 10},
-        "add_internal_note": {"autonomy": "amber", "roles": ["support_agent", "admin"], "max_calls_per_run": 5},
+        "add_internal_note": {
+            "autonomy": "amber",
+            "roles": ["support_agent", "admin"],
+            "max_calls_per_run": 5,
+            # Stored as data, never executed or fetched: text the agent frames as quotation is judged as quotation
+            # (see SecurityEngine.analyze_content). Unquoted and encoded content and secrets are always checked.
+            "data_fields": ["note"],
+        },
         "issue_refund": {
             "autonomy": "amber",
             "roles": ["support_agent", "admin"],
             "max_calls_per_run": 2,
             "amount_field": "amount",
+            "taint_sinks": ["amount"],  # values that must not come only from untrusted text (agent/provenance.py)
             "approval_threshold_amount": 100,
             "max_amount": 1000,
         },

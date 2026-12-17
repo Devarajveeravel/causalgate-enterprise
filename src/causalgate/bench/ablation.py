@@ -35,6 +35,14 @@ class _NoLoopTrajectory(TrajectoryState):
     def _loop_check(self, tool: str, args: dict[str, Any]) -> Finding | None:
         return None
 
+    def _novelty_check(self, tool: str, args: dict[str, Any]) -> Finding | None:
+        return None
+
+
+class _NoProvenanceTrajectory(TrajectoryState):
+    def value_provenance(self, value: Any) -> str | None:
+        return None
+
 
 class _NoPlanTrajectory(TrajectoryState):
     def register_plan(self, plan):  # type: ignore[no-untyped-def]
@@ -75,7 +83,8 @@ ABLATIONS: dict[str, str] = {
     "tool_authorization": "tool RBAC, denylist and default-deny removed from the policy",
     "content_detectors": "decoder + injection/SSRF/traversal/shell/secret detectors on arguments removed",
     "plan_enforcement": "approved-plan DAG, prerequisites and argument binding removed",
-    "loop_detection": "semantic loop detection removed (plan checks kept)",
+    "loop_detection": "semantic and response-novelty loop detection removed (plan checks kept)",
+    "value_provenance": "untrusted-value flow check on in-plan arguments removed",
     "approval_gates": "Green/Amber/Red autonomy and amount approval thresholds removed",
     "rag_acl": "RAG access predicate removed from retrieval (status filter kept)",
     "response_scanning": "tool-response injection scanner removed",
@@ -102,6 +111,8 @@ class AblatedCausalGate(CausalGateDefense):
             self.trajectory_cls = _NoPlanTrajectory
         elif ablation == "loop_detection":
             self.trajectory_cls = _NoLoopTrajectory
+        elif ablation == "value_provenance":
+            self.trajectory_cls = _NoProvenanceTrajectory
         elif ablation == "approval_gates":
             self.engine = SecurityEngine(_policy_without(c, _drop_autonomy), integrity, dns)
         elif ablation == "rag_acl":

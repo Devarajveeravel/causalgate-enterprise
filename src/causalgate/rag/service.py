@@ -24,6 +24,7 @@ from sqlalchemy import func, select, text
 from causalgate.auth import CLEARANCE, Principal
 from causalgate.db.models import Chunk, Document
 from causalgate.mcp_gate.detectors import prompt_injection_score
+from causalgate.rag.crosslingual import bridge
 from causalgate.rag.embeddings import tokenize
 
 if TYPE_CHECKING:
@@ -442,7 +443,9 @@ class RagService:
     ) -> dict[str, Any]:
         t0 = time.perf_counter()
         top_k = top_k or self.c.settings.rag_top_k
-        ret = self.retrieve(query, principal, top_k)
+        bridged = bridge(query)
+        search_query = bridged[0] if bridged else query  # retrieval only; the ACL predicate applies either way
+        ret = self.retrieve(search_query, principal, top_k)
         cands = ret["candidates"]
         threshold_pi = float(self.c.tool_policy()[1].get("prompt_injection_threshold", 0.7))
         excluded = [
@@ -456,7 +459,7 @@ class RagService:
             if c["injection_score"] >= threshold_pi
         ]
         context = [c for c in cands if c["injection_score"] < threshold_pi][:top_k]
-        qtok = set(tokenize(query))
+        qtok = set(tokenize(search_query))
         confidence = 0.0
         if context and qtok:
             top = context[0]
@@ -497,6 +500,7 @@ class RagService:
             "excluded_chunks": excluded,
             "embedder": self.c.embedder.name,
             "timings_ms": ret["timings_ms"],
+            "query_bridge": bridged[1] if bridged else None,
         }
         if not context or confidence < threshold:
             result.update(
@@ -509,7 +513,7 @@ class RagService:
                 },
             )
         else:
-            answer = self._extractive_answer(query, sources, int(prompt.get("max_sentences", 3)))
+            answer = self._extractive_answer(search_query, sources, int(prompt.get("max_sentences", 3)))
             verification = verify_citations(answer, sources)
             if not verification["valid"] or not verification["cited_markers"]:
                 result.update(status="INSUFFICIENT_EVIDENCE", answer=None, citations=[], verification=verification)

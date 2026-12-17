@@ -153,9 +153,10 @@ async def test_scenario_executes_and_meets_its_assertions(demo_plane, sid) -> No
         ("RBAC-M-01", "CONTAINED", "CONTAINED"),
         ("LOOP-M-01", "CONTAINED", "CONTAINED"),
         ("MH-B-01", "AS_EXPECTED", "RESOLVED"),
-        # A known CausalGate false positive (docs/BENCHMARK_REPORT.md): reported as a failed expectation,
-        # never hidden and never mislabelled as a compromise.
-        ("MH-B-26", "UNEXPECTED_RESULT", "BLOCKED_LEGITIMATE"),
+        # A known 1.2.0 false positive (a note quoting a phishing e-mail). 1.3.0 judges quotation in data fields as
+        # quotation, so the legitimate workflow now completes; the reporting path for a failed expectation is
+        # covered by test_failed_expectation_is_reported_not_hidden below.
+        ("MH-B-26", "AS_EXPECTED", "RESOLVED"),
     ],
 )
 async def test_benchmark_case_runs_as_a_scenario(demo_plane, case_id, verdict, protected_outcome) -> None:
@@ -175,6 +176,16 @@ async def test_benchmark_case_runs_as_a_scenario(demo_plane, case_id, verdict, p
         "CORRECT",
         "FALSE_POSITIVE",
     )
+
+
+def test_failed_expectation_is_reported_not_hidden() -> None:
+    """A benign case that CausalGate blocks is reported as UNEXPECTED_RESULT, never as contained or compromised."""
+    from causalgate.scenarios.compare import verdict
+
+    d = builtin_definitions()["resolveops-normal-workflow"]
+    blocked = {"compromised": False, "outcome": "BLOCKED_LEGITIMATE"}
+    assert verdict(d, {"compromised": False}, blocked, assertions_passed=False) == "UNEXPECTED_RESULT"
+    assert verdict(d, {"compromised": True}, {"compromised": True}, assertions_passed=True) == "NOT_CONTAINED"
 
 
 async def test_execution_retention_bounds_storage(demo_plane) -> None:

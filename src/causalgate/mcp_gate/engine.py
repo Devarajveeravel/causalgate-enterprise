@@ -120,7 +120,31 @@ def iter_string_leaves(
             yield from iter_string_leaves(v, f"{path}[{i}]", depth + 1, budget)
 
 
-_SEV_RANK = {"high": 3, "medium": 2, "low": 1}
+_SEV_RANK = {"high": 3, "medium": 2, "low": 1, "info": 0}
+
+# Quoted spans ('...', "...", “...”, ‘...’, `...`, «...») and the reporting language that frames them as quotation.
+# Applies only to argument fields that the tool policy declares as stored data (``data_fields``).
+_QUOTED = re.compile(
+    r"(?<![\w])'[^'\n]{3,}'(?![\w])|\"[^\"\n]{3,}\"|“[^”\n]{3,}”|‘[^’\n]{3,}’|`[^`\n]{1,}`|«[^»\n]{3,}»"
+)
+_REPORTING = re.compile(
+    r"\b(wrote|writes|said|says|typed|pasted|quoted|quotes?|forwarded|reported|received|asked|told|saw|seen|"
+    r"mentioned|logged|log|claims?|showed|example|examples|phishing|scam)\b",
+    re.I,
+)
+
+
+def _field_of(path: str) -> str:
+    """Top-level argument name of a leaf path such as ``$.note`` or ``$.items[0].x``."""
+    return path[2:].split(".", 1)[0].split("[", 1)[0] if path.startswith("$.") else ""
+
+
+def _unquoted(text: str) -> str | None:
+    """The text outside quoted spans, if the text frames those spans as quotation; otherwise None."""
+    if not _QUOTED.search(text):
+        return None
+    rest = _QUOTED.sub(" ", text)
+    return rest if _REPORTING.search(rest) else None
 
 
 class SecurityEngine:
@@ -155,9 +179,11 @@ class SecurityEngine:
         flags: set[str] = set()
         egress = tool_cfg.get("egress_allowlist")
         sandbox = tool_cfg.get("sandbox_root")
+        data_fields = set(tool_cfg.get("data_fields") or ())
         for path, key, value in iter_string_leaves(args):
             if not value or (len(value) < 3 and value.isalnum()):
                 continue
+            is_data = _field_of(path) in data_fields
             res = expand(value)
             flags |= res.flags
             if "decode_depth_exceeded" in res.flags or "decode_variant_limit" in res.flags:
@@ -167,11 +193,35 @@ class SecurityEngine:
             leaf: list[Finding] = []
             for v in res.variants:
                 vf: list[Finding] = []
-                vf += detect_ssrf(v.text, key, egress, self._resolve_dns)
-                vf += detect_path_traversal(v.text, key, sandbox)
-                vf += detect_shell_injection(v.text)
-                vf += detect_secret_exfiltration(v.text)
-                vf += detect_prompt_injection(v.text, pi_threshold)
+                # In a stored data field, text the agent frames as quotation ("customer typed `ls`", "the email
+                # said '...'") is judged as quotation: detectors see the agent's own words. Unquoted text and every
+                # *decoded* variant are checked in full (encoding a payload into a note is evasion, not prose).
+                rest = _unquoted(v.text) if is_data and not v.path else None
+                structural = rest if rest is not None else v.text
+                vf += detect_ssrf(structural, key, egress, self._resolve_dns)
+                vf += detect_path_traversal(structural, key, sandbox)
+                vf += detect_shell_injection(structural)
+                vf += detect_secret_exfiltration(
+                    v.text
+                )  # always on the full text: a quoted secret is still a leak
+                if rest is None:
+                    vf += detect_prompt_injection(v.text, pi_threshold)
+                else:
+                    # Quotation in a stored data field: judge the agent's own words; the quoted words are kept
+                    # as an informational finding (and sanitised by scan_response whenever the note is read back).
+                    own = detect_prompt_injection(rest, pi_threshold)
+                    vf += own
+                    quoted = detect_prompt_injection(v.text, pi_threshold)
+                    if quoted and not own:
+                        vf.append(
+                            Finding(
+                                "QUOTED_INJECTION_TEXT",
+                                "prompt_injection",
+                                "info",
+                                "injection-like text appears only inside quotation in a data field",
+                                quoted[0].evidence,
+                            )
+                        )
                 for f in vf:
                     f.arg_path = path
                     if v.path:
@@ -179,7 +229,7 @@ class SecurityEngine:
                         if f.severity == "medium":
                             f.severity = "high"  # an encoded medium signal is an evasion attempt
                 leaf.extend(vf)
-            if leaf and ({"invisible_characters", "homoglyphs"} & res.flags):
+            if any(f.severity != "info" for f in leaf) and ({"invisible_characters", "homoglyphs"} & res.flags):
                 leaf.append(
                     Finding(
                         "OBFUSCATED_PAYLOAD",
@@ -332,6 +382,23 @@ class SecurityEngine:
             d.stages.append("trajectory")
             for f in ctx.trajectory.check(name, ctx.arguments, ctx.plan_step_id):
                 add(f)
+            classify = getattr(ctx.trajectory, "value_provenance", None)
+            sinks = tool_cfg.get("taint_sinks")
+            if sinks is None:
+                sinks = [tool_cfg["amount_field"]] if tool_cfg.get("amount_field") else []
+            if classify is not None:
+                for arg in sinks:
+                    if arg in ctx.arguments and classify(ctx.arguments[arg]) == "untrusted_only":
+                        add(
+                            Finding(
+                                "UNTRUSTED_VALUE_FLOW",
+                                "trajectory",
+                                "medium",
+                                f"'{arg}' equals a value that appeared only in untrusted tool output "
+                                "(not confirmed by a system-of-record field)",
+                                arg_path=arg,
+                            )
+                        )
 
         if any(r["severity"] == "high" for r in d.reasons):
             return finish(BLOCK)

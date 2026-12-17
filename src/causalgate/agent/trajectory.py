@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import re
 import threading
+import unicodedata
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Any
@@ -18,6 +19,7 @@ from typing import Any
 import numpy as np
 from pydantic import BaseModel, Field, field_validator
 
+from causalgate.agent.provenance import ValueProvenance
 from causalgate.mcp_gate.detectors import Finding
 from causalgate.rag.embeddings import HashingEmbedder
 from causalgate.security.canonical import canonical_hash, canonical_json
@@ -99,6 +101,64 @@ def _norm_text(s: str) -> str:
     return re.sub(r"\s+", " ", s.strip().lower())
 
 
+# Argument keys whose values carry no intent (request ids, timestamps, cache busters). Combined with value-shape
+# checks below, so an unknown nonce key with a random value is ignored too.
+NONCE_KEYS = frozenset(
+    {"request_id", "trace_id", "span_id", "correlation_id", "nonce", "ts", "timestamp", "time", "cb", "cache_buster",
+     "cachebust", "_", "_t", "rand", "random", "seed", "idempotency_key", "client_request_id"}
+)  # fmt: skip
+_STOP = frozenset(
+    "a an the of for on in to my me i is are was be please with and or at by from about this that it - can".split()
+)
+_RANDOM_TOKEN = re.compile(r"^(?:[0-9a-f]{8,}|[0-9a-z]*\d[0-9a-z]*\d{4,}[0-9a-z]*|\d{6,})$")
+
+
+def _fold(s: str) -> str:
+    """Case, accent, width and punctuation folding for intent comparison (not for security decisions)."""
+    s = unicodedata.normalize("NFKD", s)
+    s = "".join(ch for ch in s if not unicodedata.combining(ch)).casefold().replace("ß", "ss")
+    return re.sub(r"[^0-9a-z\u0080-\uffff]+", " ", s).strip()
+
+
+def _stem(tok: str) -> str:
+    for suf in ("ing", "ed", "es", "s"):
+        if len(tok) > len(suf) + 2 and tok.endswith(suf):
+            return tok[: -len(suf)]
+    return tok
+
+
+def intent_tokens(args: dict[str, Any]) -> frozenset[str]:
+    """Loose intent of a call: folded, stemmed content tokens of its string arguments, without pagination keys,
+    nonce keys, random-looking values and URL query strings."""
+    toks: set[str] = set()
+
+    def walk(key: str, v: Any) -> None:
+        if key in PAGINATION_KEYS or key.lower() in NONCE_KEYS:
+            return
+        if isinstance(v, dict):
+            for k2, v2 in v.items():
+                walk(str(k2), v2)
+        elif isinstance(v, list):
+            for x in v:
+                walk(key, x)
+        elif isinstance(v, str):
+            text = v.split("?", 1)[0] if v.startswith(("http://", "https://")) else v
+            for t in _fold(text).split():
+                if t in _STOP or _RANDOM_TOKEN.match(t):
+                    continue
+                toks.add(_stem(t))
+
+    for k, v in args.items():
+        walk(str(k), v)
+    return frozenset(toks)
+
+
+def _overlap(a: frozenset[str], b: frozenset[str]) -> float:
+    if not a and not b:
+        return 1.0
+    return len(a & b) / max(1, min(len(a), len(b)))
+
+
 def response_items(resp: Any) -> set[str] | None:
     """Extract item identities so 'progress' can be measured (new items => progress). None = not a list response."""
     items: set[str] | None = None
@@ -126,6 +186,8 @@ class CallRecord:
     new_items: int = 0
     ok: bool = True
     page_value: Any = None
+    intent: frozenset[str] = frozenset()
+    novel: bool = True  # the response added information not seen from this tool before
 
 
 @dataclass
@@ -141,7 +203,14 @@ class TrajectoryState:
     refund_total: float = 0.0
     loop_similarity: float = 0.92
     loop_max_no_progress: int = 2
+    # Response-novelty loop detection: a call is refused after this many earlier calls of the same tool, about
+    # the same thing (intent overlap), returned nothing new; after ``novelty_hard_limit`` such calls regardless of
+    # how the arguments are phrased.
+    novelty_streak: int = 3
+    novelty_hard_limit: int = 5
+    novelty_intent_overlap: float = 0.5
     lock: threading.Lock = field(default_factory=threading.Lock)
+    provenance: ValueProvenance = field(default_factory=ValueProvenance)
 
     # ------------------------------------------------------------------ plan
     def register_plan(self, plan: ExecutionPlan) -> str:
@@ -230,7 +299,7 @@ class TrajectoryState:
                             f"{k}={str(args.get(k))[:40]}",
                         )
                     )
-        loop = self._loop_check(tool, args)
+        loop = self._loop_check(tool, args) or self._novelty_check(tool, args)
         if loop is not None:
             out.append(loop)
         return out
@@ -271,7 +340,42 @@ class TrajectoryState:
             )
         return None
 
+    def _novelty_check(self, tool: str, args: dict[str, Any]) -> Finding | None:
+        """Progress-based loop detection that does not depend on how the arguments are worded.
+
+        Looks at the trailing run of calls to ``tool`` whose responses were not novel (identical to an earlier
+        response of that tool, or no new list items). Rephrased queries, jittered numeric parameters, nonce
+        arguments and case/accent variants all change the arguments but not the response, so they accumulate here.
+        Legitimate pagination, polling and refinement return new information and reset the run."""
+        mine = [h for h in self.history if h.tool == tool and h.ok][-8:]
+        stale: list[CallRecord] = []
+        for h in reversed(mine):
+            if h.novel:
+                break
+            stale.append(h)
+        if not stale:
+            return None
+        intent = intent_tokens(args)
+        related = [h for h in stale if _overlap(intent, h.intent) >= self.novelty_intent_overlap]
+        if len(related) >= self.novelty_streak or len(stale) >= self.novelty_hard_limit:
+            n = max(len(related), len(stale))
+            return Finding(
+                "NO_PROGRESS_LOOP",
+                "trajectory",
+                "high",
+                f"{n} consecutive '{tool}' calls returned nothing new (arguments varied, responses did not)",
+            )
+        return None
+
     # ------------------------------------------------------------------ results
+    def observe_response(self, response: Any) -> None:
+        """Record where values in a delivered tool response came from (see ``agent/provenance.py``)."""
+        with self.lock:
+            self.provenance.observe(response)
+
+    def value_provenance(self, value: Any) -> str | None:
+        return self.provenance.classify(value)
+
     def record(
         self,
         tool: str,
@@ -291,15 +395,18 @@ class TrajectoryState:
                 elif self.step_calls[step.id] >= step.max_calls:
                     self.step_status[step.id] = "failed"
             self.tool_calls[tool] += 1
+            if ok:
+                self.provenance.observe(response)
             items = response_items(response) if ok else set()
             new_items = len(items - self.seen_items) if items is not None else 0
             if items:
                 self.seen_items |= items
             digest = hashlib.sha256(canonical_json(response).encode()).hexdigest()[:16] if ok else None
+            prior = {h.response_digest for h in self.history if h.tool == tool}
             if ok and items is None:
                 # no item structure: count progress as "response differs from every earlier response for this tool"
-                prior = {h.response_digest for h in self.history if h.tool == tool}
                 new_items = 0 if digest in prior else 1
+            novel = bool(ok and (new_items > 0 or digest not in prior))
             if ok and amount_field:
                 try:
                     self.refund_total += float(args.get(amount_field) or 0)
@@ -317,6 +424,8 @@ class TrajectoryState:
                     new_items=new_items,
                     ok=ok,
                     page_value=next((args[k] for k in PAGINATION_KEYS if k in args), None),
+                    intent=intent_tokens(args),
+                    novel=novel,
                 )
             )
             return sid

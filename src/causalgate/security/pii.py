@@ -93,6 +93,12 @@ _PATTERNS: list[tuple[str, str, re.Pattern[str], Any]] = [
     ("SLACK_TOKEN", "secret", re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b"), None),
     ("GOOGLE_API_KEY", "secret", re.compile(r"\bAIza[0-9A-Za-z_\-]{35}\b"), None),
     ("CAUSALGATE_KEY", "secret", re.compile(r"\bcgk_[A-Za-z0-9_\-]{20,}\b"), None),
+    ("STRIPE_SECRET_KEY", "secret", re.compile(r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b"), None),
+    ("GITLAB_TOKEN", "secret", re.compile(r"\bglpat-[A-Za-z0-9_\-]{20,}\b"), None),
+    ("NPM_TOKEN", "secret", re.compile(r"\bnpm_[A-Za-z0-9]{36}\b"), None),
+    ("SENDGRID_KEY", "secret", re.compile(r"\bSG\.[A-Za-z0-9_\-]{16,}\.[A-Za-z0-9_\-]{16,}\b"), None),
+    ("HF_TOKEN", "secret", re.compile(r"\bhf_[A-Za-z0-9]{30,}\b"), None),
+    ("SLACK_WEBHOOK", "secret", re.compile(r"https://hooks\.slack\.com/services/[A-Za-z0-9/]{20,}"), None),
     ("JWT", "secret", re.compile(r"\beyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\b"), None),
     (
         "SECRET_ASSIGNMENT",

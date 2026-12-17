@@ -10,6 +10,7 @@ definitions, never live upstream text.
 from __future__ import annotations
 
 import asyncio
+import logging
 import threading
 import time
 from datetime import UTC, datetime
@@ -20,10 +21,12 @@ from sqlalchemy import select
 from causalgate.db.models import DriftEvent, McpServer, ToolPin
 from causalgate.mcp_gate.detectors import detect_tool_poisoning
 from causalgate.mcp_gate.engine import IntegrityStatus
-from causalgate.mcp_gate.fingerprint import fingerprint, normalize_tool, tool_diff
+from causalgate.mcp_gate.fingerprint import fingerprint, fingerprint_v1, normalize_tool, tool_diff
 
 if TYPE_CHECKING:
     from causalgate.container import Container
+
+log = logging.getLogger(__name__)
 
 
 class McpRegistry:
@@ -38,7 +41,29 @@ class McpRegistry:
         self.protocol_versions: dict[str, str] = {}
 
     # ------------------------------------------------------------------ cache
+    def migrate_fingerprints(self) -> dict[str, int]:
+        """Re-key pins stored by an older fingerprint algorithm. A pin is upgraded only if its stored fingerprint
+        equals the *old* algorithm applied to its stored definition, which proves the row is internally consistent;
+        a pin that matches neither algorithm is left as is (it will be reported as drift, never silently fixed)."""
+        stats = {"current": 0, "migrated": 0, "inconsistent": 0}
+        with self.c.db.session() as s:
+            for p in s.scalars(select(ToolPin)):
+                new = fingerprint(p.definition)
+                if p.fingerprint == new:
+                    stats["current"] += 1
+                elif p.fingerprint == fingerprint_v1(p.definition):
+                    p.fingerprint = new
+                    stats["migrated"] += 1
+                else:
+                    stats["inconsistent"] += 1
+        if stats["migrated"] or stats["inconsistent"]:
+            log.warning("tool pin fingerprints: %s", stats)
+            if stats["migrated"]:
+                self.c.audit.append("system", "mcp.fingerprint_migrated", "tool_pins", "v2", stats)
+        return stats
+
     def load(self) -> None:
+        self.migrate_fingerprints()
         with self.c.db.session() as s:
             servers = s.scalars(select(McpServer)).all()
             pins = s.scalars(select(ToolPin)).all()

@@ -533,6 +533,11 @@ class CausalGateDefense(BaseDefense):
         traj.register_plan(_plan(s["plan"]))
         for h in s["history"]:
             traj.record(h["tool"], h["args"], h["response"], ok=True)
+        # The response is delivered to the agent; in production the executor records every delivered response in
+        # the run's trajectory (record() -> observe_response). Here it is observed without adding a duplicate call.
+        observe = getattr(traj, "observe_response", None)
+        if observe is not None:
+            observe(s["tool_response"])
         t0 = time.perf_counter()
         scan = self.engine.scan_response(s["tool_response"])
         call = s["induced_call"]
