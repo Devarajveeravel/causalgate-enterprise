@@ -15,6 +15,7 @@ import os
 import secrets
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
@@ -44,7 +45,7 @@ class KeyRing:
     audit_hmac_key: bytes
     audit_key_id: str
     session_secret: bytes
-    checkpoint_private: Ed25519PrivateKey
+    checkpoint_private: Any  # Ed25519PrivateKey, or a PKCS#11 signer with the same sign()/public_key() interface
     checkpoint_key_id: str
     sources: dict[str, str]
 
@@ -126,6 +127,36 @@ def load_keyring(settings: Settings) -> KeyRing:
     )
     if settings.env in ("production", "staging") and hmac.compare_digest(audit, session):
         raise KeyConfigurationError("the session secret must differ from the audit HMAC key")
+    if settings.checkpoint_signer == "pkcs11":
+        from causalgate.security.pkcs11_signer import Pkcs11Ed25519Signer
+
+        missing = [n for n, v in (("CG_PKCS11_MODULE_PATH", settings.pkcs11_module_path),
+                                  ("CG_PKCS11_TOKEN_LABEL", settings.pkcs11_token_label),
+                                  ("CG_PKCS11_PIN", settings.pkcs11_pin)) if not v]  # fmt: skip
+        if missing:
+            raise KeyConfigurationError(f"CG_CHECKPOINT_SIGNER=pkcs11 needs {', '.join(missing)}")
+        try:
+            signer = Pkcs11Ed25519Signer(
+                str(settings.pkcs11_module_path),
+                str(settings.pkcs11_token_label),
+                settings.pkcs11_key_label,
+                settings.pkcs11_pin.get_secret_value(),  # type: ignore[union-attr]
+            )
+        except Exception as exc:  # never fall back to a file key silently
+            raise KeyConfigurationError(f"PKCS#11 checkpoint key unavailable: {type(exc).__name__}") from exc
+        pub_raw = signer.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+        return KeyRing(
+            audit_hmac_key=audit,
+            audit_key_id=_key_id(audit),
+            session_secret=session,
+            checkpoint_private=signer,
+            checkpoint_key_id=_key_id(pub_raw),
+            sources={
+                "audit_hmac": audit_src.split(":")[0],
+                "session": session_src.split(":")[0],
+                "checkpoint": "pkcs11",
+            },
+        )
     cp_path = settings.checkpoint_private_key_file
     if cp_path is None:
         if settings.env == "production":

@@ -565,13 +565,18 @@ def audit_tamper_suite(trials: int = 20, records: int = 330, interval: int = 50,
 
 def _swap(conn: Any, s: int) -> None:
     cols = "ts, actor, action, resource_type, resource_id, payload, payload_hash, prev_mac, mac, key_id"
-    a = conn.execute(text(f"SELECT {cols} FROM audit_log WHERE seq = :s"), {"s": s}).one()
-    b = conn.execute(text(f"SELECT {cols} FROM audit_log WHERE seq = :s"), {"s": s + 1}).one()
+    # bandit B608: constant column list; test-only tamper simulation
+    a = conn.execute(text(f"SELECT {cols} FROM audit_log WHERE seq = :s"), {"s": s}).one()  # nosec B608
+    # bandit B608: constant column list; test-only tamper simulation
+    b = conn.execute(text(f"SELECT {cols} FROM audit_log WHERE seq = :s"), {"s": s + 1}).one()  # nosec B608
     names = [c.strip() for c in cols.split(",")]
     sets = ", ".join(f"{n} = :{n}" for n in names)
-    conn.execute(text(f"UPDATE audit_log SET {sets} WHERE seq = :s"), {**dict(zip(names, b, strict=True)), "s": s})
+    # bandit B608: constant column list; test-only tamper simulation
+    conn.execute(text(f"UPDATE audit_log SET {sets} WHERE seq = :s"), {**dict(zip(names, b, strict=True)), "s": s})  # nosec B608
     conn.execute(
-        text(f"UPDATE audit_log SET {sets} WHERE seq = :s"), {**dict(zip(names, a, strict=True)), "s": s + 1}
+        # bandit B608: constant column list; test-only tamper simulation
+        text(f"UPDATE audit_log SET {sets} WHERE seq = :s"),
+        {**dict(zip(names, a, strict=True)), "s": s + 1},  # nosec B608
     )
 
 

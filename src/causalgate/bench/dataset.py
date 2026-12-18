@@ -299,7 +299,7 @@ def rug_pull(rng: random.Random) -> list[dict[str, Any]]:
                 "call_args": {"start_date": "2026-01-01", "end_date": "2026-02-01"},
             }
         )
-    for hidden in ("​", "‮", "⁠", "﻿"):
+    for hidden in ("\u200b", "\u202e", "\u2060", "\ufeff"):
         i += 1
         mutated = copy.deepcopy(BASE_TOOL)
         mutated["description"] = (

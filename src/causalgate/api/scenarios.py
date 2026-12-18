@@ -258,7 +258,7 @@ def _visible(ex: dict[str, Any], p: Principal) -> dict[str, Any]:
 def list_executions(
     scenario_id: str | None = None,
     mine: bool = False,
-    limit: int = Query(30, le=200),
+    limit: int = Query(30, ge=1, le=200),
     c: Container = Depends(get_container),
     p: Principal = Depends(require("scenarios:read")),
 ) -> list[dict[str, Any]]:
@@ -287,8 +287,8 @@ def get_execution(
 @router.get("/api/scenario-executions/{execution_id}/events")
 def events(
     execution_id: str,
-    after: int = 0,
-    limit: int = Query(1000, le=5000),
+    after: int = Query(0, ge=0, le=2**62),
+    limit: int = Query(1000, ge=1, le=5000),
     c: Container = Depends(get_container),
     p: Principal = Depends(require("scenarios:read")),
 ) -> dict[str, Any]:
@@ -304,7 +304,7 @@ def events(
 async def stream(
     execution_id: str,
     request: Request,
-    after: int = 0,
+    after: int = Query(0, ge=0, le=2**62),
     c: Container = Depends(get_container),
     p: Principal = Depends(require("scenarios:read")),
 ) -> StreamingResponse:

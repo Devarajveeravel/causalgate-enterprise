@@ -88,8 +88,8 @@ def list_keys(
 class KeyCreate(BaseModel):
     team: str = Field(min_length=2, max_length=64)
     name: str = Field(min_length=2, max_length=64)
-    token_budget: int | None = Field(default=None, ge=1)
-    request_budget: int | None = Field(default=None, ge=1)
+    token_budget: int | None = Field(default=None, ge=1, le=10**12)
+    request_budget: int | None = Field(default=None, ge=1, le=10**12)
     allowed_models: list[str] = Field(default_factory=list)
 
 

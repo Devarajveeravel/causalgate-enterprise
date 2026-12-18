@@ -107,7 +107,7 @@ class DistributedControl:
 
         while True:
             try:
-                client = aredis.Redis.from_url(self.redis_url)
+                client = aredis.Redis.from_url(str(self.redis_url))
                 pubsub = client.pubsub()
                 await pubsub.subscribe(self.channel_events, self.channel_controls)
                 async for msg in pubsub.listen():

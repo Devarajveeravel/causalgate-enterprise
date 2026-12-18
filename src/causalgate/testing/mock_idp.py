@@ -75,7 +75,7 @@ class MockIdp:
         elif t == "other_key":
             key = self.other_key
         if t == "alg_none":
-            return jwt.encode(claims, None, algorithm="none", headers={"kid": kid})
+            return jwt.encode(claims, None, algorithm="none", headers={"kid": kid})  # type: ignore[arg-type]
         if t == "hs256":  # classic key-confusion attempt: HMAC keyed with public material
             return jwt.encode(claims, "x" * 32 + self.client_id, algorithm="HS256", headers={"kid": kid})
         return jwt.encode(claims, key, algorithm=alg, headers={"kid": kid})

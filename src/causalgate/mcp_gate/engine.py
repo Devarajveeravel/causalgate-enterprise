@@ -22,6 +22,7 @@ from typing import Any, Protocol
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
 
+from causalgate import telemetry
 from causalgate.mcp_gate.decoding import expand
 from causalgate.mcp_gate.detectors import (
     Finding,
@@ -277,6 +278,8 @@ class SecurityEngine:
         def finish(action: str) -> Decision:
             d.action = action
             d.latency_ms = (time.perf_counter() - t0) * 1000
+            if telemetry.ENABLED:
+                telemetry.record_decision(d)
             return d
 
         def add(f: Finding) -> None:

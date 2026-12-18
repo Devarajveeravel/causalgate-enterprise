@@ -19,10 +19,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - name: Install
+      - name: Install (SoftHSM2 for the PKCS#11 checkpoint-signing tests)
         run: |
+          sudo apt-get update && sudo apt-get install -y softhsm2
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          pip install -e ".[dev,hsm]"
       - name: Lint
         run: ruff check src tests scripts evals && ruff format --check src tests scripts evals
       - name: Type check
@@ -31,6 +32,10 @@ jobs:
         run: pytest -q --cov=causalgate --cov-report=term --cov-report=xml
       - name: Dependency audit
         run: pip-audit --skip-editable --progress-spinner off
+      - name: SAST (bandit; findings are triaged in docs/reports/assurance/README.md)
+        run: |
+          pip install bandit==1.9.4
+          bandit -r src/causalgate -q --severity-level medium
       - name: Attack lab (must be all-pass)
         run: CG_DATA_DIR=$(mktemp -d) causalgate attack-lab
       - name: Benchmark (200 scenarios)
@@ -130,3 +135,100 @@ jobs:
             case "$S" in COMPLETED*|FAILED*|CANCELLED*) break;; esac; sleep 1
           done
           echo "$S"; test "$S" = "COMPLETED CONTAINED"
+
+  api-fuzz:
+    runs-on: ubuntu-24.04
+    needs: [backend]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Install
+        run: pip install -e ".[dev]" schemathesis==4.36.3
+      - name: Schemathesis (no 5xx on any generated request; automated testing, not an independent pentest)
+        run: |
+          export CG_DATA_DIR=$(mktemp -d) CG_ENV=development
+          python -m uvicorn causalgate.app:app_factory --factory --port 8830 &
+          for i in $(seq 1 60); do curl -fs http://127.0.0.1:8830/health && break; sleep 1; done
+          TOKEN=$(curl -fs -X POST http://127.0.0.1:8830/api/auth/demo-login -H 'content-type: application/json' \
+                  -d '{"username":"admin"}' | python -c "import sys,json; print(json.load(sys.stdin)['token'])")
+          schemathesis run http://127.0.0.1:8830/openapi.json -H "Authorization: Bearer $TOKEN" \
+            --checks not_a_server_error --max-examples 100 --seed 1218 --request-timeout 20 \
+            --exclude-path-regex '(/stream$|/attack-lab/run|/benchmarks/run|/benchmark-runs|/golden-eval|/resolveops/run|/api/auth/logout|/sessions/revoke|/oidc/)'
+
+  windows-dev-script:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: dev.ps1 on PowerShell 7
+        shell: pwsh
+        run: ./scripts/dev.ps1 -SkipFrontend -Check -Port 8123
+      - name: dev.ps1 on Windows PowerShell 5.1
+        shell: powershell
+        run: ./scripts/dev.ps1 -SkipFrontend -Check -Port 8124
+
+  image-scan:
+    runs-on: ubuntu-24.04
+    needs: [docker]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t causalgate-enterprise:scan .
+      - name: OS package inventory
+        run: docker run --rm --entrypoint dpkg-query causalgate-enterprise:scan -W -f '${Package}\t${Version}\n' > os-packages.tsv
+      - name: Trivy (fail on fixable CRITICAL vulnerabilities)
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: causalgate-enterprise:scan
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+      - name: Trivy report (HIGH and CRITICAL, informational)
+        if: always()
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: causalgate-enterprise:scan
+          severity: HIGH,CRITICAL
+          format: json
+          output: trivy.json
+          exit-code: "0"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: image-scan
+          path: |
+            os-packages.tsv
+            trivy.json
+
+  kind:
+    runs-on: ubuntu-24.04
+    needs: [docker]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t causalgate-enterprise:kind .
+      - uses: helm/kind-action@v1
+        with: { cluster_name: cg }
+      - name: Load image and create secrets
+        run: |
+          kind load docker-image causalgate-enterprise:kind --name cg
+          kubectl create namespace causalgate
+          python3 -c "import secrets; print(secrets.token_urlsafe(48))" > hmac.key
+          python3 -c "from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey as K; from cryptography.hazmat.primitives import serialization as s; print(K.generate().private_bytes(s.Encoding.PEM, s.PrivateFormat.PKCS8, s.NoEncryption()).decode())" > ed25519.pem
+          kubectl -n causalgate create secret generic causalgate-audit-hmac --from-file=hmac.key=hmac.key
+          kubectl -n causalgate create secret generic causalgate-checkpoint-key --from-file=ed25519.pem=ed25519.pem
+          kubectl -n causalgate create secret generic causalgate-session --from-literal=secret="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')"
+      - name: Apply the operator manifest and wait for readiness
+        run: |
+          sed 's#ghcr.io/your-org/causalgate-enterprise:[0-9.]*#causalgate-enterprise:kind#; s#imagePullPolicy: IfNotPresent#imagePullPolicy: Never#' \
+            k8s/causalgate.yaml | kubectl apply -f -
+          kubectl -n causalgate rollout status deployment/causalgate --timeout=180s
+          kubectl -n causalgate exec deploy/causalgate -- python -c "import urllib.request,json; print(json.load(urllib.request.urlopen('http://127.0.0.1:8000/ready')))"
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl -n causalgate describe pods
+          kubectl -n causalgate logs deploy/causalgate --tail=200

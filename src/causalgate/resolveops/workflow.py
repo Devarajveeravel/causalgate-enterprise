@@ -686,7 +686,8 @@ class ResolveOpsService:
 
     def summary(self, run_id: str, final: Any = None) -> dict[str, Any]:
         run = self.c.recorder.get_run(run_id)
-        assert run is not None
+        if run is None:
+            raise RuntimeError("invariant violated: run is None")
         return {
             "run_id": run_id,
             "status": run["status"],

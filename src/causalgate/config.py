@@ -125,6 +125,12 @@ class Settings(BaseSettings):
     audit_anchor_dir: Path | None = None
     audit_anchor_url: str | None = None  # optional HTTP(S) endpoint that receives anchor JSON (POST)
     audit_anchor_interval_s: float = 300.0  # time-based checkpoint+anchor when the head advanced (bounds the gap)
+    # Audit checkpoint signing: "file" (Ed25519 PEM, CG_CHECKPOINT_PRIVATE_KEY_FILE) or "pkcs11" (key stays in an HSM).
+    checkpoint_signer: Literal["file", "pkcs11"] = "file"
+    pkcs11_module_path: str | None = None  # e.g. /usr/lib/softhsm/libsofthsm2.so or the vendor's module
+    pkcs11_token_label: str | None = None
+    pkcs11_key_label: str = "causalgate-checkpoint"
+    pkcs11_pin: SecretStr | None = None
     # OpenTelemetry tracing (OTLP/HTTP). Off unless an endpoint is set.
     otel_endpoint: str | None = None
     otel_service_name: str = "causalgate"

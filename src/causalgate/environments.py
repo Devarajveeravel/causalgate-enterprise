@@ -560,7 +560,8 @@ class EnvironmentManager:
     def primary(self) -> Container:
         """The plane used for deployment-wide concerns (request metrics): live when enabled, otherwise demo."""
         c = self.live or self.demo
-        assert c is not None  # guaranteed by the constructor
+        if c is None:
+            raise RuntimeError("invariant violated: c is None")
         return c
 
     def get(self, env: str) -> Container:

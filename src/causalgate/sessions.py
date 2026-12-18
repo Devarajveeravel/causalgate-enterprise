@@ -170,7 +170,7 @@ class SessionRegistry:
         """Drop records that expired long ago (revocations of expired tokens no longer matter)."""
         cutoff = datetime.now(UTC) - timedelta(days=older_than_days)
         with self.db.session() as s:
-            n = s.execute(delete(AuthSession).where(AuthSession.expires_at < cutoff)).rowcount or 0
+            n = s.execute(delete(AuthSession).where(AuthSession.expires_at < cutoff)).rowcount or 0  # type: ignore[attr-defined]
             s.commit()
         return int(n)
 

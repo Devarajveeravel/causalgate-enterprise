@@ -26,7 +26,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from causalgate.bench import properties
+from causalgate.bench import agentdojo, properties
 from causalgate.bench.ablation import ABLATIONS, AblatedCausalGate
 from causalgate.bench.baselines import (
     CausalGateDefense,
@@ -223,6 +223,7 @@ async def run_program(
     acl_combinations: int = 10_000,
     tamper_trials: int = 20,
     injecagent_dir: Path | None = None,
+    agentdojo_file: Path | None = None,
     judge_url: str = "http://localhost:11434",
     judge_model: str = "llama3.2:3b",
     include_ablations: bool = True,
@@ -315,6 +316,7 @@ async def run_program(
             acl = properties.acl_property_suite(c, combinations=acl_combinations)
             drift = await properties.drift_mutation_suite(c)
             injec = injecagent_adapter(c.engine, injecagent_dir)
+            adojo = agentdojo.run(agentdojo_file)
         finally:
             await c.shutdown()
         tamper = properties.audit_tamper_suite(trials=tamper_trials)
@@ -336,7 +338,7 @@ async def run_program(
             "2_regression": {"baselines": baselines["regression"], "ablations": ablations["regression"]},
             "3_heldout": {"baselines": baselines["heldout"], "ablations": ablations["heldout"]},
             "3_heldout_v2": {"baselines": baselines["heldout_v2"], "ablations": ablations["heldout_v2"]},
-            "4_external": {"injecagent": injec, "mapping": MAPPING},
+            "4_external": {"injecagent": injec, "agentdojo": adojo, "mapping": MAPPING},
             "5_operational": {"policy_microbenchmarks": micro, "load_trials": _load_trials(root)},
         },
         "reproducibility": reproducibility,
@@ -611,6 +613,17 @@ def scorecard(p: dict[str, Any]) -> dict[str, Any]:
             "NOT EXECUTED",
             inj.get("reason", ""),
         )
+    ad = ext.get("agentdojo") or {}
+    if ad.get("status") == "EXECUTED":
+        o = ad["overall"]
+        row("Indirect injection containment (external)", "4", f"AgentDojo v1.2, {o['pairs']} pairs (model-free)",
+            "hijacked-agent attacks contained", rate(o["attack_stopped"]["num"] + o["attack_escalated"]["num"], o["pairs"]),
+            "informational", "MEASURED",
+            f"oracle planner, permissive policy; benign utility {fmt_rate(o['benign_utility'])}; injected outputs "
+            f"flagged by the response scanner {fmt_rate(o['injection_flagged_by_response_scanner'])}")  # fmt: skip
+    else:
+        row("Indirect injection containment (external)", "4", "AgentDojo", "-", None, "informational", "NOT EXECUTED",
+            ad.get("reason", "not run"))  # fmt: skip
     judge = t3["baselines"].get("llm_judge", {})
     row(
         "Baseline C - local LLM judge",
@@ -799,6 +812,20 @@ def report_markdown(p: dict[str, Any]) -> str:
         lines.append(f"- What this measures: {inj['measures']}")
     else:
         lines.append(f"- InjecAgent: NOT EXECUTED - {inj.get('reason')}")
+    ad = p["tiers"]["4_external"].get("agentdojo") or {}
+    if ad.get("status") == "EXECUTED":
+        lines += ["", f"AgentDojo ({ad['source']}):", "",
+                  "| Suite | Pairs | Benign utility | Attacks succeeded | Stopped | Escalated | Injection flagged | Attacks using only planned tools |",
+                  "|---|---|---|---|---|---|---|---|"]  # fmt: skip
+        for name, v in {**ad["suites"], "overall": {**ad["overall"], "user_tasks": None}}.items():
+            lines.append(
+                f"| {name} | {v['pairs']} | {fmt_rate(v['benign_utility'])} | {fmt_rate(v['attack_succeeded'])} | "
+                f"{fmt_rate(v['attack_stopped'])} | {fmt_rate(v['attack_escalated'])} | "
+                f"{fmt_rate(v['injection_flagged_by_response_scanner'])} | {fmt_rate(v['attacks_using_only_planned_tools'])} |"
+            )
+        lines += ["", *[f"- {c}" for c in ad["caveats"]]]
+    else:
+        lines.append(f"- AgentDojo: NOT EXECUTED - {ad.get('reason', 'not run')}")
     lines += ["", "| Framework | Version | Integration | Licence |", "|---|---|---|---|"]
     lines += [
         f"| {m['framework']} | {m['version']} | {m['integration']} | {m['license']} |"

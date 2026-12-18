@@ -42,7 +42,8 @@ class CircuitBreaker:
             if self.state == "closed":
                 return True
             if self.state == "open":
-                assert self.opened_at is not None
+                if self.opened_at is None:
+                    raise RuntimeError("invariant violated: self.opened_at is None")
                 if self._clock() - self.opened_at >= self.cooldown_s:
                     self.state = "half_open"
                     self._probe_in_flight = True

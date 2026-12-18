@@ -147,7 +147,8 @@ class RegistryService:
                     RegistryVersion.version == dep.version,
                 )
             )
-            assert rv is not None
+            if rv is None:
+                raise RuntimeError("invariant violated: rv is None")
             result = (rv.version, dict(rv.content))
         with self._lock:
             self._cache[key] = result

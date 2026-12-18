@@ -219,7 +219,7 @@ class UnsafeChange(_GovernedChange):
 class AuditParams(Params):
     events: list[dict[str, Any]] = Field(min_length=2, max_length=10)
     tamper_index: int = Field(default=1, ge=0)
-    field: str = "amount"
+    field: str = Field(default="amount", pattern=r"^[a-z_][a-z0-9_]{0,31}$")  # interpolated into a JSON path
     new_value: Any = 3.5
 
 
@@ -291,7 +291,8 @@ class AuditTamper(ScenarioHandler):
             with sqlite3.connect(db) as con:
                 con.execute("DROP TRIGGER IF EXISTS audit_log_no_update")
                 con.execute(
-                    f"UPDATE audit_log SET payload = json_set(payload, '$.{p.field}', ?) WHERE seq = ?",
+                    # bandit B608: JSON path field is pattern-validated; value is a bound parameter
+                    f"UPDATE audit_log SET payload = json_set(payload, '$.{p.field}', ?) WHERE seq = ?",  # nosec B608
                     (p.new_value, target),
                 )
             st["status"] = "compromised"

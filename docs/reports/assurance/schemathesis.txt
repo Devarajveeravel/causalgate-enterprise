@@ -1,0 +1,124 @@
+Schemathesis v4.36.3
+━━━━━━━━━━━━━━━━━━━━
+
+ ✅  Loaded specification from http://127.0.0.1:8830/openapi.json (in 0.40s)
+
+     Base URL:         http://127.0.0.1:8830/
+     Specification:    Open API 3.1.0
+     Operations:       98 selected / 115 total
+
+ ✅  API capabilities:
+
+     Supports NULL byte in headers:                            ✘
+     Accepts backslash and control characters in URL paths:    ✓
+
+ ⏭   Examples (in 0.06s)
+
+     ⏭  98 skipped
+
+ ✅  Coverage (in 9.12s)
+
+     ✅ 98 passed
+
+ ✅  Fuzzing (in 24.49s)
+
+     ✅ 98 passed
+
+ ✅  Stateful (in 4.66s)
+
+     Scenarios:    135
+     API Links:    1 covered / 36 selected / 36 total (36 inferred)
+
+     ✅ 135 passed
+
+=================================== WARNINGS ===================================
+
+Authentication failed: 1 operation returned only 401/403 responses
+
+401 Unauthorized (1 operation):
+  - POST /v1/chat/completions
+
+💡 Ensure valid authentication credentials are set via `--auth` or `-H`
+
+Missing test data: 27 operations repeatedly returned 404 Not Found, preventing tests from reaching your API's core logic
+
+No links point to these operations (4 operations):
+  - POST /api/admin/sessions/{jti}/revoke
+  - POST /api/auth/demo-login
+  - POST /api/governance/proposals/{pid}/decide
+  - POST /api/governance/proposals/{pid}/promote
+
+💡 Provide realistic parameter values in your config file so tests can access existing resources
+
+No links point to these operations - nothing in the schema appears to provide the data they need (11 operations):
+  - GET /api/benchmarks/latest/files/{name}
+  - GET /api/scenario-executions/{execution_id}
+  - GET /api/scenario-executions/{execution_id}/comparison
+  - GET /api/scenario-executions/{execution_id}/events
+  - GET /api/scenario-executions/{execution_id}/evidence
+  - POST /api/scenario-executions/{execution_id}/approval
+  - POST /api/scenario-executions/{execution_id}/cancel
+  - POST /api/scenario-executions/{execution_id}/pause
+  - POST /api/scenario-executions/{execution_id}/replay
+  - POST /api/scenario-executions/{execution_id}/reset
+  - POST /api/scenario-executions/{execution_id}/resume
+
+💡 Schemathesis found no operation that creates this data - create it outside the test run and provide the identifiers in your config file
+
+Reachable via links, but stateful testing never reached them (4 operations):
+  - GET /api/runs/{run_id}/compare/{other_id}
+  - POST /api/gateway/keys/{key_id}/revoke
+  - POST /api/mcp/servers/{server_id}/sync
+  - POST /api/scenarios/{scenario_id}/favorite
+
+💡 Raise `phases.stateful.max-steps` or run longer so stateful testing reaches these operations
+
+Reached via links, but the linked data was not usable (8 operations):
+  - GET /api/governance/registry/{kind}/{name}
+  - GET /api/resolveops/tickets/{ticket_id}
+  - GET /api/runs/{run_id}
+  - GET /api/scenarios/{scenario_id}
+  - POST /api/gateway/playground
+  - POST /api/mcp/demo/{server_id}/mutate
+  - POST /api/mcp/servers/{server_id}/approve
+  - POST /api/scenarios/{scenario_id}/execute
+
+💡 Check the operations that create this data - their responses do not yield usable identifiers
+
+Schema validation mismatch: 6 operations mostly rejected generated data due to validation errors, indicating schema constraints don't match API validation
+
+  - POST /api/governance/proposals
+  - POST /api/rag/documents
+  - POST /api/rag/documents/upload
+  - POST /api/runs/{run_id}/replay
+  - POST /api/runs/{run_id}/steps/{step_id}/reevaluate
+  - POST /api/scenarios/import
+
+💡 Check your schema constraints - API validation may be stricter than documented
+
+=================================== SUMMARY ====================================
+
+API Operations:
+  Selected: 98/115
+  Tested: 98
+
+Test Phases:
+  ⏭  Examples
+  ✅ Coverage
+  ✅ Fuzzing
+  ✅ Stateful
+
+Warnings:
+  ⚠️ Authentication failed: 1 operation returned only 401/403 responses
+  ⚠️ Missing test data: 27 operations repeatedly returned 404 responses
+  ⚠️ Schema validation mismatch: 6 operations mostly rejected generated data
+
+Test cases:
+  6702 generated, 6702 passed
+
+Reports:
+  - JUnit: <run-dir>/report/junit-20261218T051853Z.xml
+
+Seed: 1218
+
+============================= 3 warnings in 38.41s =============================

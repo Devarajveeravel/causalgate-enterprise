@@ -21,7 +21,9 @@ MAX_INPUT_CHARS = 65536
 MAX_EMBEDDED_TOKENS = 6
 
 # Zero-width, bidi controls, soft hyphen, word joiners, Mongolian vowel separator, tag characters.
-_INVISIBLE = re.compile("[­᠎​-‏‪-‮⁠-⁤⁦-⁩﻿\U000e0000-\U000e007f]")
+_INVISIBLE = re.compile(
+    "[\u00ad\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\U000e0000-\U000e007f]"
+)
 _CONFUSABLES = str.maketrans(
     {
         "а": "a",

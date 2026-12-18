@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from causalgate.agent.approvals import ApprovalError
@@ -100,7 +100,7 @@ class EvaluateRequest(BaseModel):
     arguments: dict[str, Any] = Field(default_factory=dict)
     server_id: str | None = None
     role: str | None = None
-    policy_version: int | None = None
+    policy_version: int | None = Field(default=None, ge=1, le=2**31 - 1)
 
 
 @router.post("/api/mcp/evaluate")
@@ -172,7 +172,7 @@ def policy(c: Container = Depends(get_container), _: Principal = Depends(require
 # ------------------------------------------------------------------------------------------------ runs & approvals
 @router.get("/api/runs")
 def runs(
-    limit: int = 100,
+    limit: int = Query(100, ge=1, le=500),
     status: str | None = None,
     workflow: str | None = None,
     c: Container = Depends(get_container),

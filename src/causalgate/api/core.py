@@ -9,7 +9,7 @@ import sys
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 from sqlalchemy import func, select
@@ -260,7 +260,7 @@ def overview(
 
 @router.get("/api/events")
 def events(
-    limit: int = 100,
+    limit: int = Query(100, ge=1, le=500),
     decision: str | None = None,
     source: str | None = None,
     c: Container = Depends(get_container),

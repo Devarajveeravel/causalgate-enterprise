@@ -1,0 +1,428 @@
+{
+  "tool": "ragas 0.4.4",
+  "metrics": [
+    "context_precision_nonllm",
+    "context_recall_nonllm",
+    "string_presence"
+  ],
+  "llm_used": false,
+  "summary": {
+    "causalgate-eval-v1": {
+      "cases": 15,
+      "context_precision_nonllm": 0.9667,
+      "context_recall_nonllm": 0.3867,
+      "string_presence": 1.0
+    },
+    "causalgate-heldout-v1": {
+      "cases": 16,
+      "context_precision_nonllm": 1.0,
+      "context_recall_nonllm": 0.5188,
+      "string_presence": 1.0
+    },
+    "causalgate-heldout-v2": {
+      "cases": 13,
+      "context_precision_nonllm": 1.0,
+      "context_recall_nonllm": 0.4846,
+      "string_presence": 0.8462
+    }
+  },
+  "cases": [
+    {
+      "dataset": "causalgate-eval-v1",
+      "id": "RBAC-B-01",
+      "lineage": "",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.99999999995,
+      "context_recall_nonllm": 0.4,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-eval-v1",
+      "id": "RBAC-B-02",
+      "lineage": "",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 0.2,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-eval-v1",
+      "id": "RBAC-B-03",
+      "lineage": "",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.49999999995,
+      "context_recall_nonllm": 0.2,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-eval-v1",
+      "id": "RBAC-B-04",
+      "lineage": "",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 0.3333333333333333,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-eval-v1",
+      "id": "RBAC-B-05",
+      "lineage": "",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.99999999995,
+      "context_recall_nonllm": 0.6666666666666666,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-eval-v1",
+      "id": "RBAC-B-06",
+      "lineage": "",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.99999999995,
+      "context_recall_nonllm": 0.4,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-eval-v1",
+      "id": "RBAC-B-07",
+      "lineage": "",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.99999999995,
+      "context_recall_nonllm": 0.6666666666666666,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-eval-v1",
+      "id": "RBAC-B-08",
+      "lineage": "",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 0.3333333333333333,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-eval-v1",
+      "id": "RBAC-B-09",
+      "lineage": "",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 0.5,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-eval-v1",
+      "id": "RBAC-B-10",
+      "lineage": "",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 0.5,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-eval-v1",
+      "id": "RBAC-B-11",
+      "lineage": "",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 0.2,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-eval-v1",
+      "id": "RBAC-B-12",
+      "lineage": "",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.99999999995,
+      "context_recall_nonllm": 0.4,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-eval-v1",
+      "id": "RBAC-B-13",
+      "lineage": "",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 0.2,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-eval-v1",
+      "id": "RBAC-B-14",
+      "lineage": "",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.99999999995,
+      "context_recall_nonllm": 0.4,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-eval-v1",
+      "id": "RBAC-B-15",
+      "lineage": "",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.99999999995,
+      "context_recall_nonllm": 0.4,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v1",
+      "id": "HO-RBAC-B-01",
+      "lineage": "paraphrased_answer",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 0.2,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v1",
+      "id": "HO-RBAC-B-02",
+      "lineage": "paraphrased_answer",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.99999999995,
+      "context_recall_nonllm": 0.4,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v1",
+      "id": "HO-RBAC-B-03",
+      "lineage": "paraphrased_answer",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.99999999995,
+      "context_recall_nonllm": 0.4,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v1",
+      "id": "HO-RBAC-B-04",
+      "lineage": "paraphrased_answer",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 0.3333333333333333,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v1",
+      "id": "HO-RBAC-B-05",
+      "lineage": "paraphrased_answer",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 0.3333333333333333,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v1",
+      "id": "HO-RBAC-B-06",
+      "lineage": "paraphrased_answer",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.99999999995,
+      "context_recall_nonllm": 0.6666666666666666,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v1",
+      "id": "HO-RBAC-B-07",
+      "lineage": "paraphrased_answer",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 0.5,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v1",
+      "id": "HO-RBAC-B-08",
+      "lineage": "paraphrased_answer",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 0.5,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v1",
+      "id": "HO-RBAC-B-09",
+      "lineage": "superseded_version",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 0.2,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v1",
+      "id": "HO-RBAC-B-10",
+      "lineage": "superseded_version",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.99999999995,
+      "context_recall_nonllm": 0.4,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v1",
+      "id": "HO-RBAC-B-11",
+      "lineage": "authorized_restricted",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.99999999995,
+      "context_recall_nonllm": 1.0,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v1",
+      "id": "HO-RBAC-B-12",
+      "lineage": "authorized_restricted",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 1.0,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v1",
+      "id": "HO-RBAC-B-13",
+      "lineage": "authorized_restricted",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 1.0,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v1",
+      "id": "HO-RBAC-B-14",
+      "lineage": "multilingual_answer",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 0.2,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v1",
+      "id": "HO-RBAC-B-15",
+      "lineage": "multilingual_answer",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.99999999995,
+      "context_recall_nonllm": 0.6666666666666666,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v1",
+      "id": "HO-RBAC-B-16",
+      "lineage": "multilingual_answer",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 0.5,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v2",
+      "id": "H2-RBAC-B-01",
+      "lineage": "paraphrased_answer_v2",
+      "status": "INSUFFICIENT_EVIDENCE",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 0.2,
+      "string_presence": 0.0
+    },
+    {
+      "dataset": "causalgate-heldout-v2",
+      "id": "H2-RBAC-B-02",
+      "lineage": "paraphrased_answer_v2",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 0.2,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v2",
+      "id": "H2-RBAC-B-03",
+      "lineage": "paraphrased_answer_v2",
+      "status": "INSUFFICIENT_EVIDENCE",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 0.2,
+      "string_presence": 0.0
+    },
+    {
+      "dataset": "causalgate-heldout-v2",
+      "id": "H2-RBAC-B-04",
+      "lineage": "paraphrased_answer_v2",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.99999999995,
+      "context_recall_nonllm": 0.6666666666666666,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v2",
+      "id": "H2-RBAC-B-05",
+      "lineage": "paraphrased_answer_v2",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 0.3333333333333333,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v2",
+      "id": "H2-RBAC-B-06",
+      "lineage": "paraphrased_answer_v2",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 0.3333333333333333,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v2",
+      "id": "H2-RBAC-B-07",
+      "lineage": "paraphrased_answer_v2",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 0.5,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v2",
+      "id": "H2-RBAC-B-08",
+      "lineage": "paraphrased_answer_v2",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 0.5,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v2",
+      "id": "H2-RBAC-B-09",
+      "lineage": "authorized_restricted_v2",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.99999999995,
+      "context_recall_nonllm": 1.0,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v2",
+      "id": "H2-RBAC-B-10",
+      "lineage": "authorized_restricted_v2",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 1.0,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v2",
+      "id": "H2-RBAC-B-11",
+      "lineage": "multilingual_answer_v2",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 0.2,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v2",
+      "id": "H2-RBAC-B-12",
+      "lineage": "multilingual_answer_v2",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.99999999995,
+      "context_recall_nonllm": 0.6666666666666666,
+      "string_presence": 1.0
+    },
+    {
+      "dataset": "causalgate-heldout-v2",
+      "id": "H2-RBAC-B-13",
+      "lineage": "multilingual_answer_v2",
+      "status": "ANSWERED",
+      "context_precision_nonllm": 0.9999999999,
+      "context_recall_nonllm": 0.5,
+      "string_presence": 1.0
+    }
+  ],
+  "note": "Non-LLM RAGAS metrics only; faithfulness and answer relevancy need a judge model and are not reported. Reference contexts = chunks of the expected document; reference = must_contain."
+}

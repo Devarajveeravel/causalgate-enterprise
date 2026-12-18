@@ -261,13 +261,15 @@ class OidcClient:
             "client_id": self.settings.oidc_client_id,
             "code_verifier": row.code_verifier,
         }
-        auth = None
+        auth: httpx.Auth | None = None
         if self.settings.oidc_client_secret:
             auth = httpx.BasicAuth(str(self.settings.oidc_client_id), self.settings.oidc_client_secret)
         async with self._client() as client:
-            r = await client.post(
-                meta.token_endpoint, data=form, auth=auth, headers={"Accept": "application/json"}
-            )
+            headers = {"Accept": "application/json"}
+            if auth is not None:
+                r = await client.post(meta.token_endpoint, data=form, auth=auth, headers=headers)
+            else:
+                r = await client.post(meta.token_endpoint, data=form, headers=headers)
         if r.status_code != 200:
             raise OidcError("the identity provider refused the authorization code", 401)
         id_token = r.json().get("id_token")

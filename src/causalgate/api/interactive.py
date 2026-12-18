@@ -12,7 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -90,7 +90,7 @@ def _event(e: SecurityEvent) -> dict[str, Any]:
 @router.get("/api/events/stream")
 async def event_stream(
     request: Request,
-    after: int = 0,
+    after: int = Query(0, ge=0, le=2**62),
     c: Container = Depends(get_container),
     _: Principal = Depends(require("overview:read")),
 ) -> StreamingResponse:
@@ -219,7 +219,7 @@ def evaluation_cases(
     baseline: str = "causalgate",
     outcome: Literal["all", "failures", "missed", "false_positives"] = "failures",
     q: str | None = None,
-    limit: int = 200,
+    limit: int = Query(200, ge=1, le=1000),
     _: Principal = Depends(require("bench:read")),
 ) -> dict[str, Any]:
     root = evals_dir()

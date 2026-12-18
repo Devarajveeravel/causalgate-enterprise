@@ -38,6 +38,8 @@ charts = ["matplotlib==3.11.2"]
 redis = ["redis==8.2.1"]
 postgres = ["psycopg[binary]==3.3.10", "pgvector==0.5.1"]
 fastembed = ["fastembed==0.10.0"]
+otel = ["opentelemetry-sdk==1.46.1", "opentelemetry-exporter-otlp-proto-http==1.46.1"]
+hsm = ["python-pkcs11==0.10.1"]
 dev = [
   "pytest==9.2.0",
   "pytest-asyncio==1.5.0",
@@ -49,6 +51,8 @@ dev = [
   "matplotlib==3.11.2",
   "types-PyYAML",
   "fakeredis==2.41.0",
+  "opentelemetry-sdk==1.46.1",
+  "opentelemetry-exporter-otlp-proto-http==1.46.1",
 ]
 
 [project.scripts]
@@ -85,6 +89,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
+"scripts/*" = ["ASYNC230", "ASYNC240"]  # one-shot CLI scripts: blocking file I/O in main() is intended
 "tests/**" = ["S", "B"]
 "evals/**" = ["S"]
 "scripts/**" = ["S"]

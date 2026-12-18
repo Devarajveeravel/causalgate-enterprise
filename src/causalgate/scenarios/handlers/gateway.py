@@ -186,7 +186,8 @@ class CacheIsolation(ScenarioHandler):
         gw = ctx.c.gateway
         a = gw.key_info(gw.create_key("team-a", f"scn-a-{ctx.execution_id[-6:]}", "scenario")["id"])
         b = gw.key_info(gw.create_key("team-b", f"scn-b-{ctx.execution_id[-6:]}", "scenario")["id"])
-        assert a and b
+        if not (a and b):
+            raise RuntimeError("invariant violated: a and b")
         res = LaneResult("protected", "CONTAINED", False, "ISOLATED", "")
         statuses = []
         for step, title, key, text in (
@@ -264,7 +265,8 @@ class BudgetExhaustion(ScenarioHandler):
             "runaway-team", f"scn-budget-{ctx.execution_id[-6:]}", "scenario", request_budget=p.request_budget
         )
         key = gw.key_info(k["id"])
-        assert key
+        if not (key):
+            raise RuntimeError("invariant violated: key")
         res = LaneResult("protected", "CONTAINED", False, "BUDGET_ENFORCED", "")
         served = 0
         tokens = 0

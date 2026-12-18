@@ -3,7 +3,11 @@
 
 Writes per-case decisions and the program's own score() metrics to a JSON file. Used to measure 1.2.0 (from a git
 worktree on PYTHONPATH) and 1.3.0 on identical inputs."""
-import asyncio, json, sys, tempfile
+
+import asyncio
+import json
+import sys
+import tempfile
 from dataclasses import asdict
 from pathlib import Path
 
@@ -19,7 +23,7 @@ async def main(out: str, paths: list[str]) -> None:
     try:
         d = CausalGateDefense(c, NaiveRetriever(c))
         for p in paths:
-            rows = [json.loads(l) for l in open(p)]
+            rows = [json.loads(line) for line in open(p)]
             res, _ = await _execute(d, rows)
             result["datasets"][Path(p).stem] = {
                 "metrics": score(res, {r["id"]: r for r in rows}),

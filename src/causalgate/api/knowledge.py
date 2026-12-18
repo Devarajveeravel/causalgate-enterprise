@@ -8,7 +8,7 @@ import zipfile
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -204,7 +204,7 @@ def proposal_promote(
 
 @router.get("/api/governance/audit")
 def audit_recent(
-    limit: int = 50,
+    limit: int = Query(50, ge=1, le=500),
     action: str | None = None,
     c: Container = Depends(get_container),
     _: Principal = Depends(require("governance:read")),
@@ -360,8 +360,8 @@ def evidence(
 
 # ------------------------------------------------------------------------------------------------ replay
 class ReplayRequest(BaseModel):
-    policy_version: int | None = None
-    prompt_version: int | None = None
+    policy_version: int | None = Field(default=None, ge=1, le=2**31 - 1)
+    prompt_version: int | None = Field(default=None, ge=1, le=2**31 - 1)
     llm_mode: str = "recorded"
 
 
@@ -396,7 +396,7 @@ def compare(
 
 
 class Reevaluate(BaseModel):
-    policy_version: int
+    policy_version: int = Field(ge=1, le=2**31 - 1)
 
 
 @router.post("/api/runs/{run_id}/steps/{step_id}/reevaluate")
@@ -447,7 +447,7 @@ async def resume(
 async def tickets(
     connector: str = "sqlite",
     query: str = "",
-    page: int = 1,
+    page: int = Query(1, ge=1, le=10_000),
     c: Container = Depends(get_container),
     _: Principal = Depends(require("resolveops:read")),
 ) -> dict[str, Any]:

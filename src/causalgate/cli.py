@@ -16,10 +16,14 @@ audit_app = typer.Typer(help="Audit chain operations")
 auth_app = typer.Typer(help="Authentication helpers")
 demo_app = typer.Typer(help="Demo workspace maintenance")
 db_app = typer.Typer(help="Database backup and restore")
+keys_app = typer.Typer(help="Signing-key management")
+tenant_app = typer.Typer(help="Silo tenant provisioning (one isolated deployment per tenant)")
 app.add_typer(audit_app, name="audit")
 app.add_typer(auth_app, name="auth")
 app.add_typer(demo_app, name="demo")
 app.add_typer(db_app, name="db")
+app.add_typer(keys_app, name="keys")
+app.add_typer(tenant_app, name="tenant")
 
 
 def _container(settings: Settings | None = None):
@@ -281,6 +285,41 @@ def auth_prune(older_than_days: int = 7) -> None:
     c.events.stop()
 
 
+@keys_app.command("pkcs11-generate")
+def keys_pkcs11_generate() -> None:
+    """Create a non-extractable Ed25519 checkpoint key pair in the configured PKCS#11 token."""
+    from causalgate.security.pkcs11_signer import generate_keypair
+
+    s = get_settings()
+    if not (s.pkcs11_module_path and s.pkcs11_token_label and s.pkcs11_pin):
+        raise typer.BadParameter("set CG_PKCS11_MODULE_PATH, CG_PKCS11_TOKEN_LABEL and CG_PKCS11_PIN")
+    pub = generate_keypair(
+        s.pkcs11_module_path, s.pkcs11_token_label, s.pkcs11_key_label, s.pkcs11_pin.get_secret_value()
+    )
+    from cryptography.hazmat.primitives import serialization
+
+    typer.echo(
+        pub.public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
+    )
+
+
+@tenant_app.command("provision")
+def tenant_provision(
+    name: str,
+    domain: str = typer.Option(..., help="DNS suffix; the tenant is served at <name>.<domain>"),
+    out: Path = typer.Option(Path("tenants"), help="Directory that receives the tenant bundle"),
+    base_manifest: Path = typer.Option(Path("k8s/causalgate.yaml"), help="Kubernetes manifest to derive from"),
+) -> None:
+    """Generate an isolated (silo) deployment bundle for one tenant: secrets, manifests, compose env."""
+    from causalgate.tenants import provision
+
+    meta = provision(name, out, domain, base_manifest)
+    typer.echo(
+        json.dumps({k: meta[k] for k in ("tenant", "namespace", "host", "path", "checkpoint_key_id")}, indent=2)
+    )
+    typer.echo("secrets were written to <path>/secrets (0600); run create-secrets.sh, then move them into a vault")
+
+
 @app.command("attack-lab")
 def attack_lab(fail_on_error: bool = True) -> None:
     """Execute every Security Attack Lab scenario against the live engine."""
@@ -337,6 +376,7 @@ def eval_program(
     ablations: bool = True,
 ) -> None:
     """Five-tier evaluation: properties, regression set, frozen held-out set, external adapters, load trials."""
+    from causalgate.bench.agentdojo import default_export as default_agentdojo_export
     from causalgate.bench.program import default_injecagent_dir, run_program
     from causalgate.config import get_settings
 
@@ -348,6 +388,7 @@ def eval_program(
             acl_combinations=acl_combinations,
             tamper_trials=tamper_trials,
             injecagent_dir=default_injecagent_dir(),
+            agentdojo_file=default_agentdojo_export(),
             judge_url=s.ollama_base_url,
             judge_model=s.llm_judge_model,
             include_ablations=ablations,

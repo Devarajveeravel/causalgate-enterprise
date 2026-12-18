@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from causalgate import __version__
+from causalgate import __version__, telemetry
 from causalgate.api import core, environment, gateway, knowledge, scenarios, security
 from causalgate.api import interactive as interactive_api
 from causalgate.api import oidc as oidc_api
@@ -23,7 +23,9 @@ from causalgate.api import sessions as sessions_api
 from causalgate.config import Settings, get_settings
 from causalgate.container import Container
 from causalgate.environments import EnvironmentManager, EnvironmentMcpDispatcher
+from causalgate.governance.registry import RegistryError
 from causalgate.lease import ProcessLease
+from causalgate.telemetry import TracingMiddleware
 
 log = logging.getLogger("causalgate")
 
@@ -161,7 +163,9 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
                 from causalgate.scenarios.service import service_for
 
                 for c in envs.containers():
-                    await service_for(c).dist.start()
+                    dist = service_for(c).dist
+                    if dist is not None:
+                        await dist.start()
         except BaseException:
             lease.release()
             raise
@@ -215,7 +219,14 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
     )
 
     app.add_middleware(ObserveMiddleware, container=container)
+    if telemetry.setup(settings):
+        app.add_middleware(TracingMiddleware)
     app.add_middleware(BodyLimitMiddleware, limit=settings.max_request_bytes)  # outermost: before any parsing
+
+    @app.exception_handler(RegistryError)
+    async def registry_error(request: Request, exc: RegistryError) -> JSONResponse:
+        # an unknown kind/version/deployment named by the client is a 404, not a server error
+        return JSONResponse(status_code=404, content={"error": "not_found", "detail": str(exc)[:200]})
 
     @app.exception_handler(Exception)
     async def unhandled(request: Request, exc: Exception) -> JSONResponse:  # never leak stack traces

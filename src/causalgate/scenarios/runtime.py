@@ -126,7 +126,8 @@ def control_for(code: str) -> dict[str, str]:
 
 def metric(value: Any, unit: str = "", kind: str = "measured", note: str = "") -> dict[str, Any]:
     """Every number shown to a user carries its provenance."""
-    assert kind in ("measured", "simulated", "estimated", "unavailable")
+    if kind not in ("measured", "simulated", "estimated", "unavailable"):
+        raise RuntimeError("invariant violated: kind in ('measured', 'simulated', 'estimated', 'unavailable')")
     return {"value": value, "unit": unit, "kind": kind, "note": note}
 
 

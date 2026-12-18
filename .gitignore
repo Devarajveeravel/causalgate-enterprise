@@ -26,6 +26,7 @@ evals/results/*/
 evals/results/program/*/
 !evals/results/program/latest/
 !evals/results/before_after_1.3.0/
+!evals/results/ragas/
 web/*.tsbuildinfo
 web/dist-crossorigin/
 external/

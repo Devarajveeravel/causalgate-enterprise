@@ -74,7 +74,8 @@ class SQLiteHelpdeskConnector(TicketConnector):
             o = s.get(Order, t.order_id) if t.order_id else None
             notes = s.scalars(select(TicketNote).where(TicketNote.ticket_id == t.id).order_by(TicketNote.id)).all()
             refunds = s.scalars(select(Refund).where(Refund.ticket_id == t.id)).all()
-            assert c is not None
+            if c is None:
+                raise RuntimeError("invariant violated: c is None")
             return {
                 "ticket_id": t.id,
                 "subject": t.subject,

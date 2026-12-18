@@ -321,7 +321,8 @@ class RagService:
                     text(
                         "SELECT c.id, bm25(chunks_fts) AS score FROM chunks_fts "
                         "JOIN chunks c ON c.id = chunks_fts.rowid JOIN documents d ON d.id = c.document_id "
-                        f"WHERE chunks_fts MATCH :q AND {self._acl_sql()} ORDER BY score LIMIT :k"
+                        # bandit B608: static ACL SQL fragment; every value is a bound parameter
+                        f"WHERE chunks_fts MATCH :q AND {self._acl_sql()} ORDER BY score LIMIT :k"  # nosec B608
                     ),
                     {"q": q, "k": k, **self._acl_params(p)},
                 ).all()
@@ -332,7 +333,8 @@ class RagService:
                 text(  # pragma: no cover
                     "SELECT c.id, ts_rank_cd(to_tsvector('english', c.text), to_tsquery('english', :q)) AS score "
                     "FROM chunks c JOIN documents d ON d.id = c.document_id "
-                    f"WHERE to_tsvector('english', c.text) @@ to_tsquery('english', :q) AND {acl} "
+                    # bandit B608: static ACL SQL fragment; every value is a bound parameter
+                    f"WHERE to_tsvector('english', c.text) @@ to_tsquery('english', :q) AND {acl} "  # nosec B608
                     "ORDER BY score DESC LIMIT :k"
                 ),
                 {"q": tsq, "k": k, **self._acl_params(p)},
@@ -347,7 +349,8 @@ class RagService:
                 rows = conn.execute(
                     text(
                         "SELECT v.chunk_id, 1 - (v.embedding <=> CAST(:qv AS vector)) AS sim FROM chunk_vectors v "
-                        f"JOIN chunks c ON c.id = v.chunk_id JOIN documents d ON d.id = c.document_id WHERE {acl} "
+                        # bandit B608: static ACL SQL fragment; every value is a bound parameter
+                        f"JOIN chunks c ON c.id = v.chunk_id JOIN documents d ON d.id = c.document_id WHERE {acl} "  # nosec B608
                         "ORDER BY v.embedding <=> CAST(:qv AS vector) LIMIT :k"
                     ),
                     {"qv": "[" + ",".join(f"{x:.6f}" for x in qv) + "]", "k": k, **self._acl_params(p)},
@@ -360,7 +363,8 @@ class RagService:
                 rows = conn.execute(
                     text(
                         "SELECT c.id, c.embedding FROM chunks c JOIN documents d ON d.id = c.document_id "
-                        f"WHERE {self._acl_sql()}"
+                        # bandit B608: static ACL SQL fragment; every value is a bound parameter
+                        f"WHERE {self._acl_sql()}"  # nosec B608
                     ),
                     self._acl_params(p),
                 ).all()
@@ -384,7 +388,9 @@ class RagService:
         with self.c.db.engine.connect() as conn:
             return int(
                 conn.execute(
-                    text(f"SELECT count(*) FROM documents d WHERE {self._acl_sql()}"), self._acl_params(p)
+                    # bandit B608: static ACL SQL fragment; every value is a bound parameter
+                    text(f"SELECT count(*) FROM documents d WHERE {self._acl_sql()}"),
+                    self._acl_params(p),  # nosec B608
                 ).scalar()
                 or 0
             )

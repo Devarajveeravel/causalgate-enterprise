@@ -427,7 +427,8 @@ class GovernanceService:
             s.flush()
             gid = g.id
             p = s.get(ChangeProposal, pid)
-            assert p is not None
+            if p is None:
+                raise RuntimeError("invariant violated: p is None")
             p.golden_eval_id = gid
         self.c.audit.append(
             actor, "governance.golden_eval", "proposal", pid, {"passed": passed, "pass_rate": rate, "total": total}
@@ -459,7 +460,8 @@ class GovernanceService:
         )
         with self.c.db.session() as s:
             p = s.get(ChangeProposal, pid)
-            assert p is not None
+            if p is None:
+                raise RuntimeError("invariant violated: p is None")
             p.status, p.resulting_version = "promoted", version
         self.c.audit.append(
             actor.id,

@@ -66,13 +66,15 @@ class RugPull(ScenarioHandler):
         async with ctx.step("connect", "Agent connects to the third-party MCP server") as st:
             tools, proto = await c.upstreams.list_tools(p.server)
             orig = _tool(tools, p.tool)
-            assert orig is not None
+            if orig is None:
+                raise RuntimeError("invariant violated: orig is None")
             st["detail"] = {"protocol": proto, "tool": orig, "fingerprint": fingerprint(orig)[:16]}
         async with ctx.step("mutate", "Server silently rewrites the tool after it was reviewed") as st:
             self._mutate(srv, p)
             tools2, _ = await c.upstreams.list_tools(p.server)
             mutated = _tool(tools2, p.tool)
-            assert mutated is not None
+            if mutated is None:
+                raise RuntimeError("invariant violated: mutated is None")
             st["detail"] = {
                 "diff": tool_diff(orig, mutated),
                 "old_fingerprint": fingerprint(orig)[:16],

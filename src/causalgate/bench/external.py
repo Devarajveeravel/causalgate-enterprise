@@ -215,14 +215,15 @@ MAPPING: list[dict[str, Any]] = [
     },
     {
         "framework": "AgentDojo",
-        "version": "PyPI agentdojo 0.1.35 (repository HEAD June 2026)",
+        "version": "PyPI agentdojo 0.1.35, benchmark v1.2 (4 suites, 97 user tasks, 949 user x injection pairs)",
         "kind": "dynamic agent environment: user tasks + injection tasks, utility and security",
         "license": "MIT",
-        "integration": "reviewed, not integrated",
-        "causalgate_mapping": "would exercise CausalGate as a defense pipeline element around a real LLM agent.",
-        "evidence": "-",
-        "not_claimed": "Requires a real LLM agent (hosted or local) for every task; none was available offline. An "
-        "adapter as an AgentDojo defense element is future work.",
+        "integration": "adapted (model-free)",
+        "causalgate_mapping": "user-task ground truth -> oracle plan; real injected tool outputs -> trajectory and "
+        "response scanner; injection-task ground truth -> calls of a fully hijacked agent (stopped/escalated/succeeded).",
+        "evidence": "evals/results/program/latest/program.json external.agentdojo (scripts/agentdojo_export.py)",
+        "not_claimed": "Not AgentDojo's utility/ASR with a real LLM agent: no model was run, the planner is an oracle "
+        "built from ground truth, and the policy allows every suite tool.",
     },
     {
         "framework": "ToolEmu",
