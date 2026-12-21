@@ -575,8 +575,8 @@ def _swap(conn: Any, s: int) -> None:
     conn.execute(text(f"UPDATE audit_log SET {sets} WHERE seq = :s"), {**dict(zip(names, b, strict=True)), "s": s})  # nosec B608
     conn.execute(
         # bandit B608: constant column list; test-only tamper simulation
-        text(f"UPDATE audit_log SET {sets} WHERE seq = :s"),
-        {**dict(zip(names, a, strict=True)), "s": s + 1},  # nosec B608
+        text(f"UPDATE audit_log SET {sets} WHERE seq = :s"),  # nosec B608
+        {**dict(zip(names, a, strict=True)), "s": s + 1},
     )
 
 

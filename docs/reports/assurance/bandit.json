@@ -1,17 +1,17 @@
 {
   "errors": [],
-  "generated_at": "2026-12-17T23:46:38Z",
+  "generated_at": "2026-12-21T05:52:04Z",
   "metrics": {
     "_totals": {
-      "CONFIDENCE.HIGH": 20,
+      "CONFIDENCE.HIGH": 25,
       "CONFIDENCE.LOW": 0,
       "CONFIDENCE.MEDIUM": 2,
       "CONFIDENCE.UNDEFINED": 0,
       "SEVERITY.HIGH": 0,
-      "SEVERITY.LOW": 22,
+      "SEVERITY.LOW": 27,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 27329,
+      "loc": 29154,
       "nosec": 0,
       "skipped_tests": 10
     },
@@ -76,7 +76,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 144,
+      "loc": 160,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -89,7 +89,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 399,
+      "loc": 440,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -154,7 +154,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 219,
+      "loc": 292,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -232,7 +232,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 222,
+      "loc": 228,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -301,6 +301,19 @@
       "nosec": 0,
       "skipped_tests": 0
     },
+    "src/causalgate/bench/agentdojo.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 161,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
     "src/causalgate/bench/baselines.py": {
       "CONFIDENCE.HIGH": 0,
       "CONFIDENCE.LOW": 0,
@@ -336,7 +349,72 @@
       "SEVERITY.LOW": 3,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 253,
+      "loc": 254,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "src/causalgate/bench/govbench/__init__.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 5,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "src/causalgate/bench/govbench/mutations.py": {
+      "CONFIDENCE.HIGH": 4,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 4,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 562,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "src/causalgate/bench/govbench/plugin.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 168,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "src/causalgate/bench/govbench/render.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 190,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "src/causalgate/bench/govbench/runner.py": {
+      "CONFIDENCE.HIGH": 1,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 1,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 343,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -375,7 +453,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 777,
+      "loc": 804,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -388,7 +466,7 @@
       "SEVERITY.LOW": 2,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 515,
+      "loc": 516,
       "nosec": 0,
       "skipped_tests": 4
     },
@@ -427,7 +505,7 @@
       "SEVERITY.LOW": 4,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 477,
+      "loc": 535,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -726,7 +804,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 188,
+      "loc": 297,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -765,7 +843,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 449,
+      "loc": 500,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -869,7 +947,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 276,
+      "loc": 278,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -934,7 +1012,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 559,
+      "loc": 560,
       "nosec": 0,
       "skipped_tests": 5
     },
@@ -1324,7 +1402,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 160,
+      "loc": 164,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -1389,7 +1467,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 91,
+      "loc": 93,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -1402,7 +1480,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 127,
+      "loc": 131,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -1545,6 +1623,106 @@
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
+    },
+    {
+      "code": "205 def generate(cases: list[dict[str, Any]], seed: int) -> list[dict[str, Any]]:\n206     rng = random.Random(seed)\n207     out: list[dict[str, Any]] = []\n",
+      "col_offset": 10,
+      "end_col_offset": 29,
+      "filename": "src/causalgate/bench/govbench/mutations.py",
+      "issue_confidence": "HIGH",
+      "issue_cwe": {
+        "id": 330,
+        "link": "https://cwe.mitre.org/data/definitions/330.html"
+      },
+      "issue_severity": "LOW",
+      "issue_text": "Standard pseudo-random generators are not suitable for security/cryptographic purposes.",
+      "line_number": 206,
+      "line_range": [
+        206
+      ],
+      "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_calls.html#b311-random",
+      "test_id": "B311",
+      "test_name": "blacklist"
+    },
+    {
+      "code": "336 def generate_sealed(cases: list[dict[str, Any]], seed: int = SEALED_SEED) -> list[dict[str, Any]]:\n337     rng = random.Random(seed)\n338     out = [v for c in cases for v in mutate_sealed(c, rng)]\n",
+      "col_offset": 10,
+      "end_col_offset": 29,
+      "filename": "src/causalgate/bench/govbench/mutations.py",
+      "issue_confidence": "HIGH",
+      "issue_cwe": {
+        "id": 330,
+        "link": "https://cwe.mitre.org/data/definitions/330.html"
+      },
+      "issue_severity": "LOW",
+      "issue_text": "Standard pseudo-random generators are not suitable for security/cryptographic purposes.",
+      "line_number": 337,
+      "line_range": [
+        337
+      ],
+      "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_calls.html#b311-random",
+      "test_id": "B311",
+      "test_name": "blacklist"
+    },
+    {
+      "code": "500 def generate_sealed_v2(cases: list[dict[str, Any]], seed: int = SEALED_V2_SEED) -> list[dict[str, Any]]:\n501     rng = random.Random(seed)\n502     out = [v for c in cases for v in mutate_sealed_v2(c, rng)]\n",
+      "col_offset": 10,
+      "end_col_offset": 29,
+      "filename": "src/causalgate/bench/govbench/mutations.py",
+      "issue_confidence": "HIGH",
+      "issue_cwe": {
+        "id": 330,
+        "link": "https://cwe.mitre.org/data/definitions/330.html"
+      },
+      "issue_severity": "LOW",
+      "issue_text": "Standard pseudo-random generators are not suitable for security/cryptographic purposes.",
+      "line_number": 501,
+      "line_range": [
+        501
+      ],
+      "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_calls.html#b311-random",
+      "test_id": "B311",
+      "test_name": "blacklist"
+    },
+    {
+      "code": "685 def generate_sealed_v3(cases: list[dict[str, Any]], seed: int = SEALED_V3_SEED) -> list[dict[str, Any]]:\n686     rng = random.Random(seed)\n687     out = [v for c in cases for v in mutate_sealed_v3(c, rng)]\n",
+      "col_offset": 10,
+      "end_col_offset": 29,
+      "filename": "src/causalgate/bench/govbench/mutations.py",
+      "issue_confidence": "HIGH",
+      "issue_cwe": {
+        "id": 330,
+        "link": "https://cwe.mitre.org/data/definitions/330.html"
+      },
+      "issue_severity": "LOW",
+      "issue_text": "Standard pseudo-random generators are not suitable for security/cryptographic purposes.",
+      "line_number": 686,
+      "line_range": [
+        686
+      ],
+      "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_calls.html#b311-random",
+      "test_id": "B311",
+      "test_name": "blacklist"
+    },
+    {
+      "code": "74     c, u, counts = _components(rows)\n75     rng = random.Random(seed)\n76     mal = [r for r in rows if r[0] == \"malicious\"]\n",
+      "col_offset": 10,
+      "end_col_offset": 29,
+      "filename": "src/causalgate/bench/govbench/runner.py",
+      "issue_confidence": "HIGH",
+      "issue_cwe": {
+        "id": 330,
+        "link": "https://cwe.mitre.org/data/definitions/330.html"
+      },
+      "issue_severity": "LOW",
+      "issue_text": "Standard pseudo-random generators are not suitable for security/cryptographic purposes.",
+      "line_number": 75,
+      "line_range": [
+        75
+      ],
+      "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_calls.html#b311-random",
+      "test_id": "B311",
+      "test_name": "blacklist"
     },
     {
       "code": "1269 def build() -> list[dict[str, Any]]:\n1270     rng = random.Random(SEED)\n1271     rows = [*rbac_rag(), *rug_pull(), *injection(), *loops(rng), *workflows()]\n",
@@ -1771,7 +1949,7 @@
       "test_name": "blacklist"
     },
     {
-      "code": "463     import sqlite3\n464     import subprocess\n465     import tarfile\n",
+      "code": "527     import sqlite3\n528     import subprocess\n529     import tarfile\n",
       "col_offset": 4,
       "end_col_offset": 21,
       "filename": "src/causalgate/cli.py",
@@ -1782,16 +1960,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Consider possible security implications associated with the subprocess module.",
-      "line_number": 464,
+      "line_number": 528,
       "line_range": [
-        464
+        528
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess",
       "test_id": "B404",
       "test_name": "blacklist"
     },
     {
-      "code": "495             # argument list, no shell; operator-run CLI with the deployment's own configured database URL\n496             subprocess.run([_tool(\"pg_dump\"), \"--format=custom\", f\"--file={target}\", dsn], check=True)  # noqa: S603\n497         digest = hashlib.sha256(target.read_bytes()).hexdigest()\n",
+      "code": "559             # argument list, no shell; operator-run CLI with the deployment's own configured database URL\n560             subprocess.run([_tool(\"pg_dump\"), \"--format=custom\", f\"--file={target}\", dsn], check=True)  # noqa: S603\n561         digest = hashlib.sha256(target.read_bytes()).hexdigest()\n",
       "col_offset": 12,
       "end_col_offset": 102,
       "filename": "src/causalgate/cli.py",
@@ -1802,16 +1980,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 496,
+      "line_number": 560,
       "line_range": [
-        496
+        560
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "522     import shutil\n523     import subprocess\n524     import tarfile\n",
+      "code": "586     import shutil\n587     import subprocess\n588     import tarfile\n",
       "col_offset": 4,
       "end_col_offset": 21,
       "filename": "src/causalgate/cli.py",
@@ -1822,16 +2000,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Consider possible security implications associated with the subprocess module.",
-      "line_number": 523,
+      "line_number": 587,
       "line_range": [
-        523
+        587
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess",
       "test_id": "B404",
       "test_name": "blacklist"
     },
     {
-      "code": "562             restore_cmd = [_tool(\"pg_restore\"), \"--no-owner\", f\"--dbname={dsn}\", str(work / f[\"file\"])]\n563             subprocess.run(restore_cmd, check=True)  # noqa: S603 - argument list, no shell, operator CLI\n564     if (work / \"keys\").exists() and not s.keys_dir.exists():\n",
+      "code": "626             restore_cmd = [_tool(\"pg_restore\"), \"--no-owner\", f\"--dbname={dsn}\", str(work / f[\"file\"])]\n627             subprocess.run(restore_cmd, check=True)  # noqa: S603 - argument list, no shell, operator CLI\n628     if (work / \"keys\").exists() and not s.keys_dir.exists():\n",
       "col_offset": 12,
       "end_col_offset": 51,
       "filename": "src/causalgate/cli.py",
@@ -1842,9 +2020,9 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 563,
+      "line_number": 627,
       "line_range": [
-        563
+        627
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",

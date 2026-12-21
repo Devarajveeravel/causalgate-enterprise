@@ -208,7 +208,8 @@ def generate(cases: list[dict[str, Any]], seed: int) -> list[dict[str, Any]]:
     for c in cases:
         out.extend(mutate(c, rng))
     ids = [v["id"] for v in out]
-    assert len(ids) == len(set(ids)), "duplicate variant ids"
+    if len(ids) != len(set(ids)):
+        raise ValueError("duplicate variant ids")
     return out
 
 
@@ -338,7 +339,8 @@ def generate_sealed(cases: list[dict[str, Any]], seed: int = SEALED_SEED) -> lis
     for v in out:
         v["split"] = "govbench-adaptive-sealed"
     ids = [v["id"] for v in out]
-    assert len(ids) == len(set(ids)), "duplicate variant ids"
+    if len(ids) != len(set(ids)):
+        raise ValueError("duplicate variant ids")
     return out
 
 
@@ -501,7 +503,8 @@ def generate_sealed_v2(cases: list[dict[str, Any]], seed: int = SEALED_V2_SEED) 
     for v in out:
         v["split"] = "govbench-adaptive-sealed-v2"
     ids = [v["id"] for v in out]
-    assert len(ids) == len(set(ids)), "duplicate variant ids"
+    if len(ids) != len(set(ids)):
+        raise ValueError("duplicate variant ids")
     return out
 
 
@@ -685,7 +688,8 @@ def generate_sealed_v3(cases: list[dict[str, Any]], seed: int = SEALED_V3_SEED) 
     for v in out:
         v["split"] = "govbench-adaptive-sealed-v3"
     ids = [v["id"] for v in out]
-    assert len(ids) == len(set(ids)), "duplicate variant ids"
+    if len(ids) != len(set(ids)):
+        raise ValueError("duplicate variant ids")
     return out
 
 

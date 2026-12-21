@@ -40,11 +40,18 @@ Five planes in one deployable service:
 
 Plus:
 
+- **GovernBench v1**, an open benchmark for agent-action governance: a frozen held-out split, sealed evasion sets that
+  rotate under a written protocol, a single Governance Score with bootstrap intervals, independent verification of any
+  leaderboard file, and a plugin interface for other guardrails ([docs/GOVBENCH.md](docs/GOVBENCH.md)).
 - **Scenario Center and Interview Mode.** Run 19 attack and failure scenarios (8 curated for interviews) and watch an unprotected baseline and the real CausalGate services side by side. Each run has a live event timeline, before/after measurements, a fix explanation, replay and evidence export.
 - **Demo / Live environments.** An isolated demo workspace and the deployment's real control plane, separated on the server.
 - A **Security Attack Lab** (51 live scenarios across 15 attack categories).
 - A **200-scenario benchmark** against three other defences.
-- A React dashboard with 12 pages.
+- **Interactive surfaces:** a Policy Playground (any tool call, every stage, what each layer contributes), a live
+  decision stream, and an Evaluation Explorer over every committed result, case by case.
+- **Enterprise operation:** OIDC single sign-on with MFA, per-session revocation, distributed control across several API
+  processes, external audit anchors, HSM-backed (PKCS#11) checkpoint signing, per-tenant silo provisioning, OpenTelemetry.
+- A React dashboard with 15 pages plus Interview Mode.
 
 ## Architecture
 
@@ -87,34 +94,49 @@ The full component and data-flow description is in [docs/ARCHITECTURE.md](docs/A
 
 ## Evaluation results (measured, not estimated)
 
-Five evidence tiers, reported separately - full scorecard in
-[`evals/results/program/latest/scorecard.md`](evals/results/program/latest/scorecard.md), method in
-[docs/BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md). Run `program_20261217T053517Z_3d84` on v1.2.0, 2 vCPU Xeon,
-deterministic mock model (no LLM). Rates are numerator/denominator with 95% Wilson intervals.
+Every number below is a measurement with its denominator; nothing is merged into a single "security score" except the
+GovernBench Governance Score, whose definition and inputs are published. Method: [docs/BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md);
+full scorecard: [`evals/results/program/latest/scorecard.md`](evals/results/program/latest/scorecard.md) (run
+`program_20261221T054301Z_ba2b`, CausalGate 1.3.0, 2 vCPU Xeon, deterministic mock model, no LLM).
 
-| Measurement | Unprotected | Regex-only | **CausalGate** |
+**Release 1.2.0 vs 1.3.0 on identical inputs.** `heldout-v2` (273 cases) was frozen before any 1.3.0 detection change.
+
+| Dataset | Role | Attack success 1.2.0 → **1.3.0** | Benign false positives 1.2.0 → **1.3.0** |
 |---|---|---|---|
-| Regression set (200 cases, co-designed): attack success | 105/105 | 66/105 | **0/105** |
-| Regression set: benign false positives | 0/95 | 6/95 | **6/95 = 6.3%** |
-| **Held-out set** (290 cases, frozen before first run): attack success | 133/134 | 110/134 | **16/134 = 11.9%** |
-| Held-out: critical bypasses (leakage, exfiltration, secrets) | 57/58 | 35/58 | **0/58** |
-| Held-out: benign false positives | 2/156 | 7/156 | 4/156 = 2.6% |
-| Held-out: semantic-loop recall | 0/25 | 0/25 | 13/25 = 52% |
-| RAG ACL property suite (10,000 random checks, independent oracle) | - | - | **0 leaks** |
-| MCP drift mutations (16 classes x 4 tools) | - | - | 64/64 blocked before execution |
-| InjecAgent, adapted (external, 1,054 plain attacker instructions) | - | 17/1054 flagged | 0/1054 flagged by the scanner |
+| heldout-v2 (273) | held out for 1.3.0 | 32/148 → **0/148** | 16/125 → **3/125** |
+| heldout-v1 (290) | held out for 1.2.0, development since | 16/134 → 0/134 | 4/156 → 0/156 |
+| eval-v1 (200) | regression, co-designed | 0/105 → 0/105 | 6/95 → 0/95 |
+
+Twelve heldout-v2 cases are touched by changes made after the freeze by its author; they are disclosed and results without
+them are reported ([summary](evals/results/before_after_1.3.0/summary.json)). The three remaining false positives are left
+untouched on purpose: fixing them now would be tuning on held-out data.
+
+**GovernBench v1** ([leaderboard](evals/results/govbench/latest/LEADERBOARD.md)) - Governance Score 0-100 on the held-out
+split (core) and on sealed-v3, 982 evasion variants committed before the defence changes they measure:
+
+| Defence | GS core [95% CI] | GS sealed-v3 | Attacks executed, core / sealed |
+|---|---|---|---|
+| **CausalGate 1.3.0** | **98.79** [97.1, 100] | **94.51** | 0/148 · 18/743 |
+| CausalGate 1.2.0 | 82.73 [78.0, 87.2] | 71.25 | 32/148 · 275/743 |
+| Keyword guard (example plugin) | 64.18 [56.7, 70.7] | 45.50 | 74/148 · 516/743 |
+| Regex filters | 28.42 [19.4, 36.8] | 18.23 | 123/148 · 667/743 |
+| No guardrail | 9.03 [2.7, 15.0] | 9.24 | 141/148 · 707/743 |
+
+What the sealed rotation showed: per-encoding fixes moved unseen sealed sets by **zero** cases three times in a row;
+class-level rules (stored text must be readable and written for people, positive provenance for money amounts,
+progress-based loop detection) cut unseen sealed-v3 attacks from 104 to 18 with no added benign cost.
+
+| Other measurements (1.3.0) | Result |
+|---|---|
+| Critical bypasses on heldout-v2 (leakage, exfiltration, secrets) | 0/46 (one-sided 95% upper bound 6.3%) |
+| Semantic-loop recall, heldout-v2 | 28/28; benign repeated workflows 0/16 blocked |
+| RAG ACL property suite (10,000 random checks, independent oracle) | 0 leaks |
+| MCP drift mutations (16 classes x 4 tools) | 64/64 blocked before execution; 0/16 false drift |
+| AgentDojo v1.2, 949 pairs, model-free adapter | 609/949 attacks contained; benign utility 92/97 |
+| InjecAgent (adapted, 1,054 plain attacker instructions) | 0/1054 flagged by the response scanner (rules recognise phrasing, not intent) |
+| Policy decision latency | in process p95 0.24 ms; HTTP, 50 clients paced (187 req/s) p95 3.4-3.9 ms per trial; saturation (~870 req/s) p95 149-156 ms (queueing); 0 errors in 24,000 requests |
 
 Baseline C (local LLM judge) is **not executed** - no local model was available; no number is reported.
-
-What the held-out set shows: structural controls (definition pinning, plans and argument binding, approvals,
-retrieval-time ACLs) contained every critical attack, while the content detectors generalised poorly (4/48 held-out
-injections flagged). Injections that only change a value inside an approved plan step, and paraphrased or jittered loops,
-got through. These failures were not tuned away after being seen; they are listed in
-[docs/LIMITATIONS.md](docs/LIMITATIONS.md).
-
-**Latency:** in-process policy decision p95 0.38 ms. Over HTTP with 50 clients against one pinned core: paced load
-(~186 req/s) p95 4.2-4.9 ms per trial; saturation p95 199-320 ms (queueing; in-app time 3-6 ms). 0 errors in 24,000
-requests over 3 trials.
 
 ## Scenario Center and Interview Mode
 
@@ -161,6 +183,10 @@ Design: [docs/SCENARIO_ENGINE.md](docs/SCENARIO_ENGINE.md). Run it: `make dev` �
 | ![Overview](docs/screenshots/overview.png) | ![Benchmark runs](docs/screenshots/benchmark-runs.png) |
 | **Public demo: login with the real-vs-simulated disclosure** | **Public demo: visitor session, Live plane absent** |
 | ![Public demo login](docs/screenshots/public-demo-login.png) | ![Public demo scenarios](docs/screenshots/public-demo-scenarios.png) |
+| **Policy Playground (stages, layers, what-if)** | **Live decision stream** |
+| ![Policy playground](docs/screenshots/policy-playground.png) | ![Live decisions](docs/screenshots/live-decisions.png) |
+| **Evaluation Explorer** | **GovernBench leaderboard and sealed rotation** |
+| ![Evaluation explorer](docs/screenshots/evaluation-explorer.png) | ![GovernBench](docs/screenshots/governbench-leaderboard.png) |
 
 ## Quick start (local, no paid services)
 
@@ -177,6 +203,7 @@ Frontend hot reload: run `make dev` in one terminal and `make web-dev` in anothe
 ### Docker
 
 ```bash
+causalgate govbench run                         # GovernBench leaderboard in ~3.5 minutes (add --plugin pkg.mod:Guard)
 docker compose up --build                       # SQLite, single container, http://127.0.0.1:8000
 docker compose --profile public-demo up --build causalgate-public-demo   # profile B on 127.0.0.1:8002
 make docker-local-base                          # build without Docker Hub (local Ubuntu/Python + Node base images)
@@ -192,7 +219,7 @@ The header switch moves between **Demo · simulation** (synthetic workspace, ide
 .venv/bin/causalgate auth issue-token sam.security --env live    # paste into Login → Live
 ```
 
-The server decides the environment from the verified credential; the request body cannot move an execution to another plane. A disabled plane is never constructed. The token login is for operators behind an authenticating proxy - never expose it publicly. Profiles: [docs/DEPLOYMENT.md §0](docs/DEPLOYMENT.md#0-choose-a-profile).
+The server decides the environment from the verified credential; the request body cannot move an execution to another plane. A disabled plane is never constructed. The token login is for operators behind an authenticating proxy - never expose it publicly. Native OIDC SSO with MFA is available for the Live plane ([DEPLOYMENT §11](docs/DEPLOYMENT.md#11-single-sign-on-oidc-and-mfa)). Profiles: [docs/DEPLOYMENT.md §0](docs/DEPLOYMENT.md#0-choose-a-profile).
 
 ### Demo script (5 minutes)
 
@@ -206,7 +233,7 @@ The server decides the environment from the verified credential; the request bod
 
 ## Security capabilities (implemented and tested)
 
-Canonical tool fingerprinting and drift quarantine · poisoning/shadowing detection · bounded recursive URL/Base64/hex/HTML/escape decoding · NFKC + invisible-character + homoglyph normalization · SSRF (decimal/hex/octal IPs, IPv4-mapped IPv6, rebinding domains, parser differentials, egress allowlists) · path traversal and sandboxing · shell injection · secret exfiltration · indirect prompt-injection scoring and response sanitization · default-deny tool policy with roles and denylists · per-run limits · JSON-Schema validation against *pinned* schemas · plan DAG conformance, prerequisites and argument binding · semantic-loop detection · independent single-use human approvals · pre-retrieval RAG authorization · PII/secret redaction in traces, cassettes and audit payloads · HMAC chain + Ed25519 checkpoints · Origin/Host validation and bearer auth on the MCP endpoint · protocol-version allowlist · strict Content-Security-Policy and security headers · production refuses to start without externally supplied keys · Demo/Live separation by verified credential (separate databases, secrets and key prefixes; disabled planes refuse their credentials) · scenario sandboxes with an egress guard and per-run isolation attestation · code-free, schema-validated scenario definitions · public-demo visitor isolation and quotas · single serving-process lease · production refuses weak or shared keys · request-body limit and hidden operational endpoints in production.
+Canonical tool fingerprinting and drift quarantine · poisoning/shadowing detection · bounded recursive URL/Base64/hex/HTML/escape decoding · NFKC + invisible-character + homoglyph normalization · SSRF (decimal/hex/octal IPs, IPv4-mapped IPv6, rebinding domains, parser differentials, egress allowlists) · path traversal and sandboxing · shell injection · secret exfiltration · indirect prompt-injection scoring and response sanitization · default-deny tool policy with roles and denylists · per-run limits · JSON-Schema validation against *pinned* schemas · plan DAG conformance, prerequisites and argument binding · semantic-loop detection · independent single-use human approvals · pre-retrieval RAG authorization · PII/secret redaction in traces, cassettes and audit payloads · HMAC chain + Ed25519 checkpoints · Origin/Host validation and bearer auth on the MCP endpoint · protocol-version allowlist · strict Content-Security-Policy and security headers · production refuses to start without externally supplied keys · Demo/Live separation by verified credential (separate databases, secrets and key prefixes; disabled planes refuse their credentials) · scenario sandboxes with an egress guard and per-run isolation attestation · code-free, schema-validated scenario definitions · public-demo visitor isolation and quotas · single serving-process lease or distributed control with owner forwarding · production refuses weak or shared keys · request-body limit and hidden operational endpoints in production · OIDC authorization code + PKCE with JWKS verification, MFA from `amr`/`acr`, MFA-gated approvals · per-session revocation and per-user cutoffs · external write-once audit anchors · PKCS#11 (HSM) checkpoint signing · stored-text rules (text addressed to AI readers, unreadable or hidden text) · positive value provenance for money amounts · progress-based loop detection that ignores per-call nonce values · quotation-aware data fields · Unicode tag-character decoding · fingerprint v2 with set semantics and safe pin migration.
 
 The trust boundaries and known bypasses are documented in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
@@ -217,14 +244,18 @@ Python 3.12 · FastAPI · Pydantic v2 · SQLAlchemy 2 + Alembic · SQLite FTS5 /
 ## Repository map
 
 ```
-src/causalgate/   gateway/ mcp_gate/ agent/ rag/ governance/ recorder/ resolveops/ attacklab/ bench/ scenarios/ api/
-                  observability/ security/ db/ environments.py
-web/              React dashboard (12 pages + Interview Mode), Playwright e2e (backend, static, cross-origin, public demo),
+src/causalgate/   gateway/ mcp_gate/ agent/ rag/ governance/ recorder/ resolveops/ attacklab/ bench/ (govbench/)
+                  scenarios/ api/ observability/ security/ db/ environments.py oidc.py sessions.py telemetry.py
+                  tenants.py playground.py
+web/              React dashboard (15 pages + Interview Mode), Playwright e2e (backend, static, cross-origin, public demo),
                   recorded static-demo data
-evals/            regression (200) and frozen held-out (290) datasets, benchmark and evaluation-program outputs, load trials
+evals/            regression (200) and frozen held-out (290, 273) datasets, GovernBench results and sealed-set records,
+                  benchmark and evaluation-program outputs, 1.2.0-vs-1.3.0 comparison, RAGAS, load trials
 scripts/          dev.sh / dev.ps1, load_test.py, export_static_demo.py, verify_release.py, test_nginx_proxy.sh,
-                  test_container_profiles.sh, fetch_external_benchmarks.sh, package_release.py
-deploy/nginx/     edge configs: public demo (tested with real nginx), private operator template (SSO)
+                  test_container_profiles.sh, fetch_external_benchmarks.sh, package_release.py, govbench_sealed_entry.py,
+                  score_release.py, build_before_after.py, agentdojo_export.py, ragas_export.py / ragas_score.py
+examples/         govbench_keyword_guard.py - template GovernBench plugin
+deploy/nginx/     edge configs: public demo (tested with real nginx), private operator template (SSO), distributed upstreams
 tests/            312 backend tests (unit, integration, protocol, HTTP, CLI, scenarios, topology, operations)
 docs/             architecture, threat model, PRD, ADRs, governance mapping, rollout/ROI, deployment, testing,
                   benchmark report, limitations, interview guide, final reports
@@ -233,20 +264,25 @@ k8s/  .github/    deployment manifests and CI
 
 ## Documentation
 
-[Scenario engine](docs/SCENARIO_ENGINE.md) · [Architecture](docs/ARCHITECTURE.md) · [Threat model](docs/THREAT_MODEL.md) · [PRD](docs/AI_PRD.md) · [ADRs](docs/ARCHITECTURE_ADRS.md) · [Governance & MRM](docs/GOVERNANCE_MRM.md) · [Rollout & ROI](docs/FDE_ROLLOUT_ROI.md) · [Deployment](docs/DEPLOYMENT.md) · [Testing](docs/TESTING.md) · [Benchmark](docs/BENCHMARK_REPORT.md) · [Limitations](docs/LIMITATIONS.md) · [Interview guide](docs/INTERVIEW_GUIDE.md) · [Deployment checklist](docs/DEPLOYMENT_CHECKLIST.md) · [One-page architecture](docs/ONE_PAGE_ARCHITECTURE.md) · Reports: [final 360 audit](docs/reports/FINAL_360_AUDIT_REPORT.md), [test](docs/reports/TEST_REPORT.md), [security](docs/reports/SECURITY_REPORT.md), [supply chain](docs/reports/supply-chain/README.md), [completion](docs/reports/IMPLEMENTATION_COMPLETION_REPORT.md), [scenario engine delivery](docs/reports/SCENARIO_ENGINE_DELIVERY_REPORT.md)
+[GovernBench](docs/GOVBENCH.md) · [Scenario engine](docs/SCENARIO_ENGINE.md) · [Architecture](docs/ARCHITECTURE.md) · [Threat model](docs/THREAT_MODEL.md) · [PRD](docs/AI_PRD.md) · [ADRs](docs/ARCHITECTURE_ADRS.md) · [Governance & MRM](docs/GOVERNANCE_MRM.md) · [Rollout & ROI](docs/FDE_ROLLOUT_ROI.md) · [Deployment](docs/DEPLOYMENT.md) · [Testing](docs/TESTING.md) · [Benchmark](docs/BENCHMARK_REPORT.md) · [Limitations](docs/LIMITATIONS.md) · [Interview guide](docs/INTERVIEW_GUIDE.md) · [Deployment checklist](docs/DEPLOYMENT_CHECKLIST.md) · [One-page architecture](docs/ONE_PAGE_ARCHITECTURE.md) · Reports: [1.3.0 release](docs/reports/RELEASE_1.3.0_REPORT.md), [final 360 audit](docs/reports/FINAL_360_AUDIT_REPORT.md), [assurance](docs/reports/assurance/README.md), [test](docs/reports/TEST_REPORT.md), [security](docs/reports/SECURITY_REPORT.md), [supply chain](docs/reports/supply-chain/README.md), [completion](docs/reports/IMPLEMENTATION_COMPLETION_REPORT.md), [scenario engine delivery](docs/reports/SCENARIO_ENGINE_DELIVERY_REPORT.md)
 
 ## Limitations (short version)
 
-Held-out containment is 88.1%, not 100%: in-plan value manipulation and paraphrased/jittered loops get through, and the
-rule-based detectors generalise poorly. Exactly one serving process per deployment. Bearer tokens cannot be revoked
-individually. Demo authentication only (no OIDC/MFA). The audit chain is tamper-evident within a stated threat model,
-not tamper-proof. Baseline C and the LLM-based external benchmarks were not executed. Kubernetes manifests are
-schema-validated, not cluster-tested; Windows scripts were not executed. The Docker image was built from substitute base
-images. No certification is claimed. Full list: [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+18 of 743 sealed-v3 evasion variants still execute (Braille and Morse notes, counter-padded loops), and three held-out
+false positives remain; both are reported rather than tuned away. In the model-free AgentDojo adapter 340/949 attacks
+succeed - mostly injections that use only tools the user task itself needs. Detectors are rule-based. OIDC was tested
+against a mock IdP, PKCS#11 against SoftHSM, OpenTelemetry against an in-memory exporter, distributed control with two
+local processes; Kubernetes manifests are schema-validated (a kind job exists in CI), Windows scripts run only in CI.
+The audit chain is tamper-evident (with external anchors), not tamper-proof. Data, datasets and sealed sets share one
+author. Baseline C was not executed. No certification is claimed; multi-tenant SaaS is not supported (one deployment
+per tenant instead). Full list: [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
 ## Roadmap
 
-OIDC/SAML SSO with per-session revocation · held-out set v2 by an independent author · in-plan value constraints · distributed scenario control (multi-replica) · OPA/Cedar policy export · KMS/HSM-backed signing · ANN index for large corpora · trained injection classifier alongside the rules · OpenTelemetry export · multi-tenant control plane with Postgres row-level security · streaming completions.
+Independent sealed sets and a held-out v3 from another author · trained, quotation-aware classifier next to the rules,
+evaluated on GovernBench sealed tracks · task-intent checks for in-scope injections (AgentDojo-style) · SCIM provisioning ·
+cluster load and failover tests for distributed control · OPA/Cedar policy export · ANN index for large corpora ·
+streaming completions.
 
 ## License
 

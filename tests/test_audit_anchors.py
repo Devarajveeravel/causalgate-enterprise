@@ -46,7 +46,10 @@ def test_verify_with_anchors_detects_hidden_truncation(anchored) -> None:
     ok = verify_with_anchors(c.audit, DirectoryAnchorSink(root).load("live"))
     assert ok["ok"] and ok["last_anchored_seq"] == 25 and ok["unanchored_records"] == 0
     with c.db.engine.begin() as conn:  # attacker with raw DB access removes evidence of the truncation
-        conn.execute(text("DROP TRIGGER IF EXISTS audit_log_no_delete"))
+        if conn.dialect.name == "postgresql":
+            conn.execute(text("DROP TRIGGER IF EXISTS audit_log_append_only ON audit_log"))
+        else:
+            conn.execute(text("DROP TRIGGER IF EXISTS audit_log_no_delete"))
         conn.execute(text("DELETE FROM audit_log WHERE seq > 22"))
         conn.execute(text("DELETE FROM audit_checkpoints WHERE seq > 22"))
     assert c.audit.verify()["ok"]  # in-database evidence alone no longer shows it

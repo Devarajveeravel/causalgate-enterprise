@@ -389,8 +389,8 @@ class RagService:
             return int(
                 conn.execute(
                     # bandit B608: static ACL SQL fragment; every value is a bound parameter
-                    text(f"SELECT count(*) FROM documents d WHERE {self._acl_sql()}"),
-                    self._acl_params(p),  # nosec B608
+                    text(f"SELECT count(*) FROM documents d WHERE {self._acl_sql()}"),  # nosec B608
+                    self._acl_params(p),
                 ).scalar()
                 or 0
             )
