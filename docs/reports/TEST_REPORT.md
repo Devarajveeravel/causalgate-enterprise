@@ -143,4 +143,22 @@ server and failed. Fixed with `exec` and a busy-port pre-flight check.
 
 ## 9. Release re-verification from the extracted ZIP
 
-Filled in after packaging; see below.
+Archive `causalgate-enterprise-1.3.0-8b3e0fe.zip` (pass 1, SHA-256 `78fea09d5277c3e47f611dc65510791185d7506e2a62f51bb071bd91983a63d6`)
+was extracted into an empty directory and checked there with a fresh virtual environment from `requirements.lock` and a
+fresh `npm ci`. Nothing from the working tree was used (external benchmark data was read from the same local exports).
+
+| Check | Result |
+|---|---|
+| `scripts/verify_release.py` | 9/9 checks PASS, `RESULT: VERIFIED` (712 files, 19,623,372 bytes) |
+| `scripts/dev.sh --skip-frontend` (fresh `.venv`) | installed, seeded, served; `/health` reports 1.3.0 |
+| `pytest` (SQLite, `.[dev,postgres,redis,hsm]`) | **442 passed, 5 skipped** (services not set) |
+| `pytest --cov` (PostgreSQL 16 + Redis 7) | **447 passed, 0 skipped**; coverage 88% |
+| Browser suites (fresh `npm ci`, Chrome) | backend 23/23, cross-origin 4/4, public demo 3/3, static 4/4 |
+| `causalgate attack-lab` | 51/51 |
+| `causalgate eval-program --trials 3` | all **9,156 case decisions identical** to the committed run (`program_20261221T063906Z_9861` vs `..._054301Z_ba2b`); scorecard identical apart from latency values |
+| `causalgate govbench verify --evals-dir evals` on the committed leaderboard | ok: every track recomputed, datasets hashed, 3,780 variants regenerated |
+| `causalgate govbench run` (with the example plugin) | identical Governance Scores on all 15 entries and every track; identical dataset declarations |
+| `scripts/govbench_sealed_entry.py dump/execute/score --set v3` | variants byte-identical to the frozen file; GS 94.51 and the failure list identical to the committed `cdc49fd` record |
+
+The final archive differs from pass 1 only in documentation recording these results (see the delivery note for the
+file-by-file comparison).

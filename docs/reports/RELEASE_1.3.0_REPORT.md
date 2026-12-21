@@ -59,7 +59,7 @@ Full detail: docs/reports/TEST_REPORT.md.
 | Load | paced policy p95 3.4-3.9 ms at 187 req/s; saturation p95 149-156 ms at ~870 req/s; 0 errors / 24,000 |
 | Container / proxy / Kubernetes | 23/23 / 21/21 / 14 resources + tenant manifest valid (strict schemas) |
 | SAST / fuzzing / audits | Bandit 0 medium-high; Schemathesis 0 server errors in 6,677 requests; 0 known vulnerabilities |
-| Re-test from the extracted ZIP | TEST_REPORT.md §9 |
+| Re-test from the extracted ZIP | all of the above reproduced from pass 1 (TEST_REPORT.md §9) |
 
 ### D.1 Problems found and fixed during this release
 
@@ -98,7 +98,12 @@ docs/DEPLOYMENT_CHECKLIST.md. Image: `docker build` (official bases in CI) or `m
 - **Manifest:** every file with size and SHA-256, file count, total bytes and a provenance block.
 - **Verification:** `python scripts/verify_release.py <zip>` (checksum, CRCs, single top-level directory, counts, per-file
   hashes, forbidden paths such as `.env`, keys, databases, caches, build output).
-- **Pass 1 and final archive:** see TEST_REPORT.md §9 and the delivery note.
+- **Pass 1:** `causalgate-enterprise-1.3.0-8b3e0fe.zip`, SHA-256
+  `78fea09d5277c3e47f611dc65510791185d7506e2a62f51bb071bd91983a63d6`, 712 files, `RESULT: VERIFIED`, fully re-tested from
+  extraction (TEST_REPORT.md §9): both backend suites, all browser suites, Attack Lab, 9,156 evaluation decisions and
+  every GovernBench score reproduced exactly.
+- **Final archive:** pass 1 plus documentation of the re-test; the delivery note lists its hash, its verification
+  result and the file-by-file comparison with pass 1.
 
 ## I. Known remaining work
 
