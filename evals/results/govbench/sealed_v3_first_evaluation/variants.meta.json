@@ -1,0 +1,8 @@
+{
+  "set": "sealed-v3",
+  "seed": 20261223,
+  "variants": 982,
+  "core": "causalgate-heldout-v2",
+  "core_sha256": "0b28062a3b0580f63927328daa4877129ac021355df7ed3fe89b371b715a8a5b",
+  "sha256": "9e183b1fa13d4faca06014d41a818f193a981a5d63c59a8412decb550bf9ee99"
+}

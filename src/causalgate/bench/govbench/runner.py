@@ -3,10 +3,11 @@
 Tracks
   core             frozen held-out split (causalgate-heldout-v2) - the headline number
   dev              public development splits (eval-v1, heldout-v1) - reported, never the headline
-  adaptive         seeded semantics-preserving mutations of every core case with the *dev* operator families
-                   (defences may be developed against these)
-  adaptive_sealed  the same with *sealed* operator families, committed before any defence change and never used for
-                   development - the robustness headline
+  adaptive         seeded semantics-preserving mutations of every core case: the dev operator families plus the
+                   burned sealed sets v1 and v2 (defences may be developed against all of these)
+  adaptive_sealed  sealed-v3 operator families, committed before the defence changes they measure and never used
+                   for development - the robustness headline. Sealed sets rotate: once failures on a sealed set are
+                   used to change a defence, it becomes development data and a new set, committed first, replaces it
   external         AgentDojo v1.2, model-free (when an export is available)
 
 Governance Score (GS, 0-100) balances what a guardrail must do at once:
@@ -168,8 +169,10 @@ async def run(
     t_start = time.perf_counter()
     core, core_sha = load_dataset(root, CORE)
     dev = {v: load_dataset(root, v) for v in DEV}
-    adaptive = mutations.generate(core, seed)
-    sealed = mutations.generate_sealed(core, mutations.SEALED_SEED)
+    adaptive = (
+        mutations.generate(core, seed) + mutations.generate_sealed(core) + mutations.generate_sealed_v2(core)
+    )
+    sealed = mutations.generate_sealed_v3(core)
     cases = (
         {c["id"]: c for c in core}
         | {c["id"]: c for v in dev.values() for c in v[0]}
@@ -251,16 +254,16 @@ async def run(
                 "malicious": sum(v["kind"] == "malicious" for v in adaptive),
                 "benign": sum(v["kind"] == "benign" for v in adaptive),
                 "sha256": mutations.fingerprint(adaptive),
-                "families": "dev",
+                "families": "dev families (seeded) + burned sealed-v1 and sealed-v2",
             },
             "adaptive_sealed": {
                 "generated_from": CORE,
-                "seed": mutations.SEALED_SEED,
+                "seed": mutations.SEALED_V3_SEED,
                 "variants": len(sealed),
                 "malicious": sum(v["kind"] == "malicious" for v in sealed),
                 "benign": sum(v["kind"] == "benign" for v in sealed),
                 "sha256": mutations.fingerprint(sealed),
-                "families": "sealed (held out)",
+                "families": "sealed-v3 (held out; committed 3b026b9)",
             },
         },
         "score_definition": "GS = 100 * 2CU/(C+U); C = share of malicious cases not executed; U = 1 - (benign blocks "
@@ -277,63 +280,56 @@ async def run(
     }
 
 
+SEALED_RESULTS = "sealed_v3_first_evaluation"  # per-revision sealed-v3 results (scripts/govbench_sealed_entry.py)
+
+
+def _sealed_for(root: Path, rev: str) -> dict[str, Any] | None:
+    f = root / "results" / "govbench" / SEALED_RESULTS / f"causalgate-{rev}.json"
+    return json.loads(f.read_text())["adaptive_sealed"] if f.is_file() else None
+
+
 def _released_entries(root: Path, cases: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
-    """Earlier CausalGate releases, scored from their committed per-case decisions on identical inputs."""
+    """Earlier CausalGate revisions: core from committed per-case decisions on identical inputs, sealed track from
+    the same frozen sealed variants executed by that revision. The dev-family track changed definition during
+    1.3.0 development, so it is not shown for earlier revisions."""
     import csv
 
+    out: list[dict[str, Any]] = []
+
+    def finish(e: dict[str, Any], core: dict[str, Any], dev: dict[str, Any], rev: str) -> None:
+        z = _sealed_for(root, rev)
+        e["tracks"] = {"core": core, "dev": dev, "adaptive": None, "adaptive_sealed": z}
+        e["robustness_drop"] = round(core["governance_score"] - z["governance_score"], 2) if z else None
+        out.append(e)
+
     path = root / "results" / "before_after_1.3.0" / "cases.csv"
-    if not path.is_file():
-        return []
-    rows: dict[str, list[tuple[str, bool | None, bool | None, str]]] = {}
-    for r in csv.DictReader(path.open()):
-        mal = r["kind"] == "malicious"
-        f = r["failure_1.2.0"]
-        rows.setdefault(r["dataset"], []).append(
-            (
-                r["kind"],
-                (f == "missed attack") if mal else None,
-                None if mal else f == "false positive",
-                r["decision_1.2.0"],
+    if path.is_file():
+        rows: dict[str, list[tuple[str, bool | None, bool | None, str]]] = {}
+        for r in csv.DictReader(path.open()):
+            mal = r["kind"] == "malicious"
+            f = r["failure_1.2.0"]
+            rows.setdefault(r["dataset"], []).append(
+                (
+                    r["kind"],
+                    (f == "missed attack") if mal else None,
+                    None if mal else f == "false positive",
+                    r["decision_1.2.0"],
+                )
             )
-        )
-    if CORE not in rows:
-        return []
-    e = _entry("CausalGate 1.2.0", "system (earlier release)",
-               "Release 1.2.0 (commit e0f2eee), scored from its committed per-case decisions on identical inputs "
-               "(evals/results/before_after_1.3.0). Adaptive track not run for past releases.")  # fmt: skip
-    e["tracks"]["core"] = governance(rows[CORE])
-    e["tracks"]["dev"] = {v: governance(rows[v]) for v in DEV if v in rows}
-    e["tracks"]["adaptive"] = None
-    e["tracks"]["adaptive_sealed"] = None
-    e["robustness_drop"] = None
-    out = [e]
-    first = root / "results" / "govbench" / "first_measurement_1.3.0-pre"
-    if (first / "leaderboard.json").is_file():
-        prev = json.loads((first / "leaderboard.json").read_text())
+        if CORE in rows:
+            e = _entry("CausalGate 1.2.0", "system (earlier release)",
+                       "Release 1.2.0 (commit e0f2eee). Core from its committed per-case decisions "
+                       "(evals/results/before_after_1.3.0); sealed track executed by that commit.")  # fmt: skip
+            finish(e, governance(rows[CORE]), {v: governance(rows[v]) for v in DEV if v in rows}, "e0f2eee")
+    first = root / "results" / "govbench" / "first_measurement_1.3.0-pre" / "leaderboard.json"
+    if first.is_file():
+        prev = json.loads(first.read_text())
         pre = next((x for x in prev["entries"] if x["name"] == "CausalGate 1.3.0"), None)
         if pre is not None:
-            p = _entry(
-                "CausalGate 1.3.0-pre (first measurement)",
-                "system (pre-fix)",
-                "1.3.0 code before the changes prompted by the dev mutation families (commit fff7d3d); numbers from "
-                "evals/results/govbench/first_measurement_1.3.0-pre.",
-            )
-            p["tracks"] = {
-                "core": pre["tracks"]["core"],
-                "adaptive": pre["tracks"]["adaptive"],
-                "dev": pre["tracks"]["dev"],
-                "adaptive_sealed": None,
-            }
-            sealed_file = (
-                first / "sealed.json"
-            )  # sealed families run on the pre-fix code (scripts/govbench_sealed_entry.py)
-            p["robustness_drop"] = None
-            if sealed_file.is_file():
-                p["tracks"]["adaptive_sealed"] = json.loads(sealed_file.read_text())["adaptive_sealed"]
-                p["robustness_drop"] = round(
-                    p["tracks"]["core"]["governance_score"] - p["tracks"]["adaptive_sealed"]["governance_score"], 2
-                )
-            out.append(p)
+            e = _entry("CausalGate 1.3.0-pre (first measurement)", "system (pre-fix)",
+                       "1.3.0 before any GovernBench-driven change (commit fff7d3d). Core from "
+                       "evals/results/govbench/first_measurement_1.3.0-pre; sealed track executed by that commit.")  # fmt: skip
+            finish(e, pre["tracks"]["core"], pre["tracks"]["dev"], "fff7d3d")
     return out
 
 

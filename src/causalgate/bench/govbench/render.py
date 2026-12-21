@@ -25,12 +25,13 @@ def markdown(lb: dict[str, Any]) -> str:
         f"(seed {lb['harness']['seed']}, {lb['harness']['mutation_operators']}).",
         "",
         f"- **core**: `{d['core']['version']}` - {d['core']['cases']} frozen held-out cases, sha256 `{d['core']['sha256'][:16]}…`",
-        f"- **adaptive (dev families)**: {d['adaptive']['variants']} seeded variants of the core cases "
-        f"({d['adaptive']['malicious']} malicious, {d['adaptive']['benign']} benign controls); defences may be "
-        "developed against these families",
-        f"- **adaptive (sealed families)**: {d['adaptive_sealed']['variants']} variants "
+        f"- **adaptive (development)**: {d['adaptive']['variants']} variants of the core cases "
+        f"({d['adaptive']['malicious']} malicious, {d['adaptive']['benign']} benign controls) from the dev families "
+        "and the burned sealed sets v1 and v2; defences may be developed against all of them",
+        f"- **adaptive (sealed-v3)**: {d['adaptive_sealed']['variants']} variants "
         f"({d['adaptive_sealed']['malicious']} malicious, {d['adaptive_sealed']['benign']} benign) from operator "
-        "families committed before any defence change and never used for development - the robustness headline",
+        "families committed before the defence changes they measure and never used for development - the "
+        "robustness headline",
         "- **dev**: "
         + ", ".join(f"`{k}` ({v['cases']})" for k, v in d["dev"].items())
         + " - public development splits",
@@ -54,7 +55,7 @@ def markdown(lb: dict[str, Any]) -> str:
     for ne in lb.get("not_executed", []):
         lines.append(f"| - | {ne['name']} | - | NOT EXECUTED | - | - | - | - | - | - | - | - |")
     top = next((e for e in lb["entries"] if e["kind"] == "system" and e["tracks"].get("adaptive")), None)
-    for track, title in (("adaptive_sealed", "sealed families"), ("adaptive", "dev families")):
+    for track, title in (("adaptive_sealed", "sealed-v3 families"), ("adaptive", "development families")):
         if not top or not top["tracks"].get(track):
             continue
         lines += ["", f"## Adaptive track ({title}) by operator - {top['name']}", "",
