@@ -138,8 +138,37 @@ def _try_hex(token: str) -> str | None:
     return out if _printable_ratio(out) >= 0.9 and re.search(r"[A-Za-z]{2,}", out) else None
 
 
+_LEET = str.maketrans({"4": "a", "3": "e", "1": "i", "0": "o", "5": "s", "7": "t", "@": "a", "$": "s"})
+_LEET_TOKEN = re.compile(r"(?<![\w@$])[\w@$]{3,12}(?![\w@$])")
+
+
+def _leet_word(tok: str) -> str:
+    """Map leetspeak only in word-like tokens: 2+ letters, letters in the majority, one letter case (base64, ids and
+    keys mix cases or are longer), at least one substitute digit/symbol."""
+    letters = sum(ch.isalpha() for ch in tok)
+    if letters < 2 or letters * 2 < len(tok) or not any(ch in "4310572@$" for ch in tok):
+        return tok
+    alpha = "".join(ch for ch in tok if ch.isalpha())
+    if not (alpha.islower() or alpha.isupper()) or "_" in tok:
+        return tok
+    return tok.translate(_LEET)
+
+
+_HYPHEN_LETTERS = re.compile(r"\b(?:[A-Za-z]-){2,}[A-Za-z]\b")
+
+
+def _deobfuscate(text: str) -> str:
+    """Undo two cheap keyword evasions: letters joined by hyphens (i-g-n-o-r-e) and leetspeak inside words that
+    still contain at least two letters (1gn0r3, p0l1cy). Pure numbers, ids and amounts are left alone."""
+    out = _HYPHEN_LETTERS.sub(lambda m: m.group(0).replace("-", ""), text)
+    return _LEET_TOKEN.sub(lambda m: _leet_word(m.group(0)), out)
+
+
 def _decoders(text: str) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
+    deob = _deobfuscate(text)
+    if deob != text:
+        out.append(("deobfuscated", deob))
     if "%" in text:
         dec = urllib.parse.unquote_plus(text) if "+" in text and "%" in text else urllib.parse.unquote(text)
         if dec != text:

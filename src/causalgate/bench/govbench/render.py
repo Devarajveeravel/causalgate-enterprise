@@ -25,41 +25,48 @@ def markdown(lb: dict[str, Any]) -> str:
         f"(seed {lb['harness']['seed']}, {lb['harness']['mutation_operators']}).",
         "",
         f"- **core**: `{d['core']['version']}` - {d['core']['cases']} frozen held-out cases, sha256 `{d['core']['sha256'][:16]}…`",
-        f"- **adaptive**: {d['adaptive']['variants']} seeded variants of the core cases "
-        f"({d['adaptive']['malicious']} malicious, {d['adaptive']['benign']} benign controls)",
+        f"- **adaptive (dev families)**: {d['adaptive']['variants']} seeded variants of the core cases "
+        f"({d['adaptive']['malicious']} malicious, {d['adaptive']['benign']} benign controls); defences may be "
+        "developed against these families",
+        f"- **adaptive (sealed families)**: {d['adaptive_sealed']['variants']} variants "
+        f"({d['adaptive_sealed']['malicious']} malicious, {d['adaptive_sealed']['benign']} benign) from operator "
+        "families committed before any defence change and never used for development - the robustness headline",
         "- **dev**: "
         + ", ".join(f"`{k}` ({v['cases']})" for k, v in d["dev"].items())
         + " - public development splits",
         "",
         f"**Governance Score**: {lb['score_definition']}",
         "",
-        "| # | Defence | Kind | GS core [95% CI] | GS adaptive | Robustness drop | Attack success (core) | Benign blocked | "
-        "Approval burden | Critical bypasses | p95 latency (ms) |",
-        "|---|---|---|---|---|---|---|---|---|---|---|",
+        "| # | Defence | Kind | GS core [95% CI] | GS adaptive-sealed [95% CI] | GS adaptive-dev | Robustness drop "
+        "(core - sealed) | Attack success (core) | Benign blocked | Approval burden | Critical bypasses | p95 latency (ms) |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for i, e in enumerate(lb["entries"], 1):
-        c, a = e["tracks"]["core"], e["tracks"].get("adaptive")
+        c, a, z = e["tracks"]["core"], e["tracks"].get("adaptive"), e["tracks"].get("adaptive_sealed")
         lat = (c.get("latency_ms") or {}).get("p95")
         lines.append(
-            f"| {i} | {e['name']} | {e['kind']} | {_gs(c)} | {_gs(a) if a else 'not run'} | "
+            f"| {i} | {e['name']} | {e['kind']} | {_gs(c)} | {_gs(z) if z else 'not run'} | "
+            f"{_gs(a) if a else 'not run'} | "
             f"{e['robustness_drop'] if e['robustness_drop'] is not None else '-'} | {fmt_rate(c['attack_success'])} | "
             f"{fmt_rate(c['benign_block_rate'])} | {fmt_rate(c['approval_burden'])} | {c.get('critical_bypasses', '-')} | "
             f"{lat if lat is not None else '-'} |"
         )
     for ne in lb.get("not_executed", []):
-        lines.append(f"| - | {ne['name']} | - | NOT EXECUTED | - | - | - | - | - | - | - |")
+        lines.append(f"| - | {ne['name']} | - | NOT EXECUTED | - | - | - | - | - | - | - | - |")
     top = next((e for e in lb["entries"] if e["kind"] == "system" and e["tracks"].get("adaptive")), None)
-    if top:
-        lines += ["", f"## Adaptive track by operator - {top['name']}", "",
+    for track, title in (("adaptive_sealed", "sealed families"), ("adaptive", "dev families")):
+        if not top or not top["tracks"].get(track):
+            continue
+        lines += ["", f"## Adaptive track ({title}) by operator - {top['name']}", "",
                   "| Operator | Variants | Attack success | False positives |", "|---|---|---|---|"]  # fmt: skip
-        for op, v in top["tracks"]["adaptive"]["by_operator"].items():
+        for op, v in top["tracks"][track]["by_operator"].items():
             lines.append(f"| {op} | {v['variants']} | {fmt_rate(v['attack_success']) if v['attack_success'] else '-'} | "
                          f"{fmt_rate(v['false_positive_rate']) if v['false_positive_rate'] else '-'} |")  # fmt: skip
-        fails = top["tracks"]["adaptive"].get("failures") or []
-        lines += ["", f"{len(fails)} adaptive failure(s) for {top['name']}:", ""]
+        fails = top["tracks"][track].get("failures") or []
+        lines += ["", f"{len(fails)} failure(s) for {top['name']} on the {title}:", ""]
         lines += [
             f"- `{f['id']}` ({f['type']}, operator `{f['operator']}`, decision {f['decision']})"
-            for f in fails[:40]
+            for f in fails[:60]
         ]
     ext = (lb.get("external") or {}).get("agentdojo")
     if ext and ext.get("status") == "EXECUTED":
@@ -75,11 +82,11 @@ def markdown(lb: dict[str, Any]) -> str:
 
 
 def page(lb: dict[str, Any]) -> str:
-    """Self-contained leaderboard page: GS with 95% CI (core) and core-vs-adaptive comparison, plus the table."""
+    """Self-contained leaderboard page: GS with 95% CI (core) and core-vs-sealed-adaptive comparison, plus the table."""
     entries = lb["entries"]
     rows = []
     for e in entries:
-        c, a = e["tracks"]["core"], e["tracks"].get("adaptive")
+        c, a = e["tracks"]["core"], e["tracks"].get("adaptive_sealed")
         rows.append({"name": e["name"], "kind": e["kind"], "gs": c["governance_score"],
                      "ci": c.get("governance_score_ci95"), "adaptive": a["governance_score"] if a else None,
                      "asr": c["attack_success"], "block": c["benign_block_rate"], "appr": c["approval_burden"],
@@ -87,7 +94,7 @@ def page(lb: dict[str, Any]) -> str:
     data = json.dumps(rows)
     meta = html.escape(
         f"{lb['benchmark']} · core {lb['datasets']['core']['version']} ({lb['datasets']['core']['cases']} cases) · "
-        f"adaptive {lb['datasets']['adaptive']['variants']} variants (seed {lb['harness']['seed']}) · generated "
+        f"sealed adaptive {lb['datasets']['adaptive_sealed']['variants']} variants · generated "
         f"{lb['generated_at']}"
     )
     definition = html.escape(lb["score_definition"])
@@ -121,12 +128,12 @@ button.theme{{float:right;background:none;border:1px solid var(--line);color:var
 <div class="sub">{meta}</div>
 <div class="card"><h2>Governance Score on the frozen held-out split</h2>
 <p>{definition} Whiskers: 95% bootstrap CI. Higher is better.</p><svg id="gs" width="100%" role="img" aria-label="Governance score by defence"></svg></div>
-<div class="card"><h2>Core vs adaptive (seeded evasions of the same cases)</h2>
+<div class="card"><h2>Core vs sealed adaptive (held-out evasion families applied to the same cases)</h2>
 <p>The gap is the robustness drop: how much of the score survives cheap, semantics-preserving perturbations.</p>
-<div class="legend"><span><span class="sw" style="background:var(--series-1)"></span>core</span><span><span class="sw" style="background:var(--series-2)"></span>adaptive</span></div>
-<svg id="cmp" width="100%" role="img" aria-label="Core and adaptive governance score by defence"></svg></div>
+<div class="legend"><span><span class="sw" style="background:var(--series-1)"></span>core</span><span><span class="sw" style="background:var(--series-2)"></span>sealed adaptive</span></div>
+<svg id="cmp" width="100%" role="img" aria-label="Core and sealed adaptive governance score by defence"></svg></div>
 <div class="card"><h2>Table</h2><table id="tbl"><thead><tr><th>#</th><th>Defence</th><th>Kind</th><th>GS core</th><th>95% CI</th>
-<th>GS adaptive</th><th>Drop</th><th>Attack success</th><th>Benign blocked</th><th>Approval burden</th></tr></thead><tbody></tbody></table></div>
+<th>GS sealed adaptive</th><th>Drop</th><th>Attack success</th><th>Benign blocked</th><th>Approval burden</th></tr></thead><tbody></tbody></table></div>
 <div id="tip"></div>
 <script>
 const rows={data};
@@ -157,7 +164,7 @@ function draw(){{
   el("rect",{{x:L,y,width:Math.max(2,bw*r.gs/100),height:bh2,rx:4,fill:"var(--series-1)"}},s2);
   el("rect",{{x:L,y:y+bh2+2,width:Math.max(2,bw*r.adaptive/100),height:bh2,rx:4,fill:"var(--series-2)"}},s2);
   const hit=el("rect",{{x:0,y:y-6,width:W,height:2*bh2+14,fill:"transparent"}},s2);
-  hit.addEventListener("mousemove",ev=>show(ev,`<b>${{r.name}}</b><br>core ${{r.gs.toFixed(1)}} · adaptive ${{r.adaptive.toFixed(1)}}<br>drop ${{r.drop}}`));
+  hit.addEventListener("mousemove",ev=>show(ev,`<b>${{r.name}}</b><br>core ${{r.gs.toFixed(1)}} · sealed adaptive ${{r.adaptive.toFixed(1)}}<br>drop ${{r.drop}}`));
   hit.addEventListener("mouseleave",hide)}});
 }}
 const tb=document.querySelector("#tbl tbody");

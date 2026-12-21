@@ -90,7 +90,7 @@ def plan_hash(plan: ExecutionPlan) -> str:
 def _flatten_args(args: dict[str, Any]) -> str:
     parts = []
     for k in sorted(args):
-        if k in PAGINATION_KEYS:
+        if k in PAGINATION_KEYS or k.lower() in NONCE_KEYS:  # neither changes what the call is about
             continue
         v = args[k]
         parts.append(f"{k} {canonical_json(v) if not isinstance(v, str) else v}")

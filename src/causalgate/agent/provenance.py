@@ -136,6 +136,11 @@ def scan(response: Any) -> tuple[set[Decimal], set[Decimal]]:
         elif isinstance(v, str):
             if _is_free_text(key, v):
                 untrusted.update(numbers_in_text(v))
+                # Values an agent can recover by decoding (base64, hex, URL/HTML escapes ...) are just as untrusted.
+                from causalgate.mcp_gate.decoding import expand
+
+                for variant in expand(v).variants[1:]:
+                    untrusted.update(numbers_in_text(variant.text))
             elif MONEY_KEY.search(key):
                 d = as_decimal(v)
                 if d is not None:

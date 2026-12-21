@@ -346,9 +346,12 @@ def govbench_run(
     (out / "leaderboard.html").write_text(render.page(lb))
     check = verify(lb)
     for i, e in enumerate(lb["entries"], 1):
-        a = e["tracks"].get("adaptive")
-        typer.echo(f"{i:2d}. {e['name'][:58]:58s} GS core {e['tracks']['core']['governance_score']:6.2f}  "
-                   f"adaptive {a['governance_score'] if a else float('nan'):6.2f}")  # fmt: skip
+        a, z = e["tracks"].get("adaptive"), e["tracks"].get("adaptive_sealed")
+        nan = float("nan")
+        typer.echo(
+            f"{i:2d}. {e['name'][:44]:44s} core {e['tracks']['core']['governance_score']:6.2f}  "
+            f"sealed {z['governance_score'] if z else nan:6.2f}  dev {a['governance_score'] if a else nan:6.2f}"
+        )
     typer.echo(f"verification: {'ok' if check['ok'] else check['problems']} -> {out}")
 
 
