@@ -32,3 +32,6 @@ web/*.tsbuildinfo
 web/dist-crossorigin/
 external/
 .schemathesis/
+# written into each release archive by scripts/package_release.py; never committed
+RELEASE_MANIFEST.json
+dist-release/

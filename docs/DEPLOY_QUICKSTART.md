@@ -19,7 +19,7 @@ Free-tier terms change often; the notes below were checked on 2026-12-21 (source
 
 ```bash
 unzip causalgate-enterprise-1.3.1-<commit>.zip && cd causalgate-enterprise
-git init -b main && git add -A && git commit -m "CausalGate Enterprise 1.3.1"
+git init -b main && git add -A && git commit -m "CausalGate Enterprise 1.3.1"   # .gitignore keeps RELEASE_MANIFEST.json out
 git remote add origin https://github.com/<you>/causalgate-enterprise.git      # create the empty repo on GitHub first
 git push -u origin main
 git tag v1.3.1 && git push origin v1.3.1                                        # starts the release workflow
