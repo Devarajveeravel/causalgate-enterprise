@@ -20,9 +20,9 @@ Every row is a command that was actually executed, with its actual result. Skips
 
 | Check | Command | Result |
 |---|---|---|
-| Backend tests, SQLite | `pytest -rs` | **455 passed, 5 skipped** (140 s). Skips: real-Redis cache test, two two-process distributed tests, PostgreSQL backup/restore, PostgreSQL replica lease - each needs its service |
-| Backend tests, PostgreSQL 16 + Redis 7 | `CG_TEST_POSTGRES_URL=... CG_TEST_REDIS_URL=... pytest --cov` | **460 passed, 0 skipped**; line coverage **88%** (15,025 statements, 1,784 missed) |
-| Lint / format | `ruff check` + `ruff format --check` (src, tests, scripts, evals, examples) | clean (182 files) |
+| Backend tests, SQLite | `pytest -rs` | **458 passed, 5 skipped** (141 s). Skips: real-Redis cache test, two two-process distributed tests, PostgreSQL backup/restore, PostgreSQL replica lease - each needs its service |
+| Backend tests, PostgreSQL 16 + Redis 7 | `CG_TEST_POSTGRES_URL=... CG_TEST_REDIS_URL=... pytest --cov` | **463 passed, 0 skipped**; line coverage **88%** (15,025 statements, 1,783 missed) |
+| Lint / format | `ruff check` + `ruff format --check` (src, tests, scripts, evals, examples) | clean (183 files) |
 | Types | `mypy src`; `tsc -b --noEmit` | no issues in 111 source files; clean |
 | Byte-compile | `python -m compileall src scripts examples` | clean |
 | Browser tests, backend app | `npx playwright test` (Chrome) | **23/23** |
@@ -46,9 +46,10 @@ Every row is a command that was actually executed, with its actual result. Skips
 | API fuzzing | Schemathesis 4.36.3, seed 1218 | *(1.3.0)* 6,677 requests on 98 operations, 0 server errors; the API schema is unchanged |
 | Dependency audit | `pip-audit -r requirements.lock`; `npm audit` (re-run 2026-12-21 for 1.3.1) | 150 Python packages, 128 npm packages: **0 known vulnerabilities** |
 | SBOMs / secrets | cyclonedx-bom, `npm sbom` (regenerated); detect-secrets over every file changed since 1.3.0 | `docs/reports/supply-chain/`; no new secret-like strings except the checksum-invalid synthetic `ghp_R8nTq2...` |
+| Publishing from the archive (GitHub flow) | extract the final archive, `git init`, `git add -A`, commit, tag `v1.3.1`, then the release job's steps (tag check, `package_release.py`, `verify_release.py`) with plain system Python | manifest stays untracked; tag check ok; archive built and `RESULT: VERIFIED`; every asset the release job uploads exists |
 | Release archive and re-test from the extracted ZIP | `scripts/verify_release.py`, full re-run | §9 |
 
-## 2. Backend test inventory (460)
+## 2. Backend test inventory (463)
 
 | File | Tests | New in 1.3.0 |
 |---|---|---|
@@ -71,6 +72,7 @@ Every row is a command that was actually executed, with its actual result. Skips
 | `test_operations.py`, `test_caches.py`, `test_topology.py`, `test_heldout_frozen.py` | 4, 4, 3, 3 | |
 | `test_telemetry.py`, `test_pkcs11.py`, `test_agentdojo_adapter.py`, `test_env_example.py` | 2, 2, 2, 2 | new (except env example): OTel spans, SoftHSM signing, AgentDojo adapter |
 | `test_ratelimit.py` | 9 | **new in 1.3.1:** zones mirror the nginx edge, burst and refill on a fake clock, bounded memory, unforgeable client address (hop count and platform header), 429 on a public demo with `/health` never limited, off by default for operators, `keys generate --env` loads in production, 0600/0700 key files and no overwrite, malformed or non-Ed25519 environment keys fail closed |
+| `test_release_packaging.py` | 3 | **new in 1.3.1:** a `RELEASE_MANIFEST.json` committed from an extracted archive is refused and git-ignored; secrets, databases and build output refused; every required path tracked |
 | `test_govbench_compare.py` | 4 | **new in 1.3.1:** version and timing differences reproduce; any count change, nested score change or missing entry fails; an older fixed baseline is compared on its own; CLI exit codes and record |
 
 **Tests shown to fail without their fix:** e.g. the request-id cursor-cycle test fails when the nonce-key exclusion is
@@ -186,5 +188,13 @@ fresh `npm ci`. Nothing from the working tree was used (PostgreSQL, Redis and Do
 | `causalgate govbench run` (with the example plugin) + `scripts/govbench_compare.py` | **reproduced**: 15 entries, every track identical to the published file apart from latency |
 | `docker build` from the extracted tree | builds; application files identical to the tested `causalgate-enterprise:1.3.1` image. The comparison showed that a build from a working tree also copied git-ignored local evaluation runs into the image (not secrets; absent from clean checkouts and the archive); `.dockerignore` now excludes them, plus local `.env` and key files |
 
-The final archive differs from pass 1 only in `.dockerignore` and the reports recording these results; the container
-profile checks were repeated on the image built from the final archive (delivery note).
+**After pass 1.** Building an image from a second extraction and walking through the publishing steps found one more
+defect: the archive carries `RELEASE_MANIFEST.json` at its root, nothing ignored it, so `git add -A` would commit it and
+the release workflow's next archive would contain two entries of that name. Fixed: `.gitignore` excludes it (and
+`dist-release/`), the packager refuses a committed copy, `tests/test_release_packaging.py` covers both. With the fix,
+the GitHub flow was simulated end to end (§1), both backend suites were re-run (458 + 5 skipped / 463), and the 32
+container checks were repeated on an image built from an extracted archive.
+
+The final archive differs from pass 1 in `.dockerignore`, `.gitignore`, `scripts/package_release.py`,
+`tests/test_release_packaging.py`, `docs/DEPLOY_QUICKSTART.md` (one comment) and these reports.
+
