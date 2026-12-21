@@ -46,7 +46,8 @@ WORKDIR /app
 USER 10001:10001
 VOLUME ["/data"]
 EXPOSE 8000
-HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \
-  CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).status == 200 else 1)"
+HEALTHCHECK --interval=15s --timeout=3s --start-period=30s --retries=3 \
+  CMD python -c "import os,urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:%s/health' % os.environ.get('PORT', '8000'), timeout=2).status == 200 else 1)"
 # Exactly one worker: scenario controls are process-local and the app takes a single-process lease at startup.
-CMD ["uvicorn", "causalgate.app:app_factory", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--workers", "1", "--timeout-graceful-shutdown", "20"]
+# PORT is honoured for hosts that assign one (Render, Cloud Run, Koyeb ...); 8000 otherwise.
+CMD ["sh", "-c", "exec uvicorn causalgate.app:app_factory --factory --host 0.0.0.0 --port \"${PORT:-8000}\" --proxy-headers --workers 1 --timeout-graceful-shutdown 20"]

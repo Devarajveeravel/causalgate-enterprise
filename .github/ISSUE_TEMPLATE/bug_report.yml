@@ -1,0 +1,28 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Security vulnerabilities: please do not file them here - use Security -> Report a vulnerability (see SECURITY.md)."
+  - type: input
+    id: version
+    attributes: { label: Version or commit, placeholder: "1.3.1 / abc1234" }
+    validations: { required: true }
+  - type: dropdown
+    id: profile
+    attributes:
+      label: Deployment profile
+      options: [Local development, Static showcase, Public demo, Private operator, Kubernetes, Other]
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes: { label: Steps to reproduce }
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes: { label: Expected and actual behaviour }
+    validations: { required: true }
+  - type: textarea
+    id: logs
+    attributes: { label: Logs (remove any secrets), render: text }

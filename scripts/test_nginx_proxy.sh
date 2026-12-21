@@ -49,7 +49,7 @@ if curl -s --noproxy "*" -o /dev/null "http://127.0.0.1:$API_PORT/health"; then
 fi
 # exec: BACK_PID is the uvicorn process itself, so the EXIT trap stops the server (not just a wrapper shell)
 (cd "$ROOT" && CG_ENV=production CG_DATA_DIR="$WORK/data" CG_LIVE_ENVIRONMENT_ENABLED=false CG_PUBLIC_DEMO=true \
-  CG_DEMO_MODE=true CG_LOG_LEVEL=WARNING CG_WEB_DIST=web/dist FORWARDED_ALLOW_IPS=127.0.0.1 \
+  CG_DEMO_MODE=true CG_LOG_LEVEL=WARNING CG_WEB_DIST=web/dist FORWARDED_ALLOW_IPS=127.0.0.1 CG_RATE_LIMIT_PROXY_HOPS=1 \
   CG_CORS_ORIGINS="[\"https://$HOST\"]" CG_MCP_ALLOWED_HOSTS="[\"$HOST\"]" \
   exec "$PY" -m uvicorn causalgate.app:app_factory --factory --port "$API_PORT" --proxy-headers >"$WORK/logs/app.log" 2>&1) &
 BACK_PID=$!

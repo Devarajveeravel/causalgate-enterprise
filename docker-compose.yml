@@ -12,7 +12,7 @@ name: causalgate
 
 x-app: &app
   build: .
-  image: causalgate-enterprise:1.3.0
+  image: causalgate-enterprise:1.3.1
   restart: unless-stopped
   ports: ["127.0.0.1:8000:8000"]
   stop_grace_period: 25s
@@ -62,6 +62,7 @@ services:
       CG_MCP_ALLOWED_ORIGINS: '["https://demo.causalgate.example.com"]'
       CG_MCP_ALLOWED_HOSTS: '["demo.causalgate.example.com","127.0.0.1:*","localhost:*"]'
       FORWARDED_ALLOW_IPS: "172.16.0.0/12"  # the compose bridge network of the reverse proxy - adjust
+      CG_RATE_LIMIT_PROXY_HOPS: "1"  # in-app limiter keys on the client address set by deploy/nginx (overwritten XFF)
     ports: !override ["127.0.0.1:8002:8000"]
     volumes: ["cg-public-demo:/data"]
 

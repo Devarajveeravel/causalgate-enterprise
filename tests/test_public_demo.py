@@ -50,6 +50,9 @@ def _shared_state(c, detail: bool = False):
 
 
 def _settings(tmp, **kw):
+    # These tests log in many visitors from one client to test isolation and quotas; the per-client edge limiter
+    # (on by default for public demos) is tested on its own in tests/test_ratelimit.py.
+    kw.setdefault("rate_limit", "off")
     return make_settings(tmp, live_environment_enabled=False, public_demo=True, **kw)
 
 

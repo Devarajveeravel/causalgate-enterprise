@@ -16,16 +16,16 @@ jobs:
   backend:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with: { python-version: "3.12" }
       - name: Install (SoftHSM2 for the PKCS#11 checkpoint-signing tests)
         run: |
           sudo apt-get update && sudo apt-get install -y softhsm2
           python -m pip install --upgrade pip
-          pip install -e ".[dev,hsm]"
+          pip install -c requirements.lock -e ".[dev,hsm]"
       - name: Lint
-        run: ruff check src tests scripts evals && ruff format --check src tests scripts evals
+        run: ruff check src tests scripts evals examples && ruff format --check src tests scripts evals examples
       - name: Type check
         run: mypy src
       - name: Tests with coverage
@@ -42,7 +42,9 @@ jobs:
         run: causalgate bench --no-judge --micro-iterations 2000
       - name: Evaluation program (reduced sizes; full run is make eval-program)
         run: causalgate eval-program --trials 1 --acl-combinations 1000 --tamper-trials 5 --out-dir /tmp/program
-      - uses: actions/upload-artifact@v4
+      - name: GovernBench - verify the committed leaderboard (recompute every score, regenerate every input)
+        run: causalgate govbench verify evals/results/govbench/latest/leaderboard.json --evals-dir evals
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: benchmark-results
           path: evals/results/latest/
@@ -61,13 +63,13 @@ jobs:
         image: redis:7-alpine
         ports: ["6379:6379"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with: { python-version: "3.12" }
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev,postgres,redis]"
+          pip install -c requirements.lock -e ".[dev,postgres,redis]"
       - name: Tests on PostgreSQL + Redis
         env:
           CG_TEST_POSTGRES_URL: postgresql+psycopg://postgres:cgtest@127.0.0.1:5432
@@ -79,25 +81,30 @@ jobs:
     defaults:
       run: { working-directory: web }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with: { node-version: "22", cache: npm, cache-dependency-path: web/package-lock.json }
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
       - run: npm run build:static
       - run: npm audit --omit=dev --audit-level=high
+      - name: GitHub Pages build under a sub-path, tested like Pages serves it
+        run: |
+          CG_BASE_PATH=/causalgate-enterprise/ bash scripts/build-pages.sh
+          npx playwright install --with-deps chromium
+          PW_CHANNEL="" npx playwright test -c playwright.pages.config.ts
 
   e2e:
     runs-on: ubuntu-24.04
     needs: [backend, postgres-redis, frontend]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with: { python-version: "3.12" }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with: { node-version: "22" }
-      - run: python -m venv .venv && .venv/bin/pip install -e .
+      - run: python -m venv .venv && .venv/bin/pip install -c requirements.lock -e .
       - run: cd web && npm ci && npm run build && npx playwright install --with-deps chromium
       - run: cd web && PW_CHANNEL="" npx playwright test
       - name: Cross-origin (Vercel frontend + separate backend) e2e
@@ -111,14 +118,14 @@ jobs:
     runs-on: ubuntu-24.04
     needs: [backend, postgres-redis, frontend]
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
       - name: Build image
         run: docker build -t causalgate-enterprise:ci .
       - name: Smoke test
         run: |
           docker run -d --name cg -p 8000:8000 --read-only --tmpfs /tmp -v cgdata:/data causalgate-enterprise:ci
-          for i in $(seq 1 30); do curl -fs http://127.0.0.1:8000/health && break; sleep 2; done
+          for _ in $(seq 1 30); do curl -fs http://127.0.0.1:8000/health && break; sleep 2; done
           curl -fs http://127.0.0.1:8000/ready
           docker logs cg | tail -20
       - name: Deployment profile checks (no keys, weak secrets, demo-only offline, public demo, operator, 2nd replica)
@@ -129,8 +136,8 @@ jobs:
                 -d '{"username":"sam.security"}' | python3 -c "import sys,json; print(json.load(sys.stdin)['token'])")
           EX=$(curl -fs -X POST http://127.0.0.1:8000/api/scenarios/mcp-rug-pull/execute -H "authorization: Bearer $TOK" \
                 -H 'content-type: application/json' -d '{}' | python3 -c "import sys,json; print(json.load(sys.stdin)['id'])")
-          for i in $(seq 1 30); do
-            S=$(curl -fs http://127.0.0.1:8000/api/scenario-executions/$EX -H "authorization: Bearer $TOK" \
+          for _ in $(seq 1 30); do
+            S=$(curl -fs "http://127.0.0.1:8000/api/scenario-executions/$EX" -H "authorization: Bearer $TOK" \
                 | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['state'], d['verdict'])")
             case "$S" in COMPLETED*|FAILED*|CANCELLED*) break;; esac; sleep 1
           done
@@ -140,16 +147,16 @@ jobs:
     runs-on: ubuntu-24.04
     needs: [backend]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with: { python-version: "3.12" }
       - name: Install
-        run: pip install -e ".[dev]" schemathesis==4.36.3
+        run: pip install -c requirements.lock -e ".[dev]" schemathesis==4.36.3
       - name: Schemathesis (no 5xx on any generated request; automated testing, not an independent pentest)
         run: |
-          export CG_DATA_DIR=$(mktemp -d) CG_ENV=development
+          CG_DATA_DIR=$(mktemp -d); export CG_DATA_DIR CG_ENV=development
           python -m uvicorn causalgate.app:app_factory --factory --port 8830 &
-          for i in $(seq 1 60); do curl -fs http://127.0.0.1:8830/health && break; sleep 1; done
+          for _ in $(seq 1 60); do curl -fs http://127.0.0.1:8830/health && break; sleep 1; done
           TOKEN=$(curl -fs -X POST http://127.0.0.1:8830/api/auth/demo-login -H 'content-type: application/json' \
                   -d '{"username":"admin"}' | python -c "import sys,json; print(json.load(sys.stdin)['token'])")
           schemathesis run http://127.0.0.1:8830/openapi.json -H "Authorization: Bearer $TOKEN" \
@@ -159,8 +166,8 @@ jobs:
   windows-dev-script:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with: { python-version: "3.12" }
       - name: dev.ps1 on PowerShell 7
         shell: pwsh
@@ -173,13 +180,13 @@ jobs:
     runs-on: ubuntu-24.04
     needs: [docker]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Build image
         run: docker build -t causalgate-enterprise:scan .
       - name: OS package inventory
         run: docker run --rm --entrypoint dpkg-query causalgate-enterprise:scan -W -f '${Package}\t${Version}\n' > os-packages.tsv
       - name: Trivy (fail on fixable CRITICAL vulnerabilities)
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
         with:
           image-ref: causalgate-enterprise:scan
           severity: CRITICAL
@@ -188,14 +195,14 @@ jobs:
           format: table
       - name: Trivy report (HIGH and CRITICAL, informational)
         if: always()
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
         with:
           image-ref: causalgate-enterprise:scan
           severity: HIGH,CRITICAL
           format: json
           output: trivy.json
           exit-code: "0"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:
           name: image-scan
@@ -207,10 +214,10 @@ jobs:
     runs-on: ubuntu-24.04
     needs: [docker]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Build image
         run: docker build -t causalgate-enterprise:kind .
-      - uses: helm/kind-action@v1
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376  # v1.15.2
         with: { cluster_name: cg }
       - name: Load image and create secrets
         run: |

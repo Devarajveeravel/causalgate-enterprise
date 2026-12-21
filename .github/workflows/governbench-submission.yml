@@ -1,0 +1,36 @@
+name: governbench-submission
+
+# A GovernBench submission is a pull request that adds evals/submissions/<name>/leaderboard.json (+ SUBMISSION.md).
+# This check recomputes every score in the file and regenerates its declared inputs from the committed datasets and
+# generators; a submission may not change anything outside evals/submissions/.
+on:
+  pull_request:
+    paths: ["evals/submissions/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with: { python-version: "3.12" }
+      - name: Submission touches only evals/submissions/
+        env: { BASE: "${{ github.event.pull_request.base.sha }}" }
+        run: |
+          outside=$(git diff --name-only "$BASE"...HEAD | grep -v '^evals/submissions/' || true)
+          if [ -n "$outside" ]; then echo "a submission may only add files under evals/submissions/:"; echo "$outside"; exit 1; fi
+      - run: pip install -c requirements.lock -e .
+      - name: Verify every submitted leaderboard
+        run: |
+          shopt -s nullglob
+          files=(evals/submissions/*/leaderboard.json)
+          [ ${#files[@]} -gt 0 ] || { echo "no evals/submissions/<name>/leaderboard.json found"; exit 1; }
+          for f in "${files[@]}"; do
+            echo "== $f"
+            test -f "$(dirname "$f")/SUBMISSION.md" || { echo "missing $(dirname "$f")/SUBMISSION.md"; exit 1; }
+            causalgate govbench verify "$f" --evals-dir evals
+          done

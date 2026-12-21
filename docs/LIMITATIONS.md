@@ -1,4 +1,4 @@
-# Known limitations (v1.3.0)
+# Known limitations (v1.3.1)
 
 This list is meant to be complete. Each item states the impact and what would remove it. Numbers come from
 `evals/results/` (program run, before/after comparison, GovernBench) and docs/reports/TEST_REPORT.md.
@@ -8,7 +8,7 @@ This list is meant to be complete. Each item states the impact and what would re
 | Profile | Status | Conditions |
 |---|---|---|
 | A. Static recorded showcase (Vercel, no backend) | **Supported** | Read-only recorded data; nothing executes. |
-| B. Public interactive demo | **Supported with conditions** | `CG_PUBLIC_DEMO=true`, Live plane disabled, behind the rate-limiting TLS proxy in `deploy/nginx/`. Visitors are isolated from each other and cannot change shared state; quotas apply (counted in the database, so they hold across processes). |
+| B. Public interactive demo | **Supported with conditions** | `CG_PUBLIC_DEMO=true`, Live plane disabled, TLS in front, and per-client rate limiting: the nginx edge in `deploy/nginx/`, or on a hosted platform the in-app limiter (on by default for public demos) with a correctly configured client address (DEPLOYMENT section 18). Visitors are isolated from each other and cannot change shared state; quotas apply (counted in the database, so they hold across processes). |
 | C. Private live operator deployment | **Supported for a trusted team** | Behind an authenticating proxy on a private network, or native OIDC with MFA (still behind the proxy); explicit strong keys; one process, or several with distributed control on PostgreSQL. |
 | D. Commercial multi-tenant enterprise SaaS | **Not supported** | No shared-infrastructure tenant isolation, no HA topology tested on a cluster, no independent security review. `causalgate tenant provision` gives one isolated deployment per tenant instead. |
 
@@ -63,6 +63,16 @@ on the roadmap.
 **Saturation latency.** Policy decisions take milliseconds in process; under saturation on one process requests queue.
 See the latest program run for paced and saturation numbers. Distributed control spreads load across processes but
 was not load-tested on a cluster.
+
+## Hosted platforms
+
+- **Not deployed to Render, Vercel or GitHub Pages from this environment.** The Render blueprint, the Pages build (under
+  a sub-path, served the way Pages serves it) and the Vercel configuration were tested locally; the platforms themselves
+  were not used. GitHub Actions workflows pass actionlint and shellcheck but have not run on GitHub.
+- **In-app rate limiting is per process and in memory.** Limits reset on restart; several processes need a shared edge.
+  A misconfigured client-address setting (a header or hop count the edge does not guarantee) would let clients choose
+  their own bucket.
+- **Free hosting sleeps.** Render's free instances sleep after inactivity and have no persistent disk; the demo resets.
 
 ## Topology
 

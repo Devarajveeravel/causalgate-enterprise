@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -285,6 +286,54 @@ def auth_prune(older_than_days: int = 7) -> None:
     c = _live_plane()
     typer.echo(f"pruned {c.sessions.prune(older_than_days)} expired session record(s)")
     c.events.stop()
+
+
+@keys_app.command("generate")
+def keys_generate(
+    out: Path | None = typer.Option(
+        None, help="Write audit_hmac.key, session.key and checkpoint_ed25519.pem here (0600)"
+    ),
+    env_format: bool = typer.Option(
+        False,
+        "--env",
+        help="Print CG_* environment variables instead (for PaaS secret settings); keep the output secret",
+    ),
+) -> None:
+    """Generate fresh production keys: audit HMAC key, session secret (distinct), Ed25519 checkpoint key."""
+    import base64
+    import secrets
+
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    if (out is None) == (not env_format):
+        raise typer.BadParameter("choose exactly one of --out DIR or --env")
+    audit, session = secrets.token_urlsafe(48), secrets.token_urlsafe(48)
+    pem = Ed25519PrivateKey.generate().private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    )
+    if env_format:
+        typer.echo(f"CG_AUDIT_HMAC_KEY={audit}")
+        typer.echo(f"CG_SESSION_SECRET={session}")
+        typer.echo(f"CG_CHECKPOINT_PRIVATE_KEY_B64={base64.b64encode(pem).decode()}")
+        return
+    if out is None:  # unreachable after the check above; keeps the type narrow without assert
+        raise typer.BadParameter("--out is required")
+    out.mkdir(parents=True, exist_ok=True)
+    out.chmod(0o700)
+    for name, data in (("audit_hmac.key", audit.encode()), ("session.key", session.encode()),
+                       ("checkpoint_ed25519.pem", pem)):  # fmt: skip
+        f = out / name
+        if f.exists():
+            raise typer.BadParameter(f"{f} exists; refusing to overwrite a key")
+        fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+    typer.echo(f"wrote {out}/audit_hmac.key, session.key, checkpoint_ed25519.pem (mode 0600)")
+    typer.echo(
+        f"CG_AUDIT_HMAC_KEY_FILE={out}/audit_hmac.key  CG_CHECKPOINT_PRIVATE_KEY_FILE={out}/checkpoint_ed25519.pem"
+    )
+    typer.echo("CG_SESSION_SECRET: set it from session.key through your secret store")
 
 
 @keys_app.command("pkcs11-generate")

@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     audit_hmac_key: SecretStr | None = None
     audit_hmac_key_file: Path | None = None
     checkpoint_private_key_file: Path | None = None
+    # The same PEM as one base64 line, for hosts that deliver secrets only as environment variables (PaaS, CI).
+    checkpoint_private_key_b64: SecretStr | None = None
     checkpoint_interval: int = 200
 
     cors_origins: list[str] = Field(
@@ -88,6 +90,12 @@ class Settings(BaseSettings):
     public_demo_executions_per_hour: int = 30
     public_demo_benchmark_runs_per_hour: int = 3
     public_demo_concurrent_per_visitor: int = 1
+    # In-app per-client rate limiting with the nginx edge's zones (src/causalgate/ratelimit.py). "auto" turns it on for
+    # public demos, so a demo on a host without nginx (PaaS) is still protected. Behind a proxy you control set
+    # CG_RATE_LIMIT_PROXY_HOPS=1 (the client address is then read from that proxy's X-Forwarded-For entry).
+    rate_limit: Literal["auto", "on", "off"] = "auto"
+    rate_limit_proxy_hops: int = Field(0, ge=0, le=5)
+    rate_limit_client_ip_header: str = Field("", pattern=r"^[A-Za-z0-9-]*$")  # e.g. cf-connecting-ip (Render)
     # Scenario engine limits
     scenario_timeout_s: float = 90.0
     scenario_max_concurrent: int = 3

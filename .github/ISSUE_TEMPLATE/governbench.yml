@@ -1,0 +1,16 @@
+name: GovernBench question or dataset issue
+description: Questions about GovernBench, a suspected label error, or an offer of an independent sealed set
+labels: [governbench]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options: [Question, Suspected label error, Independent sealed set or held-out cases, Harness bug]
+    validations: { required: true }
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: For label errors give the case or variant id. To submit a defence, open a pull request instead (evals/submissions/README.md).
+    validations: { required: true }

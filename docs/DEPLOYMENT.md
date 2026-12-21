@@ -1,4 +1,4 @@
-# Deployment guide (v1.3.0)
+# Deployment guide (v1.3.1)
 
 Read LIMITATIONS.md first. Use DEPLOYMENT_CHECKLIST.md to sign off a deployment. Every command below was run while
 preparing this release unless it is marked **not executed here**.
@@ -86,9 +86,9 @@ answers only with `X-CausalGate-Metrics-Token`, requests above `CG_MAX_REQUEST_B
 ## 3. Containers
 
 ```bash
-docker build -t causalgate-enterprise:1.3.0 .              # official bases (CI)
+docker build -t causalgate-enterprise:1.3.1 .              # official bases (CI)
 make docker-local-base                                     # substitute bases when Docker Hub is unreachable (used here)
-scripts/test_container_profiles.sh causalgate-enterprise:1.3.0   # 23 checks across the profiles
+scripts/test_container_profiles.sh causalgate-enterprise:1.3.1   # 23 checks across the profiles
 ```
 
 The image runs uvicorn with **one worker** as UID 10001; run it with `--read-only --tmpfs /tmp --cap-drop ALL
@@ -194,7 +194,7 @@ rollback across a schema change requires the pre-upgrade backup.
 curl -s https://HOST/health && curl -s https://HOST/ready
 causalgate attack-lab              # all scenarios pass in your environment
 causalgate audit verify            # chain and checkpoints intact
-python scripts/verify_release.py causalgate-enterprise-1.3.0-<sha>.zip   # before you deploy a release archive
+python scripts/verify_release.py causalgate-enterprise-1.3.1-<sha>.zip   # before you deploy a release archive
 ```
 
 ## 10. CI
@@ -312,3 +312,24 @@ CG_OTEL_SERVICE_NAME=causalgate
 
 HTTP requests become server spans and every policy decision is a span (tool, action, stage, detection codes, latency;
 no arguments or payloads). Verified with an in-memory exporter in tests; not tested against a live collector here.
+
+## 18. Hosted platforms (PaaS) and in-app rate limiting
+
+Step-by-step paths (GitHub Pages, Vercel, Render, GHCR image): docs/DEPLOY_QUICKSTART.md. What makes the image
+platform-ready:
+
+- **`PORT`.** The container listens on `$PORT` when the platform assigns one (8000 otherwise); the health check follows.
+- **In-app rate limiting.** `CG_RATE_LIMIT=auto` (default) turns on a per-client token-bucket limiter for public demos
+  with the zones of `deploy/nginx/causalgate-public-demo.conf` (demo login 10/min burst 5, scenario execute/replay
+  6/min burst 3, benchmark runs 2/min burst 1, evidence export 20/min, API 20/s burst 40); 429 responses carry
+  `Retry-After`; `/health` and static files are never limited. `on` / `off` force it. It protects one process; with
+  several processes put a shared edge in front. The client address is the socket peer unless you configure
+  `CG_RATE_LIMIT_CLIENT_IP_HEADER` (a header your platform's edge always sets, e.g. `cf-connecting-ip` on Render) or
+  `CG_RATE_LIMIT_PROXY_HOPS=N` (the N-th `X-Forwarded-For` entry from the right, i.e. the one your own proxy appended).
+  Configure either only if every request passes through that edge, otherwise clients could choose their own address.
+- **Keys as environment variables.** `causalgate keys generate --env` prints `CG_AUDIT_HMAC_KEY`, `CG_SESSION_SECRET` and
+  `CG_CHECKPOINT_PRIVATE_KEY_B64` (the Ed25519 PEM as one base64 line). `--out DIR` writes them as 0600 files instead
+  and never overwrites an existing key.
+
+Verified by `scripts/test_container_profiles.sh` (hosted public demo on an assigned port with 429s per client and an
+unforgeable client address; hosted operator with every key from the environment) and `tests/test_ratelimit.py`.

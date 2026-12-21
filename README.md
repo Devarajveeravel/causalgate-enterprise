@@ -92,7 +92,17 @@ flowchart LR
 
 The full component and data-flow description is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+## Deploy in minutes
+
+GitHub Pages or Vercel for the static showcase and the GovernBench leaderboard, a one-click Render Blueprint for the
+public interactive demo (free tier), or the container image from GitHub Container Registry for your own server:
+[docs/DEPLOY_QUICKSTART.md](docs/DEPLOY_QUICKSTART.md). Releases are built by GitHub Actions with a verified archive,
+SBOMs and signed provenance attestations.
+
 ## Evaluation results (measured, not estimated)
+
+Release 1.3.1 is a deployment release (hosted-platform support, in-app rate limiting, key tooling, GitHub automation);
+its detection code is identical to 1.3.0, so the 1.3.0 measurements below apply unchanged.
 
 Every number below is a measurement with its denominator; nothing is merged into a single "security score" except the
 GovernBench Governance Score, whose definition and inputs are published. Method: [docs/BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md);
@@ -256,6 +266,8 @@ scripts/          dev.sh / dev.ps1, load_test.py, export_static_demo.py, verify_
                   score_release.py, build_before_after.py, agentdojo_export.py, ragas_export.py / ragas_score.py
 examples/         govbench_keyword_guard.py - template GovernBench plugin
 deploy/nginx/     edge configs: public demo (tested with real nginx), private operator template (SSO), distributed upstreams
+render.yaml       Render Blueprint for the free public demo
+.github/          CI, CodeQL, Pages, release (archive + GHCR image + provenance), GovernBench submission checks, Dependabot
 tests/            312 backend tests (unit, integration, protocol, HTTP, CLI, scenarios, topology, operations)
 docs/             architecture, threat model, PRD, ADRs, governance mapping, rollout/ROI, deployment, testing,
                   benchmark report, limitations, interview guide, final reports
@@ -264,7 +276,7 @@ k8s/  .github/    deployment manifests and CI
 
 ## Documentation
 
-[GovernBench](docs/GOVBENCH.md) · [Scenario engine](docs/SCENARIO_ENGINE.md) · [Architecture](docs/ARCHITECTURE.md) · [Threat model](docs/THREAT_MODEL.md) · [PRD](docs/AI_PRD.md) · [ADRs](docs/ARCHITECTURE_ADRS.md) · [Governance & MRM](docs/GOVERNANCE_MRM.md) · [Rollout & ROI](docs/FDE_ROLLOUT_ROI.md) · [Deployment](docs/DEPLOYMENT.md) · [Testing](docs/TESTING.md) · [Benchmark](docs/BENCHMARK_REPORT.md) · [Limitations](docs/LIMITATIONS.md) · [Interview guide](docs/INTERVIEW_GUIDE.md) · [Deployment checklist](docs/DEPLOYMENT_CHECKLIST.md) · [One-page architecture](docs/ONE_PAGE_ARCHITECTURE.md) · Reports: [1.3.0 release](docs/reports/RELEASE_1.3.0_REPORT.md), [final 360 audit](docs/reports/FINAL_360_AUDIT_REPORT.md), [assurance](docs/reports/assurance/README.md), [test](docs/reports/TEST_REPORT.md), [security](docs/reports/SECURITY_REPORT.md), [supply chain](docs/reports/supply-chain/README.md), [completion](docs/reports/IMPLEMENTATION_COMPLETION_REPORT.md), [scenario engine delivery](docs/reports/SCENARIO_ENGINE_DELIVERY_REPORT.md)
+[Deploy quickstart](docs/DEPLOY_QUICKSTART.md) · [GovernBench](docs/GOVBENCH.md) · [Scenario engine](docs/SCENARIO_ENGINE.md) · [Architecture](docs/ARCHITECTURE.md) · [Threat model](docs/THREAT_MODEL.md) · [PRD](docs/AI_PRD.md) · [ADRs](docs/ARCHITECTURE_ADRS.md) · [Governance & MRM](docs/GOVERNANCE_MRM.md) · [Rollout & ROI](docs/FDE_ROLLOUT_ROI.md) · [Deployment](docs/DEPLOYMENT.md) · [Testing](docs/TESTING.md) · [Benchmark](docs/BENCHMARK_REPORT.md) · [Limitations](docs/LIMITATIONS.md) · [Interview guide](docs/INTERVIEW_GUIDE.md) · [Deployment checklist](docs/DEPLOYMENT_CHECKLIST.md) · [One-page architecture](docs/ONE_PAGE_ARCHITECTURE.md) · Reports: [1.3.0 release](docs/reports/RELEASE_1.3.0_REPORT.md), [final 360 audit](docs/reports/FINAL_360_AUDIT_REPORT.md), [assurance](docs/reports/assurance/README.md), [test](docs/reports/TEST_REPORT.md), [security](docs/reports/SECURITY_REPORT.md), [supply chain](docs/reports/supply-chain/README.md), [completion](docs/reports/IMPLEMENTATION_COMPLETION_REPORT.md), [scenario engine delivery](docs/reports/SCENARIO_ENGINE_DELIVERY_REPORT.md)
 
 ## Limitations (short version)
 
@@ -283,6 +295,12 @@ Independent sealed sets and a held-out v3 from another author · trained, quotat
 evaluated on GovernBench sealed tracks · task-intent checks for in-scope injections (AgentDojo-style) · SCIM provisioning ·
 cluster load and failover tests for distributed control · OPA/Cedar policy export · ANN index for large corpora ·
 streaming completions.
+
+## Contributing, citing, security
+
+Contributions are welcome, especially independent held-out data, GovernBench sealed sets written by someone else, and
+GovernBench submissions of other guardrails ([CONTRIBUTING.md](CONTRIBUTING.md), [evals/submissions/](evals/submissions/README.md)).
+Cite with [CITATION.cff](CITATION.cff). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 

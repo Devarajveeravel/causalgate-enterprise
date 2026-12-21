@@ -1,0 +1,32 @@
+# Render Blueprint - the public interactive demo (deployment profile B) on one free web service.
+#
+#   Render dashboard -> New -> Blueprint -> pick this repository. Render builds the Dockerfile and serves the app on
+#   https://<name>.onrender.com. Guide and caveats: docs/DEPLOY_QUICKSTART.md.
+#
+# What this profile is: visitor-isolated demo sessions, the Live plane disabled, per-visitor quotas, and the in-app
+# rate limiter (no nginx in front on Render). Render's free plan sleeps after inactivity and has no persistent disk,
+# so the demo resets on every restart - by design for a public demo. Never enable the Live plane on this service.
+services:
+  - type: web
+    name: causalgate-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: CG_ENV
+        value: production
+      - key: CG_PUBLIC_DEMO
+        value: "true"
+      - key: CG_LIVE_ENVIRONMENT_ENABLED
+        value: "false"
+      - key: CG_DEMO_MODE
+        value: "true"
+      # Render sits behind Cloudflare and only appends to X-Forwarded-For, so the client address comes from the
+      # header Cloudflare sets on every request (a client cannot override it on this path).
+      - key: CG_RATE_LIMIT_CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      - key: CG_LOG_LEVEL
+        value: INFO

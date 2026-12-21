@@ -1,0 +1,84 @@
+name: release
+
+# Push a tag vX.Y.Z (matching pyproject.toml) to publish: a verified source archive with its checksum and manifest,
+# SBOMs, a signed build-provenance attestation, and the container image on GitHub Container Registry.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  archive:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write        # create the GitHub release
+      id-token: write        # keyless signing of the provenance attestation
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with: { python-version: "3.12" }
+      - name: Tag must match the package version
+        run: |
+          v=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          test "v$v" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME does not match version $v"; exit 1; }
+      - name: Build and verify the release archive
+        run: |
+          python scripts/package_release.py --out dist-release
+          python scripts/verify_release.py dist-release/*.zip
+      - name: Attest build provenance of the archive
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: dist-release/*.zip
+      - name: Publish the GitHub release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist-release/* \
+            docs/reports/supply-chain/sbom-python.cdx.json docs/reports/supply-chain/sbom-web.cdx.json \
+            evals/results/govbench/latest/leaderboard.json \
+            --title "CausalGate Enterprise $GITHUB_REF_NAME" --verify-tag \
+            --notes "Verified source archive (SHA-256 in the .sha256 file), SBOMs and the GovernBench leaderboard. Container image: ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_REF_NAME#v}. Verify the archive with: python scripts/verify_release.py <zip>; verify provenance with: gh attestation verify <zip> -R $GITHUB_REPOSITORY. Release notes: docs/reports/ in the archive."
+
+  image:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write        # push to ghcr.io
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: img  # registry names must be lowercase; GitHub owners and repositories may contain capitals
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302  # v6.2.0
+        with:
+          images: ${{ steps.img.outputs.name }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: mode=max
+          sbom: true
+      - name: Attest build provenance of the image
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-name: ${{ steps.img.outputs.name }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true

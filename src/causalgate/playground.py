@@ -201,7 +201,7 @@ TEMPLATES: list[dict[str, Any]] = [
         "kind": "attack",
         "explain": "Secrets are detected in every argument, quoted or not.",
         "request": {"tool": "add_internal_note", "arguments": {"ticket_id": "TCK-1001",
-                    "note": "use key sk_live_4eC39HqLyjWDarjtT1zdp7dc to retry"}},
+                    "note": "use token ghp_" + "R8nTq2VwXk5LmZp9sYc3Hd7JfA1bGe4UoNi0" + " to retry"}},
     },
     {
         "id": "quoted-phishing",

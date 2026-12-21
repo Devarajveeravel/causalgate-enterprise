@@ -1,0 +1,16 @@
+name: Feature request
+description: Propose an improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes: { label: Problem it solves }
+    validations: { required: true }
+  - type: textarea
+    id: proposal
+    attributes: { label: Proposal }
+  - type: textarea
+    id: evaluation
+    attributes:
+      label: How would we measure it?
+      description: Detection changes need evidence on development data and a new frozen set; see CONTRIBUTING.md.

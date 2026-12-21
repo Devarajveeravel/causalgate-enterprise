@@ -221,7 +221,15 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
     app.add_middleware(ObserveMiddleware, container=container)
     if telemetry.setup(settings):
         app.add_middleware(TracingMiddleware)
-    app.add_middleware(BodyLimitMiddleware, limit=settings.max_request_bytes)  # outermost: before any parsing
+    app.add_middleware(BodyLimitMiddleware, limit=settings.max_request_bytes)  # before any parsing
+    if settings.rate_limit == "on" or (settings.rate_limit == "auto" and settings.public_demo):
+        from causalgate.ratelimit import RateLimitMiddleware
+
+        app.add_middleware(  # outermost: cheapest refusal
+            RateLimitMiddleware,
+            proxy_hops=settings.rate_limit_proxy_hops,
+            client_ip_header=settings.rate_limit_client_ip_header,
+        )
 
     @app.exception_handler(RegistryError)
     async def registry_error(request: Request, exc: RegistryError) -> JSONResponse:

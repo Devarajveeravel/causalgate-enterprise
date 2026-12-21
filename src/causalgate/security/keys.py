@@ -157,6 +157,29 @@ def load_keyring(settings: Settings) -> KeyRing:
                 "checkpoint": "pkcs11",
             },
         )
+    if settings.checkpoint_private_key_b64 is not None:
+        try:
+            pem = base64.b64decode(settings.checkpoint_private_key_b64.get_secret_value().strip(), validate=True)
+            env_priv = serialization.load_pem_private_key(pem, password=None)
+        except Exception as exc:
+            raise KeyConfigurationError(
+                "CG_CHECKPOINT_PRIVATE_KEY_B64 is not a base64-encoded PEM private key"
+            ) from exc
+        if not isinstance(env_priv, Ed25519PrivateKey):
+            raise KeyConfigurationError("checkpoint key must be an Ed25519 private key")
+        pub_raw = env_priv.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+        return KeyRing(
+            audit_hmac_key=audit,
+            audit_key_id=_key_id(audit),
+            session_secret=session,
+            checkpoint_private=env_priv,
+            checkpoint_key_id=_key_id(pub_raw),
+            sources={
+                "audit_hmac": audit_src.split(":")[0],
+                "session": session_src.split(":")[0],
+                "checkpoint": "environment",
+            },
+        )
     cp_path = settings.checkpoint_private_key_file
     if cp_path is None:
         if settings.env == "production":

@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use CausalGate or GovernBench, please cite it as below."
+title: "CausalGate Enterprise and GovernBench: a governance control plane and an open benchmark for AI agent actions"
+type: software
+authors:
+  - family-names: Veeravel
+    given-names: Devaraj
+version: 1.3.1
+date-released: "2026-12-21"
+license: Apache-2.0
+keywords:
+  - AI agents
+  - agent security
+  - guardrails
+  - MCP
+  - prompt injection
+  - benchmark
+  - GovernBench
+abstract: >-
+  CausalGate is a security and governance control plane between AI agents and their tools, models and knowledge.
+  GovernBench v1 scores the decision layer of agent guardrails on a frozen held-out split and on sealed evasion sets
+  under a rotation protocol, with a single Governance Score, bootstrap intervals and independent verification of any
+  leaderboard file.

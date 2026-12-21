@@ -80,7 +80,7 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
     if (method !== "GET") {
       throw new ApiError(0, "This is a static demonstration snapshot. Connect a CausalGate backend to run actions.");
     }
-    const r = await fetch(`/demo-data/${snapshotKey(path)}.json`);
+    const r = await fetch(`${import.meta.env.BASE_URL}demo-data/${snapshotKey(path)}.json`);
     if (!r.ok) throw new ApiError(r.status, "This view has no recorded snapshot in the static demo.");
     return (await r.json()) as T;
   }

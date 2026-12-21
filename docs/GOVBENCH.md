@@ -149,13 +149,22 @@ A plugin sees exactly what a production gateway would see and nothing the scorer
 
 ### Submitting a result
 
-Send the `leaderboard.json` your run produced, plus:
+Open a pull request that adds `evals/submissions/<team>-<defence>/leaderboard.json` and `SUBMISSION.md`
+(`evals/submissions/README.md`). The `governbench-submission` workflow rejects changes outside that directory and runs
+`govbench verify --evals-dir evals` on the file: every score recomputed, datasets hashed, variants regenerated from
+their seeds. The leaderboard is published with the static showcase on GitHub Pages (`<site>/governbench/`).
+`SUBMISSION.md` states:
 
 1. the defence's version and configuration, and whether any LLM or external service is called;
 2. a statement of which tracks you inspected per case while developing (dev and adaptive-dev: allowed; core and
    adaptive-sealed: say so if you did - the result is then listed as *tuned on held-out*);
 3. no edits to the file. Results are accepted when `govbench verify --evals-dir` passes on the maintainers' copy of
    the datasets.
+
+What `verify` can and cannot prove: it proves that every score follows from the counts in the file and that the file
+declares the published inputs. It cannot prove that the counts came from running the defence. Entries are therefore
+listed as **rerun by maintainers** (the plugin is available and the maintainers reproduced the file) or
+**self-reported, consistency-verified**.
 
 ## 6. Limitations and threats to validity
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Runs the built image in each deployment profile and checks the behaviour that profile promises.
-#   scripts/test_container_profiles.sh [image]        (default causalgate-enterprise:1.3.0)
+#   scripts/test_container_profiles.sh [image]        (default causalgate-enterprise:1.3.1)
 # Every container runs as in production: read-only root filesystem, /tmp tmpfs, all capabilities dropped.
 set -uo pipefail
-IMG=${1:-causalgate-enterprise:1.3.0}
+IMG=${1:-causalgate-enterprise:1.3.1}
 WORK=$(mktemp -d); NAMES=()
 cleanup() { for n in "${NAMES[@]}"; do docker rm -f "$n" >/dev/null 2>&1; done; docker volume rm cgprof-shared >/dev/null 2>&1; rm -rf "$WORK"; }
 trap cleanup EXIT
@@ -63,6 +63,44 @@ check "visitor session issued" "$([ -n "$VTOK" ] && echo yes || echo no)" yes
 check "shared workspace is read-only" "$(http cgprof-public /api/mcp/servers/partner-analytics/approve POST '{}' "$VTOK")" 403
 check "MCP gateway refused on the public demo" "$(http cgprof-public /mcp/ POST '{}' "$VTOK")" 403
 check "published on loopback only" "$(docker port cgprof-public 8000)" "127.0.0.1:18602"
+
+echo "== hosted platform, public demo (PaaS: port assigned by the host, no nginx in front, in-app rate limiting)"
+run cgprof-paas -e PORT=10000 -e CG_ENV=production -e CG_LIVE_ENVIRONMENT_ENABLED=false -e CG_PUBLIC_DEMO=true \
+  -e CG_DEMO_MODE=true -e CG_RATE_LIMIT_PROXY_HOPS=1
+paas() { docker exec cgprof-paas python -c "
+import sys, urllib.request, urllib.error
+req = urllib.request.Request('http://127.0.0.1:10000' + sys.argv[1], method=sys.argv[2], data=(sys.argv[3].encode() if sys.argv[3] else None),
+      headers={'Content-Type': 'application/json', 'X-Forwarded-For': sys.argv[4]})
+codes = []
+for _ in range(int(sys.argv[5])):
+    try:
+        codes.append(urllib.request.urlopen(req, timeout=10).status)
+    except urllib.error.HTTPError as e:
+        codes.append(e.code)
+print(' '.join(map(str, codes)))
+" "$@"; }
+for _ in $(seq 60); do docker exec cgprof-paas python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:10000/health', timeout=2)" >/dev/null 2>&1 && break; sleep 1; done
+check "listens on the PORT the host assigns" "$(paas /health GET '' 198.51.100.1 1)" 200
+check "nothing on the default port" "$(docker exec cgprof-paas python -c "
+import urllib.request
+try:
+    urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2); print('open')
+except Exception:
+    print('closed')")" closed
+LOGIN='{"username": "sam.security"}'
+check "login burst per client, then 429" "$(paas /api/auth/demo-login POST "$LOGIN" 198.51.100.7 7)" "200 200 200 200 200 200 429"
+check "forged left-most X-Forwarded-For does not reset the limit" "$(paas /api/auth/demo-login POST "$LOGIN" "1.2.3.4, 198.51.100.7" 1)" 429
+check "another client is not affected" "$(paas /api/auth/demo-login POST "$LOGIN" 198.51.100.8 1)" 200
+check "container healthcheck uses the assigned PORT" "$(for _ in $(seq 45); do h=$(docker inspect -f '{{.State.Health.Status}}' cgprof-paas); [ "$h" = healthy ] && break; sleep 1; done; echo "$h")" healthy
+
+echo "== hosted platform, private operator: every key from environment variables (no key files)"
+CPB64=$(base64 -w0 "$WORK/cp.pem")
+run cgprof-envkeys -e PORT=10001 -e CG_ENV=production -e CG_DEMO_MODE=false -e CG_SESSION_SECRET="$SESSION" \
+  -e CG_AUDIT_HMAC_KEY="$AUDIT" -e CG_CHECKPOINT_PRIVATE_KEY_B64="$CPB64"
+for _ in $(seq 60); do docker exec cgprof-envkeys python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:10001/ready', timeout=2)" >/dev/null 2>&1 && break; sleep 1; done
+check "ready with keys from the environment only" "$(docker exec cgprof-envkeys python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:10001/ready', timeout=2).status)")" 200
+check "checkpoint key loaded from the environment" "$(docker exec cgprof-envkeys python -c "from causalgate.config import Settings; from causalgate.security.keys import load_keyring; print(load_keyring(Settings()).sources['checkpoint'])" 2>/dev/null)" environment
+check "audit chain verifies" "$(docker exec cgprof-envkeys causalgate audit verify 2>/dev/null | grep -c '"ok": true' | awk '{print ($1>0)?"yes":"no"}')" yes
 
 echo "== private operator profile (Live plane with explicit keys)"
 run cgprof-live -e CG_ENV=production -e CG_DEMO_MODE=false -e CG_SESSION_SECRET="$SESSION" -e CG_AUDIT_HMAC_KEY="$AUDIT" \

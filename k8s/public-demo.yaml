@@ -22,6 +22,9 @@ data:
   CG_PUBLIC_DEMO: "true"
   CG_DEMO_MODE: "true"
   CG_EXPOSE_API_DOCS: "false"
+  # In-app rate limiting (on for public demos) keys on the client address the ingress sets in X-Forwarded-For
+  # (ingress-nginx overwrites it by default). Change if your ingress appends instead.
+  CG_RATE_LIMIT_PROXY_HOPS: "1"
   CG_CORS_ORIGINS: '["https://demo.causalgate.example.com"]'
   CG_MCP_ALLOWED_ORIGINS: '["https://demo.causalgate.example.com"]'
   CG_MCP_ALLOWED_HOSTS: '["demo.causalgate.example.com"]'
@@ -63,7 +66,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: causalgate
-          image: ghcr.io/your-org/causalgate-enterprise:1.3.0
+          image: ghcr.io/your-org/causalgate-enterprise:1.3.1
           imagePullPolicy: IfNotPresent
           ports: [{ containerPort: 8000, name: http }]
           envFrom: [{ configMapRef: { name: causalgate-demo-config } }]
