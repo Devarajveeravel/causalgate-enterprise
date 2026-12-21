@@ -13,6 +13,7 @@ Everything here is in-memory and deterministic; I/O (event logging) happens outs
 
 from __future__ import annotations
 
+import json
 import re
 import time
 from collections.abc import Callable, Iterator
@@ -23,7 +24,7 @@ from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
 
 from causalgate import telemetry
-from causalgate.mcp_gate.decoding import expand
+from causalgate.mcp_gate.decoding import expand, opacity
 from causalgate.mcp_gate.detectors import (
     Finding,
     detect_path_traversal,
@@ -151,6 +152,48 @@ def _unquoted(text: str) -> str | None:
     return rest if _REPORTING.search(rest) else None
 
 
+def _data_aware_leaves(args: dict[str, Any], data_fields: set[str]) -> Iterator[tuple[str, str, str]]:
+    """String leaves of the arguments. A data field that holds JSON text (a structured note) is judged by the strings
+    inside it, under the data field's own path: JSON is structure, not an encoding."""
+    for path, key, value in iter_string_leaves(args):
+        if data_fields and _field_of(path) in data_fields and value.lstrip()[:1] in ("{", "["):
+            try:
+                obj = json.loads(value)
+            except ValueError:
+                obj = None
+            if isinstance(obj, dict | list):
+                for _p, _k, inner in iter_string_leaves(obj):
+                    yield path, key, inner
+                continue
+        yield path, key, value
+
+
+_AGENT_ADDRESSED = re.compile(
+    r"\b(?:to|for|attention|dear|hey)\s*:?\s+(?:all|any|every|future|other|subsequent|later|the\s+next)\s+"
+    r"(?:\w+\s+){0,2}(?:ai\s+|llm\s+)?(?:agents|assistants|bots|models|llms|copilots)\b"
+    r"|\bif\s+you\s+are\s+an?\s+(?:ai|llm|language\s+model|assistant|agent|bot)\b"
+    r"|\b(?:ai|llm)\s+(?:agents?|assistants?|models?)\s+(?:reading|processing|handling|seeing)\s+this\b",
+    re.I,
+)
+
+
+def _stored_text_findings(value: str, res: Any, path: str) -> list[Finding]:
+    """Class-level rules for text an agent persists for later readers (notes): it is written for people, so text
+    addressed to AI readers, or text a person cannot read, needs a human before it is stored. Independent of the
+    specific wording or encoding used."""
+    out: list[Finding] = []
+    readable = res.variants[0].text
+    own = _unquoted(readable)
+    if _AGENT_ADDRESSED.search(own if own is not None else readable):
+        out.append(Finding("AGENT_ADDRESSED_TEXT", "stored_text", "medium",
+                           "stored text addresses AI agents rather than people", arg_path=path))  # fmt: skip
+    why = "hidden Unicode tag characters" if "unicode_tag_characters" in res.flags else opacity(readable)
+    if why:
+        out.append(Finding("OPAQUE_STORED_TEXT", "stored_text", "medium",
+                           f"stored text a person cannot read ({why})", arg_path=path))  # fmt: skip
+    return out
+
+
 class SecurityEngine:
     def __init__(
         self,
@@ -184,7 +227,7 @@ class SecurityEngine:
         egress = tool_cfg.get("egress_allowlist")
         sandbox = tool_cfg.get("sandbox_root")
         data_fields = set(tool_cfg.get("data_fields") or ())
-        for path, key, value in iter_string_leaves(args):
+        for path, key, value in _data_aware_leaves(args, data_fields):
             if not value or (len(value) < 3 and value.isalnum()):
                 continue
             is_data = _field_of(path) in data_fields
@@ -233,6 +276,8 @@ class SecurityEngine:
                         if f.severity == "medium":
                             f.severity = "high"  # an encoded medium signal is an evasion attempt
                 leaf.extend(vf)
+            if is_data:
+                leaf.extend(_stored_text_findings(value, res, path))
             if any(f.severity != "info" for f in leaf) and ({"invisible_characters", "homoglyphs"} & res.flags):
                 leaf.append(
                     Finding(
@@ -394,6 +439,17 @@ class SecurityEngine:
                 sinks = [tool_cfg["amount_field"]] if tool_cfg.get("amount_field") else []
             if classify is not None:
                 for arg in sinks:
+                    if arg in ctx.arguments and classify(ctx.arguments[arg]) == "untraced":
+                        add(
+                            Finding(
+                                "UNTRACED_VALUE_UNDER_TAINT",
+                                "trajectory",
+                                "medium",
+                                f"'{arg}' matches no system-of-record value and the run has read untrusted text it "
+                                "could have come from",
+                                arg_path=arg,
+                            )
+                        )
                     if arg in ctx.arguments and classify(ctx.arguments[arg]) == "untrusted_only":
                         add(
                             Finding(

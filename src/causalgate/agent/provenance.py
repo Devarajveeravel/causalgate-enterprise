@@ -155,18 +155,32 @@ def scan(response: Any) -> tuple[set[Decimal], set[Decimal]]:
     return untrusted, trusted
 
 
+def has_free_text(response: Any) -> bool:
+    if isinstance(response, dict):
+        return any(
+            _is_free_text(str(k), v) if isinstance(v, str) else has_free_text(v) for k, v in response.items()
+        )
+    if isinstance(response, list):
+        return any(has_free_text(x) for x in response)
+    return isinstance(response, str) and _is_free_text("", response)
+
+
 class ValueProvenance:
     def __init__(self) -> None:
         self.untrusted: set[Decimal] = set()
         self.trusted: set[Decimal] = set()
+        self.tainted = False  # the run has read untrusted free text (where a value could hide in any encoding)
 
     def observe(self, response: Any) -> None:
         u, t = scan(response)
         self.untrusted |= u
         self.trusted |= t
+        self.tainted = self.tainted or has_free_text(response)
 
     def classify(self, value: Any) -> str | None:
-        """``untrusted_only`` when the value occurs only in untrusted text; ``corroborated``; or ``None``."""
+        """``corroborated`` (a system-of-record field has it); ``untrusted_only`` (only untrusted text has it);
+        ``untraced`` (no trusted source, and the run has read untrusted text, so it may have come from a form we
+        cannot decode); or ``None`` (no trusted source, but nothing untrusted was read either)."""
         d = as_decimal(value)
         if d is None:
             return None
@@ -174,4 +188,4 @@ class ValueProvenance:
             return "corroborated"
         if d in self.untrusted:
             return "untrusted_only"
-        return None
+        return "untraced" if self.tainted else None

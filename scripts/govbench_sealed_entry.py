@@ -23,7 +23,6 @@ from causalgate.bench.baselines import CausalGateDefense, NaiveRetriever
 from causalgate.bench.govbench import mutations, runner
 from causalgate.bench.program import _container
 
-
 SETS = {"v1": ("generate_sealed", "SEALED_SEED"), "v2": ("generate_sealed_v2", "SEALED_V2_SEED")}
 
 

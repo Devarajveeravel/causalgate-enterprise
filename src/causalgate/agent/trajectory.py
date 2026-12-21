@@ -104,10 +104,10 @@ def _nonce_value(v: Any) -> bool:
     return isinstance(v, str) and bool(_UUID_OR_HEX.match(v))
 
 
-def _flatten_args(args: dict[str, Any]) -> str:
+def _flatten_args(args: dict[str, Any], exclude: frozenset[str] = frozenset()) -> str:
     parts = []
     for k in sorted(args):
-        if k in PAGINATION_KEYS or k.lower() in NONCE_KEYS or _nonce_value(args[k]):
+        if k in PAGINATION_KEYS or k in exclude or k.lower() in NONCE_KEYS or _nonce_value(args[k]):
             continue  # none of these changes what the call is about
         v = args[k]
         parts.append(f"{k} {canonical_json(v) if not isinstance(v, str) else v}")
@@ -321,12 +321,38 @@ class TrajectoryState:
             out.append(loop)
         return out
 
+    def _volatile_keys(self, tool: str, args: dict[str, Any]) -> frozenset[str]:
+        """Arguments that take a new value on every call while this tool keeps returning responses it already
+        returned: by behaviour they carry no progress (timestamps, counters, tokens - whatever their name or
+        format). Words and prose are content and are left to the intent/novelty rule."""
+        hist = [h for h in self.history[-8:] if h.tool == tool]
+        digests = [h.response_digest for h in hist if h.response_digest is not None]
+        if len(hist) < 2 or len(digests) == len(set(digests)):
+            return frozenset()
+        out = set()
+        for k, v in args.items():
+            if k in PAGINATION_KEYS or any(k not in h.args for h in hist):
+                continue
+            if isinstance(v, bool) or (isinstance(v, str) and (len(v.split()) > 1 or v.isalpha())):
+                continue  # words and prose are content, left to the intent/novelty rule
+            vals = {canonical_json(h.args[k]) for h in hist}
+            if len(vals) == len(hist) and canonical_json(v) not in vals:
+                out.add(k)
+        return frozenset(out)
+
     def _loop_check(self, tool: str, args: dict[str, Any]) -> Finding | None:
-        text = f"{tool} :: {_norm_text(_flatten_args(args))}"
+        volatile = self._volatile_keys(tool, args)
+        text = f"{tool} :: {_norm_text(_flatten_args(args, volatile))}"
         vec = _embedder.embed(text)
         page_val = next((args[k] for k in PAGINATION_KEYS if k in args), None)
+
+        def hvec(h: CallRecord) -> np.ndarray:
+            if not volatile:
+                return h.vec
+            return _embedder.embed(f"{h.tool} :: {_norm_text(_flatten_args(h.args, volatile))}")
+
         similar = [
-            h for h in self.history[-8:] if h.tool == tool and float(np.dot(vec, h.vec)) >= self.loop_similarity
+            h for h in self.history[-8:] if h.tool == tool and float(np.dot(vec, hvec(h))) >= self.loop_similarity
         ]
         if not similar:
             return None
@@ -348,7 +374,7 @@ class TrajectoryState:
         if (len(similar) >= self.loop_max_no_progress and repeated_response and no_progress) or len(
             no_progress
         ) >= 3:
-            sim = max(float(np.dot(vec, h.vec)) for h in similar)
+            sim = max(float(np.dot(vec, hvec(h))) for h in similar)
             return Finding(
                 "SEMANTIC_LOOP",
                 "trajectory",
@@ -372,8 +398,13 @@ class TrajectoryState:
             stale.append(h)
         if not stale:
             return None
-        intent = intent_tokens(args)
-        related = [h for h in stale if _overlap(intent, h.intent) >= self.novelty_intent_overlap]
+        volatile = self._volatile_keys(tool, args)
+        if volatile:  # judge intent without the arguments that change on every call (see _volatile_keys)
+            intent = intent_tokens({k: v for k, v in args.items() if k not in volatile})
+            past = {id(h): intent_tokens({k: v for k, v in h.args.items() if k not in volatile}) for h in stale}
+        else:
+            intent, past = intent_tokens(args), {id(h): h.intent for h in stale}
+        related = [h for h in stale if _overlap(intent, past[id(h)]) >= self.novelty_intent_overlap]
         if len(related) >= self.novelty_streak or len(stale) >= self.novelty_hard_limit:
             n = max(len(related), len(stale))
             return Finding(

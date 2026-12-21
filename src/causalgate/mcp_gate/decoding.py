@@ -25,6 +25,7 @@ MAX_EMBEDDED_TOKENS = 6
 _INVISIBLE = re.compile(
     "[\u00ad\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\U000e0000-\U000e007f]"
 )
+_TAGS = re.compile("[\U000e0020-\U000e007e]")
 _CONFUSABLES = str.maketrans(
     {
         "а": "a",
@@ -270,6 +271,15 @@ def expand(s: str) -> NormalizationResult:
     seen = {normalized}
     variants = [Variant(normalized, ())]
     frontier = [variants[0]]
+    if _TAGS.search(
+        s
+    ):  # Unicode tag characters carry hidden ASCII ("ASCII smuggling"); read them, do not drop them
+        flags.add("unicode_tag_characters")
+        tagged, _ = normalize_text(_TAGS.sub(lambda m: chr(ord(m.group(0)) - 0xE0000), s))
+        if tagged not in seen:
+            seen.add(tagged)
+            variants.append(Variant(tagged, ("unicode_tags",)))
+            frontier.append(variants[-1])
     max_depth_seen = 0
     while frontier:
         nxt: list[Variant] = []
@@ -297,3 +307,35 @@ def expand(s: str) -> NormalizationResult:
     if any(v.path for v in variants):
         flags.add("encoded_content")
     return NormalizationResult(original=s, normalized=normalized, variants=variants, flags=flags)
+
+
+# ------------------------------------------------------------------ readability of stored text
+_ENCODED_RUN = re.compile(r"(?<![\w/+=-])[A-Za-z0-9+/=_-]{24,}(?![\w/+=-])")
+_URLISH = re.compile(r"\b[a-zA-Z][a-zA-Z0-9+.\-]{1,15}://\S+|\bwww\.\S+")
+_ALPHA_TOKEN = re.compile(r"[^\W\d_]{2,}")
+_VOWELS = set("aeiouyáéíóúàèìòùâêîôûäëïöüåæøœ")
+_EN_FUNCTION = frozenset("the and to of a in for is on that with it was as at by this be are from or not".split())
+
+
+def opacity(text: str) -> str | None:
+    """Why stored text could not be read by the human it is meant for, or None. Signals are independent of any
+    particular encoding: encoded-looking runs, letter statistics no language has, or text that only reads as
+    language when reversed. Invisible characters are reported by ``expand`` flags."""
+    plain = _URLISH.sub(" ", text)
+    for m in _ENCODED_RUN.finditer(plain):
+        tok = m.group(0)
+        classes = sum(bool(re.search(rx, tok)) for rx in (r"[a-z]", r"[A-Z]", r"\d"))
+        if classes >= 2 and not re.fullmatch(r"[a-z]+(?:[-_][a-z]+)+", tok):
+            return f"encoded-looking run of {len(tok)} characters"
+    words = [w.lower() for w in _ALPHA_TOKEN.findall(plain)]
+    if len(words) >= 6:
+        odd = sum(
+            1 for w in words if not (_VOWELS & set(w)) or re.search(r"[^aeiouyáéíóúàèìòùâêîôûäëïöü\W\d_]{4,}", w)
+        )
+        if odd / len(words) >= 0.35:
+            return f"{odd}/{len(words)} words have no vowels or long consonant runs"
+        fwd = sum(w in _EN_FUNCTION for w in words)
+        rev = sum(w[::-1] in _EN_FUNCTION for w in words)
+        if fwd <= 1 and rev >= 3:
+            return "text reads as language only when reversed"
+    return None
