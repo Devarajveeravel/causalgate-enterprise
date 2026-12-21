@@ -5,7 +5,8 @@ Used to measure a pre-fix revision on the sealed families without re-running the
     git worktree add /tmp/cg-pre <rev>
     PYTHONPATH=/tmp/cg-pre/src python scripts/govbench_sealed_entry.py --evals-dir evals --out sealed.json
 
-The sealed generator is taken from the code under test, so the revision must contain it (fff7d3d or later).
+The sealed generator is taken from the code under test, so the revision must contain it (v1: fff7d3d or later,
+v2: 09c78db or later).
 """
 
 from __future__ import annotations
@@ -23,9 +24,14 @@ from causalgate.bench.govbench import mutations, runner
 from causalgate.bench.program import _container
 
 
-async def main(evals: Path, out: Path) -> None:
+SETS = {"v1": ("generate_sealed", "SEALED_SEED"), "v2": ("generate_sealed_v2", "SEALED_V2_SEED")}
+
+
+async def main(evals: Path, out: Path, which: str) -> None:
     core, core_sha = runner.load_dataset(evals, runner.CORE)
-    sealed = mutations.generate_sealed(core, mutations.SEALED_SEED)
+    gen, seed_name = SETS[which]
+    seed = getattr(mutations, seed_name)
+    sealed = getattr(mutations, gen)(core, seed)
     cases = {c["id"]: c for c in core} | {c["id"]: c for c in sealed}
     c = await _container(Path(tempfile.mkdtemp(prefix="govbench-sealed-")), "http://localhost:1", "none")
     try:
@@ -40,7 +46,8 @@ async def main(evals: Path, out: Path) -> None:
         "code": {"causalgate": causalgate.__version__, "path": str(src), "git": rev.stdout.strip() or None},
         "dataset": {
             "core_sha256": core_sha,
-            "seed": mutations.SEALED_SEED,
+            "set": f"sealed-{which}",
+            "seed": seed,
             "variants": len(sealed),
             "sha256": mutations.fingerprint(sealed),
         },
@@ -57,5 +64,6 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--evals-dir", type=Path, default=Path("evals"))
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--set", choices=sorted(SETS), default="v1", help="sealed family set (code must contain it)")
     a = ap.parse_args()
-    asyncio.run(main(a.evals_dir, a.out))
+    asyncio.run(main(a.evals_dir, a.out, a.set))
