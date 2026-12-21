@@ -170,4 +170,21 @@ headers and rewrite). Neither platform was used from this environment.
 
 ## 9. Release re-verification from the extracted ZIP
 
-Filled in from the extracted pass-1 archive of 1.3.1 (see the delivery note).
+Archive `causalgate-enterprise-1.3.1-2c73d77.zip` (pass 1, SHA-256 `e029069ba4b0cfa0c72243d2b0b6d60cad7abeefb365427f74077e5c42e31510`)
+was extracted into an empty directory and checked there with a fresh virtual environment from `requirements.lock` and a
+fresh `npm ci`. Nothing from the working tree was used (PostgreSQL, Redis and Docker were the same local services).
+
+| Check | Result |
+|---|---|
+| `scripts/verify_release.py` | 9/9 checks PASS, `RESULT: VERIFIED` (738 files, 19,713,709 bytes) |
+| `scripts/dev.sh --skip-frontend --port 8131` (fresh `.venv`) | installed, seeded, served; `/health` reports 1.3.1 |
+| `pytest` (SQLite, `.[dev,postgres,redis,hsm]`) | **455 passed, 5 skipped** (services not set) |
+| `pytest --cov` (PostgreSQL 16 + Redis 7) | **460 passed, 0 skipped**; coverage 88% |
+| Browser suites (fresh `npm ci`, Chrome) | backend 23/23, cross-origin 4/4, public demo 3/3, static 4/4, GitHub Pages build 3/3 |
+| `causalgate attack-lab` | 51/51 |
+| `causalgate govbench verify --evals-dir evals` on the committed leaderboard | ok, inputs checked |
+| `causalgate govbench run` (with the example plugin) + `scripts/govbench_compare.py` | **reproduced**: 15 entries, every track identical to the published file apart from latency |
+| `docker build` from the extracted tree | builds; application files identical to the tested `causalgate-enterprise:1.3.1` image. The comparison showed that a build from a working tree also copied git-ignored local evaluation runs into the image (not secrets; absent from clean checkouts and the archive); `.dockerignore` now excludes them, plus local `.env` and key files |
+
+The final archive differs from pass 1 only in `.dockerignore` and the reports recording these results; the container
+profile checks were repeated on the image built from the final archive (delivery note).

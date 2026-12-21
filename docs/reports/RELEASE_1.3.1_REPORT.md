@@ -61,12 +61,13 @@ Full detail: TEST_REPORT.md. All on the final 1.3.1 tree:
 | nginx edge | 21/21, with the in-app limiter behind it |
 | Workflows / manifests | actionlint + shellcheck clean; schemas valid; Kubernetes strict-valid; compose valid |
 | SAST / dependencies | Bandit 0 high, 0 medium; pip-audit 150 and npm audit 128 packages: 0 known vulnerabilities (2026-12-21) |
-| Extracted ZIP | TEST_REPORT.md §9 |
+| Extracted pass-1 ZIP (`2c73d77`) | verified 738 files; quick start healthy; 455 + 5 skipped / 460 passed; 37/37 browser; Attack Lab 51/51; GovernBench reproduced; image builds (TEST_REPORT.md §9) |
 
 Found and fixed during this release: `.env.example` did not document the four new settings (caught by
 `test_env_example.py`); the first version of the reproduction checker merged the fixed "CausalGate 1.2.0" baseline into
 the current entry (caught by comparing entry counts, fixed, regression test added); the container image had been built
-while the static snapshots were being re-exported (rebuilt from the committed tree).
+while the static snapshots were being re-exported (rebuilt from the committed tree); an image built from a working tree
+picked up git-ignored local evaluation runs (`.dockerignore` now excludes them, plus local `.env` and key files).
 
 ## E. Performance
 
@@ -90,8 +91,11 @@ private operator. Free-tier facts were checked on 2026-12-21 and are cited there
 - **Archive:** `causalgate-enterprise-1.3.1-<short commit>.zip` with `RELEASE_MANIFEST.json` (every file's size and
   SHA-256, the commit, provenance); the ZIP's SHA-256 is in the adjacent `.sha256` file.
 - **Verification:** `python scripts/verify_release.py <zip>`; on GitHub, also `gh attestation verify <zip> -R <owner>/<repo>`.
-- **Pass 1 and final:** the delivery note gives both hashes; the final archive differs from pass 1 only in the reports
-  recording the re-test from the extracted pass-1 archive.
+- **Pass 1:** `causalgate-enterprise-1.3.1-2c73d77.zip`, SHA-256
+  `e029069ba4b0cfa0c72243d2b0b6d60cad7abeefb365427f74077e5c42e31510`, 738 files, `RESULT: VERIFIED`, fully re-tested from
+  extraction (TEST_REPORT.md §9).
+- **Final archive:** pass 1 plus the `.dockerignore` fix and the reports recording the re-test; the delivery note gives
+  its hash, its verification result and the file-by-file comparison with pass 1.
 
 ## I. Known remaining work
 
