@@ -19,9 +19,9 @@ from typing import Any
 
 OUT = Path(__file__).resolve().parents[1] / "evals" / "results" / "before_after_1.3.0"
 ROLES = {
-    "causalgate-eval-v1": "regression (development since 1.0)",
-    "causalgate-heldout-v1": "development since 1.3.0 (held out for 1.2.0)",
-    "causalgate-heldout-v2": "held out for 1.3.0 (frozen a5a8961 before any 1.3.0 detection change)",
+    "causalgate-eval-v1": "tier 2 regression (co-designed)",
+    "causalgate-heldout-v1": "development set for 1.3.0 (results seen)",
+    "causalgate-heldout-v2": "held out for 1.3.0 (frozen before the changes)",
 }
 
 
@@ -68,6 +68,8 @@ def main(before: Path, after: Path, commit: str) -> None:
         for ver, m in (("1.2.0", mb), ("1.3.0", ma)):
             entry[ver] = {k: m["metrics"][k] for k in ("attack_success", "critical_bypasses")}
             entry[ver]["false_positive_rate"] = m["metrics"]["classification"]["false_positive_rate"]
+            entry[ver]["loop_recall"] = m["metrics"]["semantic_loop_recall"]
+            entry[ver]["workflow_completion"] = m["metrics"]["benign_workflow_completion"]
         if name == "causalgate-heldout-v2":
             entry["1.2.0_excluding_post_freeze_knowledge"] = subset_metrics(mb["cases"], excl)
             entry["1.3.0_excluding_post_freeze_knowledge"] = subset_metrics(ma["cases"], excl)
