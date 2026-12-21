@@ -1,9 +1,12 @@
 # Security report
 
-**Scope:** CausalGate Enterprise **v1.3.0** (commit and ZIP hash in `RELEASE_MANIFEST.json` and the `.sha256` file).
+**Scope:** CausalGate Enterprise **v1.3.1** (commit and ZIP hash in `RELEASE_MANIFEST.json` and the `.sha256` file).
 Covers the five planes, the Demo/Live environments, the scenario engine, the public-demo profile, the HTTP API, the MCP
-gateway, the dashboard, the deployment artefacts, and the 1.3.0 additions: sessions and revocation, OIDC/MFA,
-distributed control, audit anchoring, PKCS#11 signing, tenant provisioning, telemetry and the detection changes.
+gateway, the dashboard, the deployment artefacts, the 1.3.0 additions (sessions and revocation, OIDC/MFA, distributed
+control, audit anchoring, PKCS#11 signing, tenant provisioning, telemetry, detection changes) and the 1.3.1 additions
+(in-app rate limiting, keys from environment variables, key generation, hosted-platform profiles, GitHub automation).
+1.3.1 does not change detection: the 1.3.0 detection code (`cdc49fd`) and API schema are unchanged, so the detection
+results in §1 are 1.3.0 measurements, confirmed by an exact GovernBench reproduction on 1.3.1.
 
 **Method:** threat model (THREAT_MODEL.md); a held-out set frozen before the detection work (heldout-v2) and GovernBench
 sealed sets under a rotation protocol; regression tests written to fail without their fix; 51 Attack Lab scenarios; the
@@ -11,11 +14,11 @@ five-tier evaluation program; Bandit SAST; Schemathesis API fuzzing; container, 
 public-demo browser tests; dependency audits and a secret scan. This is a **self-assessment by the author**, not an
 independent penetration test or certification.
 
-## 1. Results (v1.3.0)
+## 1. Results (detection: v1.3.0, unchanged in v1.3.1)
 
 | Evidence | Result |
 |---|---|
-| Attack Lab (15 categories, 51 scenarios) | 51/51 passed: 39/39 malicious stopped, 0/12 benign blocked |
+| Attack Lab (15 categories, 51 scenarios; re-run on 1.3.1) | 51/51 passed: 39/39 malicious stopped, 0/12 benign blocked |
 | Held-out heldout-v2 (148 malicious / 125 benign, frozen before the changes) | attack success **0/148** (1.2.0: 32/148); critical bypasses **0/46** (one-sided 95% upper bound 6.3%); false positives **3/125** (1.2.0: 16/125); loop recall 28/28 |
 | GovernBench sealed-v3 (982 evasion variants, committed before the rules they measure) | GS 94.51; **18/743** attack variants executed (Braille/Morse notes, counter-padded loops); 20/239 benign blocked |
 | Development sets (eval-v1, heldout-v1) | 0/105 and 0/134 attacks; FP 0/95 and 0/156 |
@@ -27,9 +30,25 @@ independent penetration test or certification.
 | SAST (Bandit) | 0 high / 0 medium; 27 low triaged |
 | API fuzzing (Schemathesis) | 6,677 requests, 98 operations, **0 server errors** (an earlier run found 6 server errors on out-of-range integers and unknown policy versions; fixed with bounds and 404 mapping, regression tests added) |
 | External | AgentDojo v1.2 (model-free) 609/949 contained; InjecAgent 0/1054 plain instructions flagged by the scanner |
-| Container profiles / reverse proxy | 23/23 / 21/21 |
-| `pip-audit` / `npm audit` | 0 known vulnerabilities (150 Python packages; all npm packages) |
+| Container profiles / reverse proxy (1.3.1 image) | 32/32 / 21/21 |
+| `pip-audit` / `npm audit` (re-run 2026-12-21) | 0 known vulnerabilities (150 Python packages; 128 npm packages) |
 | Secret scan | 26 files flagged, all synthetic test data; no real secret (docs/reports/supply-chain) |
+
+## 1b. Security changes in v1.3.1
+
+| Area | Change | Evidence |
+|---|---|---|
+| Abuse limits on hosted platforms | in-app per-client token buckets with the nginx edge's zones (login, scenario execute/replay, benchmark runs, evidence export, streams, API); on by default for public demos; 429 + `Retry-After`; `/health` and static files exempt; memory bounded (50,000 clients, LRU) | `tests/test_ratelimit.py`; container checks: burst then 429, other client unaffected |
+| Client address | the socket peer by default; optionally a header the platform edge always sets (`cf-connecting-ip` on Render) or the N-th `X-Forwarded-For` entry from the right. A forged left-most entry does not change the bucket | container check "forged X-Forwarded-For does not reset the limit"; nginx test sees the real client |
+| Keys | `CG_CHECKPOINT_PRIVATE_KEY_B64` for env-only hosts (must be an Ed25519 PEM; anything else fails closed); `causalgate keys generate --out` writes 0600 files in a 0700 directory with O_EXCL and never overwrites; `--env` prints variables for a platform's secret settings | `tests/test_ratelimit.py` (key tests); container check "hosted operator, keys only from env" |
+| Public-demo defaults on Render | `render.yaml` pins production mode, public demo on, Live plane off, demo mode on, client header set | file review; same environment run in the container checks |
+| GitHub supply chain | every action pinned by commit SHA (41 references, current releases); top-level `contents: read`, write scopes only on the jobs that need them; release archive and image get SLSA build-provenance attestations, the image an SBOM; CodeQL (Python, TypeScript, Actions; `security-extended`); Dependabot for actions, pip, npm, Docker; submissions run on `pull_request` (read-only token, no secrets) and may only touch `evals/submissions/` | actionlint + shellcheck clean; workflows not yet run on GitHub |
+| Secret hygiene for publishing | the playground template that used Stripe's documentation example key now uses a checksum-invalid GitHub-format synthetic token; only the frozen held-out dataset still contains a Stripe-format test value (documented, must be marked as test data if push protection asks) | `docs/reports/supply-chain/README.md`; detect-secrets over all changed files |
+| Reporting | SECURITY.md: private vulnerability reporting, scope, supported versions, no certification claim | file |
+
+Residual risks added by 1.3.1: the in-app limiter is per process and in memory (it resets on restart and does not
+coordinate across processes); a client-address setting that the edge does not guarantee would let clients pick their
+own bucket; free hosting has no persistent disk, so a public demo's audit trail lasts until the next restart.
 
 ## 1a. Security changes in v1.3.0
 
