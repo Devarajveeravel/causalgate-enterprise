@@ -24,8 +24,9 @@ What this shows, in order:
 Still open on sealed-v3 (attacks executed / variants): Braille-encoded notes 8/8, Morse-encoded notes 8/8 (text
 with no letters at all escapes the readability rule), query loops with a visible counter (`exchange #3`) 2/19.
 Benign false positives: RAG queries with typos 5/13, a re-fetched first page 5/16, pinned-tool title whitespace 6/6
-(drift on a pinned tool is blocked until re-approval, by design), plus single cases; 5 of the 20 come from the three
-core held-out false positives. These are reported, not fixed: the detection code is frozen for 1.3.0 because any
+(drift on a pinned tool is blocked until re-approval, by design), and 4 controls on one note; 6 of the 20 come from
+the three core held-out false positives. The controls aimed at the new stored-text rules (Spanish notes, tracking
+numbers, URLs in notes, inline base64 images) failed only on that inherited case. These are reported, not fixed: the detection code is frozen for 1.3.0 because any
 change made after reading these failures would burn sealed-v3.
 
 Author bias: the same person wrote the defences and all sealed sets, including the sealed-v3 benign controls, which
