@@ -43,11 +43,15 @@ Checks after start
 
 Secrets
 - [ ] Session secret and audit HMAC key: >= 32 random bytes each, different from each other, from a secret store.
-- [ ] Ed25519 checkpoint key (PKCS#8 PEM) mounted read-only; ideally from a KMS/HSM.
-- [ ] Session TTL is short (`CG_SESSION_TTL_MINUTES`); you know that rotating `CG_SESSION_SECRET` revokes all sessions.
+- [ ] Ed25519 checkpoint key (PKCS#8 PEM) mounted read-only, or `CG_CHECKPOINT_SIGNER=pkcs11` with the key in an HSM
+      (DEPLOYMENT §15).
+- [ ] Session TTL is short (`CG_SESSION_TTL_MINUTES`); on-call knows `causalgate auth revoke-user` (DEPLOYMENT §12)
+      and that rotating `CG_SESSION_SECRET` revokes everything.
 
 Access
-- [ ] Authenticating proxy (SSO, MFA for approvers) in front of every path; the service is not reachable without it.
+- [ ] Authenticating proxy in front of every path; the service is not reachable without it.
+- [ ] Native OIDC configured if wanted (DEPLOYMENT §11), with `CG_APPROVALS_REQUIRE_MFA=true`; tested against your IdP
+      (only a mock IdP was tested here).
 - [ ] Reachable only from your network or VPN.
 - [ ] Demo mode off unless a training workspace is intended; operator tokens issued with `causalgate auth issue-token`.
 - [ ] Seeded synthetic users and knowledge base replaced with real ones; approver role assignments reviewed.
@@ -57,7 +61,8 @@ Data
 - [ ] PostgreSQL (recommended) or SQLite on a persistent volume.
 - [ ] Backups scheduled (`causalgate db backup`), stored off-host, encrypted at rest.
 - [ ] A restore was tested into an empty environment and `causalgate audit verify` passed.
-- [ ] Signed audit checkpoints exported to write-once storage (closes the "after last checkpoint" gap).
+- [ ] Audit anchoring to write-once storage (`CG_AUDIT_ANCHOR_DIR` / `_URL`), and `causalgate audit verify --anchors`
+      run on a schedule (DEPLOYMENT §14).
 
 Network
 - [ ] Egress limited to the providers, Jira and MCP servers you use (`k8s/networkpolicy-egress-optional.yaml` edited, or
@@ -65,7 +70,9 @@ Network
 - [ ] Third-party MCP servers run out of process.
 
 Operations
-- [ ] One serving process; the lease message is understood by the on-call team.
+- [ ] One serving process (lease message understood by on-call), or distributed control with every plane on
+      PostgreSQL, Redis, identical keys and `/mcp/` routed by `Mcp-Session-Id` (DEPLOYMENT §13).
+- [ ] Tracing to your collector if wanted (`CG_OTEL_ENDPOINT`, DEPLOYMENT §17).
 - [ ] `/health`, `/ready`, `/metrics` monitored; alerts on 5xx and readiness.
 - [ ] `causalgate attack-lab` passes in the target environment.
 - [ ] Rollback plan: previous image tag + pre-upgrade backup.
@@ -73,4 +80,5 @@ Operations
 ## Not supported - do not deploy
 
 - [ ] Confirmed this is **not** a multi-tenant SaaS, regulated or customer-facing production use without an independent
-      security review, OIDC/MFA, per-session revocation and load testing on the target hardware.
+      security review, tests against your real IdP and HSM, and load and failover testing on the target hardware.
+- [ ] Several customers: one deployment each (`causalgate tenant provision`), never one shared deployment.

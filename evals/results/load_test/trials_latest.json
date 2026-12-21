@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-17T04:48:55.250106+00:00",
+  "generated_at": "2026-12-21T05:42:36.989913+00:00",
   "clients": 50,
   "policy_requests_per_client": 60,
   "chat_requests_per_client": 20,
@@ -12,10 +12,10 @@
   "generator_cpus": "1",
   "payload": "policy: 70% benign / 30% malicious tool calls from 9 fixed bodies (< 300 bytes); chat: mock provider completions",
   "host": {
-    "platform": "Linux-6.18.44-fc-v2771-x86_64-with-glibc2.39",
+    "platform": "Linux-6.18.44-fc-v3140-x86_64-with-glibc2.39",
     "cpus": 2,
     "python": "3.12.3",
-    "cpu_model": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cpu_model": "Intel(R) Xeon(R) Processor @ 2.30GHz",
     "memory_gb": 8.22,
     "uvicorn": "0.57.0",
     "event_loop": "uvloop (uvicorn auto)",
@@ -31,14 +31,14 @@
             "policy_evaluate": {
               "requests": 3000,
               "errors": 0,
-              "p50": 65.723,
-              "p95": 320.063,
-              "p99": 546.607,
-              "max": 1249.021,
-              "rps": 436.8,
-              "server_processing_p50": 2.43,
-              "server_processing_p95": 6.09,
-              "server_processing_p99": 7.57,
+              "p50": 38.954,
+              "p95": 156.115,
+              "p99": 236.218,
+              "max": 398.338,
+              "rps": 863.9,
+              "server_processing_p50": 1.54,
+              "server_processing_p95": 2.561,
+              "server_processing_p99": 4.771,
               "status_counts": {
                 "200": 3000
               },
@@ -48,14 +48,14 @@
             "chat_completions": {
               "requests": 1000,
               "errors": 0,
-              "p50": 89.621,
-              "p95": 458.027,
-              "p99": 656.556,
-              "max": 1314.152,
-              "rps": 279.6,
-              "server_processing_p50": 7.105,
-              "server_processing_p95": 46.582,
-              "server_processing_p99": 58.642,
+              "p50": 81.816,
+              "p95": 366.729,
+              "p99": 679.96,
+              "max": 1039.099,
+              "rps": 344.0,
+              "server_processing_p50": 5.935,
+              "server_processing_p95": 32.417,
+              "server_processing_p99": 48.688,
               "status_counts": {
                 "200": 1000
               },
@@ -64,18 +64,18 @@
             }
           },
           "health_probe": {
-            "requests": 129,
+            "requests": 90,
             "errors": 0,
-            "p50": 24.121,
-            "p95": 32.329,
-            "p99": 86.732,
-            "max": 97.831,
+            "p50": 9.991,
+            "p95": 30.66,
+            "p99": 63.285,
+            "max": 65.958,
             "rps": null,
-            "server_processing_p50": 0.44,
-            "server_processing_p95": 6.208,
-            "server_processing_p99": 48.595,
+            "server_processing_p50": 0.485,
+            "server_processing_p95": 8.051,
+            "server_processing_p99": 37.738,
             "status_counts": {
-              "200": 129
+              "200": 90
             },
             "errors_5xx_or_timeout": 0,
             "backpressure_429_503": 0
@@ -83,14 +83,14 @@
           "warmup": {
             "requests": 40,
             "errors": 0,
-            "p50": 1.811,
-            "p95": 3.256,
-            "p99": 14.033,
-            "max": 20.801,
+            "p50": 1.481,
+            "p95": 2.16,
+            "p99": 11.78,
+            "max": 17.128,
             "rps": null,
-            "server_processing_p50": 0.63,
-            "server_processing_p95": 1.27,
-            "server_processing_p99": 12.506,
+            "server_processing_p50": 0.485,
+            "server_processing_p95": 0.738,
+            "server_processing_p99": 10.226,
             "status_counts": {
               "200": 40
             },
@@ -105,14 +105,14 @@
             "policy_evaluate": {
               "requests": 3000,
               "errors": 0,
-              "p50": 2.32,
-              "p95": 4.229,
-              "p99": 29.896,
-              "max": 60.708,
-              "rps": 186.6,
-              "server_processing_p50": 0.65,
-              "server_processing_p95": 1.09,
-              "server_processing_p99": 1.66,
+              "p50": 1.821,
+              "p95": 3.486,
+              "p99": 32.43,
+              "max": 60.328,
+              "rps": 187.1,
+              "server_processing_p50": 0.54,
+              "server_processing_p95": 0.96,
+              "server_processing_p99": 1.39,
               "status_counts": {
                 "200": 3000
               },
@@ -122,14 +122,14 @@
             "chat_completions": {
               "requests": 1000,
               "errors": 0,
-              "p50": 5.677,
-              "p95": 27.594,
-              "p99": 78.0,
-              "max": 95.048,
-              "rps": 177.8,
-              "server_processing_p50": 2.5,
-              "server_processing_p95": 7.402,
-              "server_processing_p99": 22.335,
+              "p50": 3.856,
+              "p95": 11.86,
+              "p99": 60.27,
+              "max": 67.586,
+              "rps": 179.7,
+              "server_processing_p50": 1.79,
+              "server_processing_p95": 6.852,
+              "server_processing_p99": 17.163,
               "status_counts": {
                 "200": 1000
               },
@@ -138,18 +138,18 @@
             }
           },
           "health_probe": {
-            "requests": 405,
+            "requests": 410,
             "errors": 0,
-            "p50": 2.101,
-            "p95": 6.183,
-            "p99": 10.752,
-            "max": 40.12,
+            "p50": 1.606,
+            "p95": 4.201,
+            "p99": 7.602,
+            "max": 26.326,
             "rps": null,
-            "server_processing_p50": 0.47,
-            "server_processing_p95": 3.396,
-            "server_processing_p99": 6.376,
+            "server_processing_p50": 0.38,
+            "server_processing_p95": 1.95,
+            "server_processing_p99": 3.88,
             "status_counts": {
-              "200": 405
+              "200": 410
             },
             "errors_5xx_or_timeout": 0,
             "backpressure_429_503": 0
@@ -157,14 +157,14 @@
           "warmup": {
             "requests": 40,
             "errors": 0,
-            "p50": 1.768,
-            "p95": 3.193,
-            "p99": 5.545,
-            "max": 6.52,
+            "p50": 1.204,
+            "p95": 1.508,
+            "p99": 2.725,
+            "max": 3.464,
             "rps": null,
-            "server_processing_p50": 0.605,
-            "server_processing_p95": 0.884,
-            "server_processing_p99": 2.375,
+            "server_processing_p50": 0.47,
+            "server_processing_p95": 0.624,
+            "server_processing_p99": 0.724,
             "status_counts": {
               "200": 40
             },
@@ -184,14 +184,14 @@
             "policy_evaluate": {
               "requests": 3000,
               "errors": 0,
-              "p50": 49.579,
-              "p95": 198.978,
-              "p99": 300.817,
-              "max": 595.105,
-              "rps": 661.5,
-              "server_processing_p50": 2.04,
-              "server_processing_p95": 3.23,
-              "server_processing_p99": 4.931,
+              "p50": 37.354,
+              "p95": 149.372,
+              "p99": 232.069,
+              "max": 467.798,
+              "rps": 874.1,
+              "server_processing_p50": 1.51,
+              "server_processing_p95": 2.541,
+              "server_processing_p99": 4.21,
               "status_counts": {
                 "200": 3000
               },
@@ -201,14 +201,14 @@
             "chat_completions": {
               "requests": 1000,
               "errors": 0,
-              "p50": 108.523,
-              "p95": 533.747,
-              "p99": 707.93,
-              "max": 1014.268,
-              "rps": 261.8,
-              "server_processing_p50": 7.235,
-              "server_processing_p95": 46.395,
-              "server_processing_p99": 57.631,
+              "p50": 80.909,
+              "p95": 412.742,
+              "p99": 596.816,
+              "max": 1065.176,
+              "rps": 344.3,
+              "server_processing_p50": 5.57,
+              "server_processing_p95": 26.94,
+              "server_processing_p99": 35.461,
               "status_counts": {
                 "200": 1000
               },
@@ -217,18 +217,18 @@
             }
           },
           "health_probe": {
-            "requests": 110,
+            "requests": 91,
             "errors": 0,
-            "p50": 13.511,
-            "p95": 32.773,
-            "p99": 72.998,
-            "max": 94.867,
+            "p50": 10.789,
+            "p95": 26.289,
+            "p99": 48.001,
+            "max": 84.78,
             "rps": null,
-            "server_processing_p50": 0.635,
-            "server_processing_p95": 6.935,
-            "server_processing_p99": 38.801,
+            "server_processing_p50": 0.4,
+            "server_processing_p95": 4.175,
+            "server_processing_p99": 37.403,
             "status_counts": {
-              "200": 110
+              "200": 91
             },
             "errors_5xx_or_timeout": 0,
             "backpressure_429_503": 0
@@ -236,14 +236,14 @@
           "warmup": {
             "requests": 40,
             "errors": 0,
-            "p50": 1.884,
-            "p95": 5.954,
-            "p99": 18.526,
-            "max": 24.222,
+            "p50": 1.126,
+            "p95": 2.658,
+            "p99": 13.152,
+            "max": 17.194,
             "rps": null,
-            "server_processing_p50": 0.62,
-            "server_processing_p95": 1.092,
-            "server_processing_p99": 14.56,
+            "server_processing_p50": 0.48,
+            "server_processing_p95": 2.001,
+            "server_processing_p99": 12.315,
             "status_counts": {
               "200": 40
             },
@@ -258,14 +258,14 @@
             "policy_evaluate": {
               "requests": 3000,
               "errors": 0,
-              "p50": 2.3,
-              "p95": 4.375,
-              "p99": 29.148,
-              "max": 69.534,
-              "rps": 186.6,
-              "server_processing_p50": 0.64,
-              "server_processing_p95": 1.08,
-              "server_processing_p99": 1.77,
+              "p50": 1.799,
+              "p95": 3.43,
+              "p99": 29.348,
+              "max": 58.885,
+              "rps": 187.1,
+              "server_processing_p50": 0.54,
+              "server_processing_p95": 0.901,
+              "server_processing_p99": 1.4,
               "status_counts": {
                 "200": 3000
               },
@@ -275,14 +275,14 @@
             "chat_completions": {
               "requests": 1000,
               "errors": 0,
-              "p50": 5.843,
-              "p95": 22.89,
-              "p99": 84.933,
-              "max": 98.564,
-              "rps": 178.9,
-              "server_processing_p50": 2.445,
-              "server_processing_p95": 8.398,
-              "server_processing_p99": 15.841,
+              "p50": 4.105,
+              "p95": 20.837,
+              "p99": 57.561,
+              "max": 66.018,
+              "rps": 180.0,
+              "server_processing_p50": 1.84,
+              "server_processing_p95": 6.311,
+              "server_processing_p99": 10.93,
               "status_counts": {
                 "200": 1000
               },
@@ -291,18 +291,18 @@
             }
           },
           "health_probe": {
-            "requests": 404,
+            "requests": 410,
             "errors": 0,
-            "p50": 2.124,
-            "p95": 6.478,
-            "p99": 14.408,
-            "max": 27.733,
+            "p50": 1.631,
+            "p95": 4.033,
+            "p99": 6.424,
+            "max": 17.993,
             "rps": null,
-            "server_processing_p50": 0.47,
-            "server_processing_p95": 2.864,
-            "server_processing_p99": 7.508,
+            "server_processing_p50": 0.38,
+            "server_processing_p95": 1.76,
+            "server_processing_p99": 3.733,
             "status_counts": {
-              "200": 404
+              "200": 410
             },
             "errors_5xx_or_timeout": 0,
             "backpressure_429_503": 0
@@ -310,14 +310,14 @@
           "warmup": {
             "requests": 40,
             "errors": 0,
-            "p50": 1.845,
-            "p95": 2.365,
-            "p99": 4.736,
-            "max": 5.089,
+            "p50": 1.328,
+            "p95": 1.814,
+            "p99": 3.276,
+            "max": 3.893,
             "rps": null,
-            "server_processing_p50": 0.59,
-            "server_processing_p95": 0.795,
-            "server_processing_p99": 2.102,
+            "server_processing_p50": 0.475,
+            "server_processing_p95": 0.734,
+            "server_processing_p99": 0.853,
             "status_counts": {
               "200": 40
             },
@@ -337,14 +337,14 @@
             "policy_evaluate": {
               "requests": 3000,
               "errors": 0,
-              "p50": 53.695,
-              "p95": 216.685,
-              "p99": 317.842,
-              "max": 550.124,
-              "rps": 611.9,
-              "server_processing_p50": 2.14,
-              "server_processing_p95": 3.491,
-              "server_processing_p99": 5.131,
+              "p50": 36.958,
+              "p95": 150.453,
+              "p99": 250.616,
+              "max": 438.589,
+              "rps": 868.8,
+              "server_processing_p50": 1.5,
+              "server_processing_p95": 2.58,
+              "server_processing_p99": 5.14,
               "status_counts": {
                 "200": 3000
               },
@@ -354,14 +354,14 @@
             "chat_completions": {
               "requests": 1000,
               "errors": 0,
-              "p50": 106.228,
-              "p95": 446.957,
-              "p99": 678.799,
-              "max": 895.898,
-              "rps": 295.7,
-              "server_processing_p50": 6.27,
-              "server_processing_p95": 11.634,
-              "server_processing_p99": 15.615,
+              "p50": 60.795,
+              "p95": 285.606,
+              "p99": 402.891,
+              "max": 565.851,
+              "rps": 494.7,
+              "server_processing_p50": 4.52,
+              "server_processing_p95": 11.271,
+              "server_processing_p99": 16.756,
               "status_counts": {
                 "200": 1000
               },
@@ -370,18 +370,18 @@
             }
           },
           "health_probe": {
-            "requests": 113,
+            "requests": 83,
             "errors": 0,
-            "p50": 13.221,
-            "p95": 27.915,
-            "p99": 32.367,
-            "max": 42.361,
+            "p50": 9.334,
+            "p95": 23.358,
+            "p99": 33.652,
+            "max": 39.019,
             "rps": null,
-            "server_processing_p50": 0.52,
-            "server_processing_p95": 6.908,
-            "server_processing_p99": 9.656,
+            "server_processing_p50": 0.63,
+            "server_processing_p95": 13.411,
+            "server_processing_p99": 20.332,
             "status_counts": {
-              "200": 113
+              "200": 83
             },
             "errors_5xx_or_timeout": 0,
             "backpressure_429_503": 0
@@ -389,14 +389,14 @@
           "warmup": {
             "requests": 40,
             "errors": 0,
-            "p50": 1.973,
-            "p95": 3.301,
-            "p99": 15.432,
-            "max": 22.982,
+            "p50": 1.415,
+            "p95": 2.931,
+            "p99": 12.986,
+            "max": 16.784,
             "rps": null,
-            "server_processing_p50": 0.635,
-            "server_processing_p95": 1.019,
-            "server_processing_p99": 13.82,
+            "server_processing_p50": 0.41,
+            "server_processing_p95": 1.595,
+            "server_processing_p99": 11.432,
             "status_counts": {
               "200": 40
             },
@@ -411,14 +411,14 @@
             "policy_evaluate": {
               "requests": 3000,
               "errors": 0,
-              "p50": 2.459,
-              "p95": 4.868,
-              "p99": 35.742,
-              "max": 73.771,
-              "rps": 186.0,
-              "server_processing_p50": 0.68,
-              "server_processing_p95": 1.181,
-              "server_processing_p99": 1.91,
+              "p50": 2.007,
+              "p95": 3.933,
+              "p99": 23.243,
+              "max": 46.944,
+              "rps": 187.1,
+              "server_processing_p50": 0.59,
+              "server_processing_p95": 1.03,
+              "server_processing_p99": 1.71,
               "status_counts": {
                 "200": 3000
               },
@@ -428,14 +428,14 @@
             "chat_completions": {
               "requests": 1000,
               "errors": 0,
-              "p50": 6.087,
-              "p95": 22.836,
-              "p99": 72.7,
-              "max": 84.733,
+              "p50": 5.092,
+              "p95": 29.876,
+              "p99": 72.485,
+              "max": 94.481,
               "rps": 178.6,
-              "server_processing_p50": 2.72,
-              "server_processing_p95": 8.324,
-              "server_processing_p99": 22.233,
+              "server_processing_p50": 2.415,
+              "server_processing_p95": 7.691,
+              "server_processing_p99": 17.116,
               "status_counts": {
                 "200": 1000
               },
@@ -444,18 +444,18 @@
             }
           },
           "health_probe": {
-            "requests": 403,
+            "requests": 406,
             "errors": 0,
-            "p50": 2.255,
-            "p95": 6.865,
-            "p99": 14.811,
-            "max": 19.019,
+            "p50": 1.846,
+            "p95": 6.303,
+            "p99": 15.107,
+            "max": 25.184,
             "rps": null,
-            "server_processing_p50": 0.5,
-            "server_processing_p95": 3.205,
-            "server_processing_p99": 8.393,
+            "server_processing_p50": 0.42,
+            "server_processing_p95": 2.598,
+            "server_processing_p99": 8.119,
             "status_counts": {
-              "200": 403
+              "200": 406
             },
             "errors_5xx_or_timeout": 0,
             "backpressure_429_503": 0
@@ -463,14 +463,14 @@
           "warmup": {
             "requests": 40,
             "errors": 0,
-            "p50": 1.903,
-            "p95": 3.791,
-            "p99": 5.128,
-            "max": 5.675,
+            "p50": 1.181,
+            "p95": 1.846,
+            "p99": 4.065,
+            "max": 4.825,
             "rps": null,
-            "server_processing_p50": 0.605,
-            "server_processing_p95": 0.972,
-            "server_processing_p99": 1.05,
+            "server_processing_p50": 0.455,
+            "server_processing_p95": 0.59,
+            "server_processing_p99": 0.645,
             "status_counts": {
               "200": 40
             },
@@ -489,64 +489,64 @@
         "trials": 3,
         "requests": 9000,
         "per_trial_p95": [
-          320.063,
-          198.978,
-          216.685
+          156.115,
+          149.372,
+          150.453
         ],
         "per_trial_p99": [
-          546.607,
-          300.817,
-          317.842
+          236.218,
+          232.069,
+          250.616
         ],
         "per_trial_rps": [
-          436.8,
-          661.5,
-          611.9
+          863.9,
+          874.1,
+          868.8
         ],
-        "worst_trial_p95": 320.063,
-        "worst_trial_p99": 546.607,
-        "pooled_p50": 55.712,
-        "pooled_p95": 240.638,
-        "pooled_p99": 424.149,
-        "pooled_max": 1249.021,
+        "worst_trial_p95": 156.115,
+        "worst_trial_p99": 250.616,
+        "pooled_p50": 37.681,
+        "pooled_p95": 151.858,
+        "pooled_p99": 242.076,
+        "pooled_max": 467.798,
         "errors_5xx_or_timeout": 0,
         "backpressure_429_503": 0,
         "server_processing_p95_per_trial": [
-          6.09,
-          3.23,
-          3.491
+          2.561,
+          2.541,
+          2.58
         ]
       },
       "chat_completions": {
         "trials": 3,
         "requests": 3000,
         "per_trial_p95": [
-          458.027,
-          533.747,
-          446.957
+          366.729,
+          412.742,
+          285.606
         ],
         "per_trial_p99": [
-          656.556,
-          707.93,
-          678.799
+          679.96,
+          596.816,
+          402.891
         ],
         "per_trial_rps": [
-          279.6,
-          261.8,
-          295.7
+          344.0,
+          344.3,
+          494.7
         ],
-        "worst_trial_p95": 533.747,
-        "worst_trial_p99": 707.93,
-        "pooled_p50": 100.865,
-        "pooled_p95": 476.13,
-        "pooled_p99": 698.669,
-        "pooled_max": 1314.152,
+        "worst_trial_p95": 412.742,
+        "worst_trial_p99": 679.96,
+        "pooled_p50": 73.415,
+        "pooled_p95": 345.823,
+        "pooled_p99": 572.264,
+        "pooled_max": 1065.176,
         "errors_5xx_or_timeout": 0,
         "backpressure_429_503": 0,
         "server_processing_p95_per_trial": [
-          46.582,
-          46.395,
-          11.634
+          32.417,
+          26.94,
+          11.271
         ]
       }
     },
@@ -555,68 +555,68 @@
         "trials": 3,
         "requests": 9000,
         "per_trial_p95": [
-          4.229,
-          4.375,
-          4.868
+          3.486,
+          3.43,
+          3.933
         ],
         "per_trial_p99": [
-          29.896,
-          29.148,
-          35.742
+          32.43,
+          29.348,
+          23.243
         ],
         "per_trial_rps": [
-          186.6,
-          186.6,
-          186.0
+          187.1,
+          187.1,
+          187.1
         ],
-        "worst_trial_p95": 4.868,
-        "worst_trial_p99": 35.742,
-        "pooled_p50": 2.36,
-        "pooled_p95": 4.476,
-        "pooled_p99": 32.996,
-        "pooled_max": 73.771,
+        "worst_trial_p95": 3.933,
+        "worst_trial_p99": 32.43,
+        "pooled_p50": 1.873,
+        "pooled_p95": 3.665,
+        "pooled_p99": 29.339,
+        "pooled_max": 60.328,
         "errors_5xx_or_timeout": 0,
         "backpressure_429_503": 0,
         "server_processing_p95_per_trial": [
-          1.09,
-          1.08,
-          1.181
+          0.96,
+          0.901,
+          1.03
         ]
       },
       "chat_completions": {
         "trials": 3,
         "requests": 3000,
         "per_trial_p95": [
-          27.594,
-          22.89,
-          22.836
+          11.86,
+          20.837,
+          29.876
         ],
         "per_trial_p99": [
-          78.0,
-          84.933,
-          72.7
+          60.27,
+          57.561,
+          72.485
         ],
         "per_trial_rps": [
-          177.8,
-          178.9,
+          179.7,
+          180.0,
           178.6
         ],
-        "worst_trial_p95": 27.594,
-        "worst_trial_p99": 84.933,
-        "pooled_p50": 5.86,
-        "pooled_p95": 23.965,
-        "pooled_p99": 81.616,
-        "pooled_max": 98.564,
+        "worst_trial_p95": 29.876,
+        "worst_trial_p99": 72.485,
+        "pooled_p50": 4.284,
+        "pooled_p95": 24.968,
+        "pooled_p99": 63.468,
+        "pooled_max": 94.481,
         "errors_5xx_or_timeout": 0,
         "backpressure_429_503": 0,
         "server_processing_p95_per_trial": [
-          7.402,
-          8.398,
-          8.324
+          6.852,
+          6.311,
+          7.691
         ]
       }
     }
   },
   "aggregate_method": "worst trial and pooled-sample percentiles; percentiles are never averaged",
-  "raw_samples": "trials_20261217T044855Z.samples.json.gz"
+  "raw_samples": "trials_20261221T054237Z.samples.json.gz"
 }

@@ -86,9 +86,9 @@ answers only with `X-CausalGate-Metrics-Token`, requests above `CG_MAX_REQUEST_B
 ## 3. Containers
 
 ```bash
-docker build -t causalgate-enterprise:1.2.0 .              # official bases (CI)
+docker build -t causalgate-enterprise:1.3.0 .              # official bases (CI)
 make docker-local-base                                     # substitute bases when Docker Hub is unreachable (used here)
-scripts/test_container_profiles.sh causalgate-enterprise:1.2.0   # 23 checks across the profiles
+scripts/test_container_profiles.sh causalgate-enterprise:1.3.0   # 23 checks across the profiles
 ```
 
 The image runs uvicorn with **one worker** as UID 10001; run it with `--read-only --tmpfs /tmp --cap-drop ALL
@@ -102,9 +102,9 @@ docker compose --profile redis up --build                       # adds Redis for
 docker compose --profile ollama up --build                      # local Ollama (baseline C / real models)
 ```
 
-**Exactly one serving process.** The app takes a lease at startup (file lock on the data volume; PostgreSQL advisory lock
-when the Live plane uses PostgreSQL). A second process or replica exits with "another CausalGate API process already
-serves ...". Do not run `--workers 2` or scale replicas: scenario controls and SSE are in-process.
+**One serving process by default.** The app takes a lease at startup (file lock on the data volume; PostgreSQL advisory
+lock when the Live plane uses PostgreSQL). A second process or replica exits with "another CausalGate API process already
+serves ...". To run several processes, use distributed control (section 13); never just raise `--workers`.
 
 ## 4. Edge proxy
 
@@ -117,7 +117,12 @@ replay 6/min, benchmark runs 2/min, evidence 20/min, other API 20/s, 4 concurren
 
 **Profile C** - `deploy/nginx/causalgate-private-operator.conf` is a template (syntax-checked, the SSO flow is **not
 executed here**): oauth2-proxy via `auth_request` in front of every path, optional network allowlist, `/metrics` only
-from the internal network. Never publish the bearer-token login without the authenticating proxy.
+from the internal network. Never publish the bearer-token login without the authenticating proxy. Native OIDC login
+(section 11) adds SSO and MFA inside CausalGate; keep the proxy in front anyway - the token login endpoint still exists.
+
+**Several processes** - `deploy/nginx/causalgate-distributed.conf` adds the upstream layout for distributed control
+(section 13): `least_conn` for the API and SSE, and consistent hashing on `Mcp-Session-Id` for `/mcp/`, because MCP
+Streamable-HTTP sessions live in the memory of the replica that created them. Syntax-checked with real nginx.
 
 ## 5. Kubernetes (schema-validated, not applied to a cluster)
 
@@ -189,7 +194,7 @@ rollback across a schema change requires the pre-upgrade backup.
 curl -s https://HOST/health && curl -s https://HOST/ready
 causalgate attack-lab              # all scenarios pass in your environment
 causalgate audit verify            # chain and checkpoints intact
-python scripts/verify_release.py causalgate-enterprise-1.2.0-<sha>.zip   # before you deploy a release archive
+python scripts/verify_release.py causalgate-enterprise-1.3.0-<sha>.zip   # before you deploy a release archive
 ```
 
 ## 10. CI
@@ -197,3 +202,110 @@ python scripts/verify_release.py causalgate-enterprise-1.2.0-<sha>.zip   # befor
 `.github/workflows/ci.yml` runs lint, types, the backend suite (also on PostgreSQL + Redis service containers), the attack
 lab, the regression benchmark, the frontend builds, the browser suites and the container smoke test. It has not been run
 on GitHub from this environment; every command in it was run locally.
+
+## 11. Single sign-on (OIDC) and MFA
+
+CausalGate implements the OpenID Connect authorization-code flow with PKCE (S256) for the Live plane.
+
+```bash
+CG_OIDC_ISSUER=https://idp.example.com/realms/corp      # discovery at /.well-known/openid-configuration; issuer must match
+CG_OIDC_CLIENT_ID=causalgate
+CG_OIDC_CLIENT_SECRET=...                               # confidential client (from your secret store)
+CG_OIDC_REDIRECT_URI=https://causalgate.example.internal/api/auth/oidc/callback
+CG_OIDC_USERNAME_CLAIM=preferred_username               # maps the IdP user to an existing CausalGate user
+CG_APPROVALS_REQUIRE_MFA=true                           # approvals and governance decisions need an MFA session
+```
+
+- ID tokens are verified against the issuer's JWKS (asymmetric algorithms only; `none` and HS* are refused), with
+  issuer, audience, `azp`, nonce and expiry checks (60 s leeway). An unknown `kid` triggers one JWKS refresh.
+- **Roles never come from the IdP.** The user must already exist and be active in CausalGate; the IdP proves identity.
+- MFA is read from `amr` (or `acr`, if configured). Users with roles in `CG_OIDC_REQUIRE_MFA_ROLES` (admin, approver,
+  security analyst by default) cannot sign in without MFA.
+- The callback hands the browser a one-time code (60 s) in the URL fragment, never a token; `next` paths are
+  same-origin only. Tested against a mock IdP including wrong issuer/audience, expired, `alg=none`, HS256, nonce
+  replay, unknown and foreign keys. **Not tested against a real IdP from this environment.**
+
+## 12. Sessions and revocation
+
+Every token has an id (`jti`). Sign-out revokes it on the server; "sign out everywhere" and operators revoke all of a
+user's sessions, including tokens issued before the session registry existed (per-user cutoff with millisecond time).
+
+```bash
+causalgate auth sessions [--username USER]   # list recorded Live sessions
+causalgate auth revoke <jti>                 # one session
+causalgate auth revoke-user USER --reason "laptop lost"
+causalgate auth prune                        # drop expired records
+```
+
+Other processes pick up revocations within `CG_REVOCATION_REFRESH_SECONDS` (default 2 s); the revoking process applies
+them immediately. The dashboard has a Sessions panel (own sessions; all sessions for `sessions:manage`).
+
+## 13. Distributed control (several API processes)
+
+```bash
+CG_DISTRIBUTED_CONTROL=true
+CG_DATABASE_URL=postgresql+psycopg://...          # every enabled plane must be on PostgreSQL
+CG_DEMO_DATABASE_URL=postgresql+psycopg://...     # if the demo plane is enabled
+CG_CONTROL_REDIS_URL=redis://redis:6379/1         # notifications (recommended; polling fallback without it)
+# identical CG_SESSION_SECRET / audit keys / checkpoint key on every process
+```
+
+- Scenario executions record their owner process and a heartbeat. Pause/step/cancel/approve sent to any process are
+  forwarded to the owner over Redis pub/sub (3 s acknowledgement); an owner silent for 30 s is reported as lost (409).
+- SSE streams work on any process; events are fanned out through Redis and read from PostgreSQL.
+- Visitor quotas are counted in the database, so they hold across processes. The single-process lease is skipped.
+- Sandboxes (scenario isolation) stay on per-run SQLite files local to the owning process.
+- Verified with two real processes on PostgreSQL 16 + Redis 7 (control forwarding, SSE from the other process, owner
+  loss). Not tested on a Kubernetes cluster.
+
+## 14. Audit anchoring (external write-once copies)
+
+```bash
+CG_AUDIT_ANCHOR_DIR=/mnt/worm/causalgate-anchors   # files created O_EXCL, mode 0444 (use WORM/object-lock storage)
+CG_AUDIT_ANCHOR_URL=https://anchors.example/ingest # optional HTTP sink, background delivery
+CG_AUDIT_ANCHOR_INTERVAL_S=300                     # time-based checkpoint + anchor when the head advanced
+causalgate audit anchor                            # checkpoint and export now
+causalgate audit verify --anchors /mnt/worm/causalgate-anchors
+```
+
+Each anchor carries the chain head, sequence number, checkpoint signature and signing-key fingerprint. Verification
+against anchors detects what the local chain alone cannot: truncation of the tail, deletion of anchored records,
+rewrites of anchored history, missing checkpoints and a swapped signing key. Anything written after the last anchor
+is still only as safe as the HMAC key; the interval bounds that window. The log is tamper-evident, not tamper-proof.
+
+## 15. HSM-backed checkpoint signing (PKCS#11)
+
+```bash
+CG_CHECKPOINT_SIGNER=pkcs11
+CG_PKCS11_MODULE_PATH=/usr/lib/softhsm/libsofthsm2.so   # or your HSM vendor's module
+CG_PKCS11_TOKEN_LABEL=causalgate
+CG_PKCS11_PIN=...                                       # from your secret store
+causalgate keys pkcs11-generate                          # non-extractable Ed25519 key pair in the token
+```
+
+The private key never leaves the token; the public key is read from it for verification. Startup fails closed if the
+module, token or key is missing. Requires the `hsm` extra (`python-pkcs11`). Tested with SoftHSM 2.6.1 only; a vendor
+HSM must support CKM_EDDSA with Ed25519.
+
+## 16. One deployment per tenant (silo provisioning)
+
+CausalGate is not a multi-tenant SaaS. For several customers, run one isolated deployment each:
+
+```bash
+causalgate tenant provision acme --out tenants/     # secrets (0600), namespaced k8s manifest, compose env
+```
+
+The bundle gets its own namespace, database, keys and data volume derived from `k8s/causalgate.yaml`; the generated
+manifest passes strict schema validation. Nothing is shared between tenants, so isolation does not depend on
+application code - at the cost of one deployment per tenant.
+
+## 17. OpenTelemetry
+
+```bash
+pip install 'causalgate-enterprise[otel]'          # included in the container image
+CG_OTEL_ENDPOINT=http://otel-collector:4318         # OTLP/HTTP; tracing is off when unset
+CG_OTEL_SERVICE_NAME=causalgate
+```
+
+HTTP requests become server spans and every policy decision is a span (tool, action, stage, detection codes, latency;
+no arguments or payloads). Verified with an in-memory exporter in tests; not tested against a live collector here.

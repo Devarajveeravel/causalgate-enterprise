@@ -1,4 +1,4 @@
-# Interview guide (v1.2.0)
+# Interview guide (v1.3.0)
 
 How to present CausalGate in AI/ML engineering, AI solutions architect, MLOps and forward-deployed engineer interviews.
 Every number below is measured (`evals/results/program/latest/`, docs/BENCHMARK_REPORT.md). Quote numbers with their
@@ -17,10 +17,11 @@ certification".
 
 "Agents now take real actions - refunds, ticket changes, API calls. CausalGate is a control plane between agents and their
 tools, models and knowledge. It pins MCP tool definitions so a rug pull is quarantined before the next call, forces agents
-to follow a registered plan, enforces document permissions inside the retrieval SQL, and records every decision in a
-tamper-evident chain you can replay offline under a new policy. I evaluated it on a frozen held-out set written after the
-defences: zero of 58 critical attacks got through, 88% of all attacks were contained, and I can show you exactly which 12%
-got through and why. The policy decision costs about 0.4 ms in process."
+to follow a registered plan, enforces document permissions inside the retrieval SQL, refuses to move money on amounts it
+cannot trace to a system of record, and records every decision in a tamper-evident chain with external anchors. I froze a
+held-out set before the 1.3.0 work: attack success went from 32/148 to 0/148 and false positives from 16/125 to 3/125.
+I also built GovernBench, a benchmark with sealed evasion sets that rotate: it showed my per-encoding fixes transferred
+nothing to unseen evasions, so I replaced them with class-level rules that cut unseen attacks by 83%."
 
 ## 5-minute walkthrough
 
@@ -62,17 +63,19 @@ Add:
 
 ## Talking points on the known weaknesses (raise them yourself)
 
-- **In-plan value manipulation (4/4 got through on held-out).** Control-flow integrity does not cover data flow: an
-  injection that only changes a refund amount below the approval threshold on the planned ticket is accepted. Fix: bind
-  values to trusted sources (amount <= order value) or require confirmation for values derived from untrusted text.
-- **Loop detection 13/25 on held-out.** Parameter jitter, nonce arguments and paraphrases defeat the fingerprint. I did
-  not tune it on the held-out set, because then it would no longer be held out; improvements need heldout-v2.
-- **Detectors generalise poorly** (4/48 held-out injections flagged). The value is in the structural controls.
-- **False positives** 6.3% on the regression set - all six caused by content detectors on notes that quote attack text.
-- **Saturation latency target missed;** paced target met.
-- **One serving process;** horizontal scale needs a shared control channel.
-- **Bearer tokens are not individually revocable;** the Live login needs an SSO proxy.
-- **Synthetic data written by the defence author;** the held-out set reduces but does not remove that bias.
+- **The sealed-set story is the strongest thing to show, including the failures.** Three rounds of per-encoding fixes
+  moved unseen sealed sets by zero cases. Rules aimed at what failures had in common (stored text must be readable and
+  written for people; money amounts need positive provenance once untrusted text was read; arguments that change every
+  call while responses repeat are not progress) cut sealed-v3 attacks 104 -> 18 with no added benign cost.
+- **18/743 sealed-v3 variants still execute** (Braille and Morse notes, counter-padded query loops). I froze the code
+  instead of fixing them, because a fix after reading those failures would burn the set.
+- **Three held-out false positives are deliberately left** (two paraphrased RAG answers, one note quoting `$(whoami)`).
+- **AgentDojo: 340/949 attacks still succeed** in the model-free adapter. Most use only tools the user task itself
+  needs; a plan-and-policy gate cannot tell them from intent without reasoning about the task.
+- **Positive provenance costs usability:** a refund amount mentioned only in a customer's message waits for a person.
+- **Same author for code, data and sealed sets.** The protocols reduce the bias; independent sealed sets would remove it.
+- **Verified against mocks where the real thing was unavailable:** OIDC (mock IdP), HSM (SoftHSM), OTel (in-memory
+  exporter), Kubernetes (schema only; kind job in CI).
 
 ## Likely questions and strong answers
 
@@ -114,14 +117,24 @@ regression in my own fix (`/mcp` is both a page and the gateway prefix).
 Observe first (replay their recorded traffic under the candidate policy), enforce with two-person change control, then
 scale. FDE_ROLLOUT_ROI has the phases and a transparent ROI formula with no invented numbers.
 
+## GovernBench in two minutes
+
+"Most agent-security numbers are measured on attacks the defence author has already seen. GovernBench scores the
+decision layer on a frozen held-out split and on sealed evasion families that are committed before a defence change,
+evaluated once, and burned once anyone uses their failures. The score is a harmonic mean of containment and usability
+where a human approval counts as half a failure, with bootstrap intervals; any leaderboard file can be re-verified,
+including regenerating its inputs from the declared seeds. It takes 3.5 minutes on a laptop and accepts any guardrail
+through a small plugin interface." Show `evals/results/govbench/latest/leaderboard.html` and the rotation table in the
+Evaluation Explorer.
+
 ## Trade-offs to discuss
 
 Modular monolith vs services · rules vs models in the hot path · structural vs content controls (the held-out data
-argues for structure) · whole-server quarantine vs per-tool · single process with a lease vs distributed control ·
+argues for structure) · whole-server quarantine vs per-tool · single process with a lease vs distributed control (now both, by setting) ·
 hashing embedder (offline, reproducible) vs neural (semantic) · approval friction vs autonomy.
 
 ## What I would build next
 
-Data-flow constraints for in-plan values; heldout-v2 written by someone else; OIDC with per-session revocation; Redis
-pub/sub for multi-replica scenario control; a quotation-aware injection classifier evaluated on the frozen sets;
-KMS-backed checkpoint signing with WORM export; OpenTelemetry export.
+Independent sealed sets and a held-out v3 from another author; a trained, quotation-aware classifier next to the rules,
+evaluated on GovernBench sealed tracks; task-intent checks for AgentDojo-style in-scope injections; SCIM provisioning
+with the OIDC login; cluster-level load and failover tests for distributed control; OPA/Cedar policy export.

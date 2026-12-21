@@ -179,12 +179,22 @@ For profile B (docs/DEPLOYMENT.md). Requires the Live plane to be disabled.
 - The dashboard shows a public-demo banner, hides the environment switch and the Live login tab, and shows the
   "what is real and what is simulated" disclosure on the login and scenario pages.
 
-### One serving process
+### One process, or several with distributed control
 
-Executions, the event notifier and SSE are in-process, so a deployment runs exactly one API process. A lease taken at
-startup (file lock on the data volume; PostgreSQL advisory lock when the Live plane uses PostgreSQL) makes a second
-process or replica exit with a clear message instead of splitting control. Events are persisted, so
-`GET .../events?after=` is always consistent.
+By default executions, the notifier and SSE are in-process and a lease taken at startup (file lock on the data volume;
+PostgreSQL advisory lock) makes a second process exit. With `CG_DISTRIBUTED_CONTROL=true` (all planes on PostgreSQL,
+Redis recommended), executions record their owner process and a heartbeat; controls sent to any process are forwarded to
+the owner over Redis pub/sub, SSE works from any process, and an owner silent for 30 s is reported as lost (409
+OWNER_LOST). Events are persisted, so `GET .../events?after=` is always consistent. Details: docs/DEPLOYMENT.md §13.
+
+### Interactive surfaces beyond scenarios
+
+- **Policy Playground** (`/playground`): 14 templates or a free-form tool call; shows the decision, every stage, which
+  of the 7 layers decided it and what the decision would be with each layer removed (`POST /api/playground/evaluate`).
+  Off the Live plane it can simulate roles; on Live it evaluates as the signed-in user.
+- **Live decisions** (`/live`): an SSE stream of real policy decisions as they happen (`GET /api/events/stream`).
+- **Evaluation Explorer** (`/evaluation`): the committed evaluation program, the 1.2.0-vs-1.3.0 comparison, the
+  GovernBench leaderboard and sealed rotation history, and a per-case browser.
 
 ## 4. Benchmark integration
 
@@ -209,7 +219,7 @@ process or replica exit with a clear message instead of splitting control. Event
 
 ## 6. Database
 
-Migration `0003_scenario_engine` adds `scenario_definitions`, `scenario_executions`, `scenario_events`, `scenario_favorites` and `benchmark_runs`. It is verified on SQLite and on PostgreSQL 16 + pgvector.
+Migration `0003_scenario_engine` adds `scenario_definitions`, `scenario_executions`, `scenario_events`, `scenario_favorites` and `benchmark_runs`; `0004_sessions_oidc_controls` adds `owner_node` and `heartbeat_at` to executions and the `scenario_controls` table used for cross-process controls (plus session and OIDC tables). Both are verified on SQLite and on PostgreSQL 16 + pgvector.
 
 ## 7. Frontend
 
