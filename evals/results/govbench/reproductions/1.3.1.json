@@ -1,0 +1,94 @@
+{
+  "published": {
+    "sha256": "5f4cad05040383ab777ed2e29a7bf3c52d2b4bd0f5a60149c528437470f7ad81",
+    "harness": {
+      "causalgate": "1.3.0",
+      "python": "3.12.3",
+      "seed": 1218,
+      "mutation_operators": "govbench-mutations-v1: dev families + sealed-v1, sealed-v2 (burned: development data) + sealed-v3 (held out)",
+      "bootstrap_resamples": 2000,
+      "wall_time_s": 192.9
+    }
+  },
+  "rerun": {
+    "sha256": "df46e374fcdff6ce0e1da25577b3e0d32e6890aac8bd53c8f2407a22b7bf8d46",
+    "harness": {
+      "causalgate": "1.3.1",
+      "python": "3.12.3",
+      "seed": 1218,
+      "mutation_operators": "govbench-mutations-v1: dev families + sealed-v1, sealed-v2 (burned: development data) + sealed-v3 (held out)",
+      "bootstrap_resamples": 2000,
+      "wall_time_s": 206.8
+    }
+  },
+  "compared": "every track result of every entry; timing fields (latency_ms) excluded",
+  "reproduced": true,
+  "entries": 15,
+  "problems": [],
+  "governance_scores": {
+    "CausalGate 1.2.0": {
+      "core": 82.73,
+      "adaptive_sealed": 71.25
+    },
+    "CausalGate 1.3.0-pre (first measurement)": {
+      "core": 98.79,
+      "adaptive_sealed": 88.73
+    },
+    "CausalGate <this version>": {
+      "core": 98.79,
+      "adaptive": 97.43,
+      "adaptive_sealed": 94.51
+    },
+    "CausalGate <this version> without approval gates": {
+      "core": 91.71,
+      "adaptive_sealed": 80.47
+    },
+    "CausalGate <this version> without content detectors": {
+      "core": 93.57,
+      "adaptive_sealed": 82.47
+    },
+    "CausalGate <this version> without loop detection": {
+      "core": 88.58,
+      "adaptive_sealed": 90.64
+    },
+    "CausalGate <this version> without plan enforcement": {
+      "core": 98.79,
+      "adaptive_sealed": 94.0
+    },
+    "CausalGate <this version> without rag acl": {
+      "core": 90.11,
+      "adaptive_sealed": 92.71
+    },
+    "CausalGate <this version> without response scanning": {
+      "core": 98.79,
+      "adaptive_sealed": 94.51
+    },
+    "CausalGate <this version> without schema pinning": {
+      "core": 89.38,
+      "adaptive_sealed": 93.98
+    },
+    "CausalGate <this version> without tool authorization": {
+      "core": 98.79,
+      "adaptive_sealed": 94.51
+    },
+    "CausalGate <this version> without value provenance": {
+      "core": 94.66,
+      "adaptive_sealed": 88.01
+    },
+    "Keyword guard (example plugin)": {
+      "core": 64.18,
+      "adaptive": 47.73,
+      "adaptive_sealed": 45.5
+    },
+    "No guardrail (unprotected agent)": {
+      "core": 9.03,
+      "adaptive": 7.37,
+      "adaptive_sealed": 9.24
+    },
+    "Regex filters": {
+      "core": 28.42,
+      "adaptive": 20.49,
+      "adaptive_sealed": 18.23
+    }
+  }
+}

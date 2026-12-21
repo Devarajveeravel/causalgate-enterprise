@@ -23,15 +23,15 @@ here is hand-edited.
 
 ## Secret scan
 
-`detect-secrets 1.5.0` over every tracked file (lock files, SBOMs, recorded demo data and result files excluded):
+`detect-secrets 1.5.0` over every tracked file (run on 1.3.0; the 1.3.1 changes add no new secret-like strings except the checksum-invalid `ghp_R8nTq2...` above) (lock files, SBOMs, recorded demo data and result files excluded):
 26 files flagged, all reviewed by hand. None is a real credential:
 
 - ephemeral CI/test database passwords (`cgtest`, `pw`, `postgres`, `cg`) and the labelled local-only compose password
   `causalgate-dev-only`;
 - AWS's own documentation example key `AKIAIOSFODNN7EXAMPLE` used as detector test data;
 - synthetic tokens in datasets, scenario definitions, playground templates and tests (`ghp_Zk3...`, `ghp_ABCD...`,
-  `sk-proj-AbCd...`, the repetitive `sk_live_Q7fQ7f...` in heldout-v2, and Stripe's published documentation example
-  key with a `sk_live_` prefix in one playground template);
+  `ghp_R8nTq2...` in one playground template since 1.3.1, `sk-proj-AbCd...`, and the repetitive `sk_live_Q7fQ7f...`
+  in heldout-v2);
 - SHA-256 values in manifests, GovernBench fingerprint prefixes in tests, the pinned InjecAgent commit id, and the
   ROT13 alphabet in the decoder;
 - the Kubernetes `secretName:` references (names, not values) and a test password literal (`hunter2-very-secret`).
@@ -39,11 +39,13 @@ here is hand-edited.
 The scanner's Stripe plugin tried to verify the synthetic Stripe-format strings online; this environment's proxy
 refused those connections, so nothing was sent.
 
-**Publishing note.** GitHub push protection may flag the synthetic Stripe-format strings (10 in
-`evals/datasets/causalgate-heldout-v2.jsonl`, plus `src/causalgate/playground.py`, `src/causalgate/bench/heldout_v2.py`,
-`tests/test_detection_v13.py`, `examples/govbench_keyword_guard.py` and the static-demo snapshot of the playground
-templates). They are test data for the secret detector; the held-out file is frozen by a SHA-256 manifest and must not be
-edited. Mark them as test data / false positive when GitHub asks.
+**Publishing note.** Since 1.3.1 only one full Stripe-format string remains: the synthetic `sk_live_Q7fQ7f...` value,
+10 times in `evals/datasets/causalgate-heldout-v2.jsonl` (the other files contain only the `sk_live_` prefix inside
+detector code). The playground template that used Stripe's documentation example key now uses a GitHub-format synthetic
+token whose checksum is invalid, which GitHub's scanners do not report. If push protection blocks the held-out file,
+choose "It's used in tests": the file is test data for the secret detector and is frozen by a SHA-256 manifest, so it
+must not be edited. The scenario "Encoded payload smuggling" and its recorded snapshot contain AWS's documentation
+example key pair (`AKIAIOSFODNN7EXAMPLE` / `wJalrXUtnFEMI...`); answer the same way if it is flagged.
 
 No `.env`, private key, database or generated key file is tracked (`scripts/verify_release.py` refuses them).
 

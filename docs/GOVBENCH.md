@@ -123,6 +123,8 @@ the user's intent without a model. That gap is real and is the reason this track
 causalgate govbench run                                   # writes evals/results/govbench/latest/{leaderboard.json,LEADERBOARD.md,leaderboard.html}
 causalgate govbench run --plugin mypkg.guard:MyGuard      # add your own defence (repeatable)
 causalgate govbench run --no-ablations                    # faster
+python scripts/govbench_compare.py evals/results/govbench/latest/leaderboard.json <your-run>/leaderboard.json
+                                                          # does your re-run reproduce the published file? (timing excluded)
 causalgate govbench verify evals/results/govbench/latest/leaderboard.json --evals-dir evals
 ```
 
