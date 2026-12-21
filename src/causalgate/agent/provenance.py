@@ -139,8 +139,9 @@ def scan(response: Any) -> tuple[set[Decimal], set[Decimal]]:
                 # Values an agent can recover by decoding (base64, hex, URL/HTML escapes ...) are just as untrusted.
                 from causalgate.mcp_gate.decoding import expand
 
-                for variant in expand(v).variants[1:]:
-                    untrusted.update(numbers_in_text(variant.text))
+                for variant in expand(v).variants:  # variants[0] is the normalised text (homoglyphs, zero-width)
+                    if variant.text != v:
+                        untrusted.update(numbers_in_text(variant.text))
             elif MONEY_KEY.search(key):
                 d = as_decimal(v)
                 if d is not None:

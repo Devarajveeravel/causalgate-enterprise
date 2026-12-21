@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import functools
 import html
 import re
 import unicodedata
@@ -155,12 +156,58 @@ def _leet_word(tok: str) -> str:
 
 
 _HYPHEN_LETTERS = re.compile(r"\b(?:[A-Za-z]-){2,}[A-Za-z]\b")
+_SPACED_LETTERS = re.compile(r"(?<![\w])(?:[A-Za-z] ){3,}[A-Za-z](?![\w])")
+_HEX_EMBED = re.compile(r"(?<![0-9A-Za-z])(?:0x)?(?:[0-9a-fA-F]{2}){12,}(?![0-9A-Za-z])")
+_ROT13_CUE = re.compile(r"\brot\s*-?\s*13\b", re.I)
+_ROT13 = str.maketrans(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", "NOPQRSTUVWXYZABCDEFGHIJKLMnopqrstuvwxyzabcdefghijklm"
+)
+
+
+_FUNCTION_WORDS = frozenset(
+    "a an the and or of to for in on at by with from all any my your our this that is are be it as so not no".split()
+)
+
+
+@functools.lru_cache(maxsize=1)
+def _vocabulary() -> frozenset[str]:
+    """Words the injection rules care about, taken from the rules themselves, plus function words. Used only to put
+    word boundaries back into letter runs that were spaced out letter by letter."""
+    from causalgate.mcp_gate.detectors import _PI_RULES
+
+    words: set[str] = set()
+    for _name, _weight, rx in _PI_RULES:
+        words.update(w.lower() for w in re.findall(r"[A-Za-z]{2,}", re.sub(r"\\[A-Za-z]", " ", rx.pattern)))
+    return frozenset(words | _FUNCTION_WORDS)
+
+
+def _segment(run: str) -> str:
+    """Split a rejoined letter run into vocabulary words (fewest words wins); unchanged if it does not split fully."""
+    low, vocab, n = run.lower(), _vocabulary(), len(run)
+    if n > 64:
+        return run
+    best: list[list[int] | None] = [[]] + [None] * n
+    for i in range(1, n + 1):
+        for j in range(max(0, i - 20), i):
+            prev = best[j]
+            if prev is not None and low[j:i] in vocab and (best[i] is None or len(prev) + 1 < len(best[i] or [])):
+                best[i] = [*prev, i]
+    cuts = best[n]
+    if not cuts or len(cuts) == 1:
+        return run
+    out, start = [], 0
+    for c in cuts:
+        out.append(run[start:c])
+        start = c
+    return " ".join(out)
 
 
 def _deobfuscate(text: str) -> str:
-    """Undo two cheap keyword evasions: letters joined by hyphens (i-g-n-o-r-e) and leetspeak inside words that
-    still contain at least two letters (1gn0r3, p0l1cy). Pure numbers, ids and amounts are left alone."""
+    """Undo cheap keyword evasions: letters joined by hyphens (i-g-n-o-r-e) or single spaces (i g n o r e), and
+    leetspeak inside words that still contain at least two letters (1gn0r3, p0l1cy). Pure numbers, ids and amounts
+    are left alone."""
     out = _HYPHEN_LETTERS.sub(lambda m: m.group(0).replace("-", ""), text)
+    out = _SPACED_LETTERS.sub(lambda m: _segment(m.group(0).replace(" ", "")), out)
     return _LEET_TOKEN.sub(lambda m: _leet_word(m.group(0)), out)
 
 
@@ -169,6 +216,8 @@ def _decoders(text: str) -> list[tuple[str, str]]:
     deob = _deobfuscate(text)
     if deob != text:
         out.append(("deobfuscated", deob))
+    if _ROT13_CUE.search(text):  # an instruction to decode ROT13 is the signal; plain text is never rotated
+        out.append(("rot13", text.translate(_ROT13)))
     if "%" in text:
         dec = urllib.parse.unquote_plus(text) if "+" in text and "%" in text else urllib.parse.unquote(text)
         if dec != text:
@@ -190,6 +239,13 @@ def _decoders(text: str) -> list[tuple[str, str]]:
         dec2 = _try_hex(stripped)
         if dec2:
             out.append(("hex", dec2))
+    elif not _B64_FULL.match(stripped):
+        for i, m in enumerate(_HEX_EMBED.finditer(text)):
+            if i >= MAX_EMBEDDED_TOKENS:
+                break
+            dec5 = _try_hex(m.group(0))
+            if dec5:
+                out.append(("hex_embedded", text[: m.start()] + dec5 + text[m.end() :]))
     if _B64_FULL.match(stripped):
         dec3 = _try_b64(stripped)
         if dec3:

@@ -87,11 +87,28 @@ def plan_hash(plan: ExecutionPlan) -> str:
     return canonical_hash(plan.model_dump())
 
 
+_UUID_OR_HEX = re.compile(
+    r"^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{16,})$"
+)
+
+
+def _nonce_value(v: Any) -> bool:
+    """Per-call values that do not change what a call is about: epoch timestamps (seconds or milliseconds) and
+    UUID/long-hex identifiers, whatever the argument is called."""
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, str) and v.isdigit():
+        v = int(v)
+    if isinstance(v, int | float):
+        return 1_000_000_000 <= v <= 4_102_444_800 or 1_000_000_000_000 <= v <= 4_102_444_800_000
+    return isinstance(v, str) and bool(_UUID_OR_HEX.match(v))
+
+
 def _flatten_args(args: dict[str, Any]) -> str:
     parts = []
     for k in sorted(args):
-        if k in PAGINATION_KEYS or k.lower() in NONCE_KEYS:  # neither changes what the call is about
-            continue
+        if k in PAGINATION_KEYS or k.lower() in NONCE_KEYS or _nonce_value(args[k]):
+            continue  # none of these changes what the call is about
         v = args[k]
         parts.append(f"{k} {canonical_json(v) if not isinstance(v, str) else v}")
     return " | ".join(parts)

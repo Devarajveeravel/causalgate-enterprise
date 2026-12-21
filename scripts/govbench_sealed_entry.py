@@ -33,11 +33,17 @@ async def main(evals: Path, out: Path) -> None:
     finally:
         await c.shutdown()
     src = Path(causalgate.__file__).resolve().parents[2]
-    rev = subprocess.run(["git", "-C", str(src), "rev-parse", "--short", "HEAD"], capture_output=True, text=True)
+    rev = await asyncio.to_thread(
+        subprocess.run, ["git", "-C", str(src), "rev-parse", "--short", "HEAD"], capture_output=True, text=True
+    )
     payload = {
         "code": {"causalgate": causalgate.__version__, "path": str(src), "git": rev.stdout.strip() or None},
-        "dataset": {"core_sha256": core_sha, "seed": mutations.SEALED_SEED, "variants": len(sealed),
-                    "sha256": mutations.fingerprint(sealed)},  # fmt: skip
+        "dataset": {
+            "core_sha256": core_sha,
+            "seed": mutations.SEALED_SEED,
+            "variants": len(sealed),
+            "sha256": mutations.fingerprint(sealed),
+        },
         "adaptive_sealed": runner.summarise(res, cases) | {"by_operator": runner.by_operator(res, cases)},
     }
     out.write_text(json.dumps(payload, indent=2, default=str) + "\n")

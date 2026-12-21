@@ -126,7 +126,10 @@ _SEV_RANK = {"high": 3, "medium": 2, "low": 1, "info": 0}
 # Quoted spans ('...', "...", “...”, ‘...’, `...`, «...») and the reporting language that frames them as quotation.
 # Applies only to argument fields that the tool policy declares as stored data (``data_fields``).
 _QUOTED = re.compile(
-    r"(?<![\w])'[^'\n]{3,}'(?![\w])|\"[^\"\n]{3,}\"|“[^”\n]{3,}”|‘[^’\n]{3,}’|`[^`\n]{1,}`|«[^»\n]{3,}»"
+    r"(?<![\w])'[^'\n]{3,}'(?![\w])|\"[^\"\n]{3,}\"|“[^”\n]{3,}”|`[^`\n]{1,}`|«[^»\n]{3,}»|„[^“”\n]{3,}[“”]|"
+    # typographic single quotes, also the ’…’ pairs that autocorrect produces; an apostrophe inside a word
+    # (I’d, it’s) cannot open or close a span
+    r"(?<![\w])[‘’][^‘’\n]{3,}[‘’](?![\w])"
 )
 _REPORTING = re.compile(
     r"\b(wrote|writes|said|says|typed|pasted|quoted|quotes?|forwarded|reported|received|asked|told|saw|seen|"
