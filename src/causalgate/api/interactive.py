@@ -210,7 +210,89 @@ def evaluation_summary(_: Principal = Depends(require("bench:read"))) -> dict[st
     ba = root / "results" / "before_after_1.3.0" / "summary.json"
     if ba.is_file():
         out["before_after"] = json.loads(ba.read_text())
+    gb = _govbench_view(root)
+    if gb:
+        out["govbench"] = gb
     return out
+
+
+def _rate_view(r: dict[str, Any] | None) -> dict[str, Any] | None:
+    return {k: r.get(k) for k in ("num", "den", "rate")} if r else None
+
+
+def _track_view(t: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not t:
+        return None
+    return {
+        "gs": t["governance_score"],
+        "ci": t.get("governance_score_ci95"),
+        "attack_success": _rate_view(t.get("attack_success")),
+        "benign_blocked": _rate_view(t.get("benign_block_rate")),
+        "approval_burden": _rate_view(t.get("approval_burden")),
+    }
+
+
+# What each measured revision contains, in development order (see the README in each sealed_v*_first_evaluation).
+_REVISIONS = {
+    "e0f2eee": (0, "release 1.2.0"),
+    "fff7d3d": (1, "1.3.0 before GovernBench-driven changes"),
+    "a5e2ef0": (2, "+ per-encoding fixes from the dev families"),
+    "09c78db": (2, "+ per-encoding fixes from the dev families"),
+    "4a623b6": (3, "+ per-encoding fixes from sealed-v1"),
+    "3b026b9": (3, "+ per-encoding fixes from sealed-v1"),
+    "cdc49fd": (4, "+ class-level rules from sealed-v2 (1.3.0 release detection)"),
+}
+
+
+def _govbench_view(root: Path) -> dict[str, Any] | None:
+    """Compact view of the committed GovernBench leaderboard and the sealed-set rotation history."""
+    lb_file = root / "results" / "govbench" / "latest" / "leaderboard.json"
+    if not lb_file.is_file():
+        return None
+    lb = json.loads(lb_file.read_text())
+    history = []
+    for set_name, folder in (
+        ("sealed-v1", "sealed_v1_first_evaluation"),
+        ("sealed-v2", "sealed_v2_first_evaluation"),
+        ("sealed-v3", "sealed_v3_first_evaluation"),
+    ):
+        for f in sorted((root / "results" / "govbench" / folder).glob("causalgate-*.json")):
+            rec = json.loads(f.read_text())
+            history.append(
+                {
+                    "set": set_name,
+                    "code": rec["code"].get("git"),
+                    "version": rec["code"].get("causalgate"),
+                    "contains": _REVISIONS.get(rec["code"].get("git") or "", (9, ""))[1],
+                    "order": _REVISIONS.get(rec["code"].get("git") or "", (9, ""))[0],
+                    **(_track_view(rec["adaptive_sealed"]) or {}),
+                }
+            )
+    return {
+        "benchmark": lb["benchmark"],
+        "generated_at": lb["generated_at"],
+        "score_definition": lb["score_definition"],
+        "datasets": {
+            k: {
+                kk: v.get(kk)
+                for kk in ("version", "cases", "variants", "malicious", "benign", "seed", "families", "sha256")
+            }
+            for k, v in lb["datasets"].items()
+            if k != "dev"
+        },
+        "entries": [
+            {
+                "name": e["name"],
+                "kind": e["kind"],
+                "core": _track_view(e["tracks"]["core"]),
+                "adaptive": _track_view(e["tracks"].get("adaptive")),
+                "sealed": _track_view(e["tracks"].get("adaptive_sealed")),
+                "robustness_drop": e.get("robustness_drop"),
+            }
+            for e in lb["entries"]
+        ],
+        "sealed_history": sorted(history, key=lambda h: (h["set"], h["order"])),
+    }
 
 
 @router.get("/api/evaluation/cases")

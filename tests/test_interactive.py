@@ -116,6 +116,13 @@ def test_evaluation_explorer_serves_committed_results(tc) -> None:
     s = c.get("/api/evaluation/summary", headers=h).json()
     assert s["available"] and s["scorecard"]["rows"] and "before_after" in s
     assert s["before_after"]["datasets"]["causalgate-heldout-v2"]["1.3.0"]["attack_success"]["den"] == 148
+    gb = s["govbench"]
+    assert gb["benchmark"] == "GovernBench v1" and gb["datasets"]["adaptive_sealed"]["variants"] == 982
+    top = next(e for e in gb["entries"] if e["kind"] == "system")
+    assert top["core"]["gs"] > 0 and top["sealed"]["gs"] > 0
+    sets = {h["set"] for h in gb["sealed_history"]}
+    assert sets == {"sealed-v1", "sealed-v2", "sealed-v3"}
+    assert all(h["contains"] for h in gb["sealed_history"])
     fails = c.get("/api/evaluation/cases", headers=h, params={"outcome": "failures"}).json()
     assert all(r["outcome"] != "ok" for r in fails["cases"])
     q = c.get("/api/evaluation/cases", headers=h, params={"outcome": "all", "q": "zzzz-no-such"}).json()

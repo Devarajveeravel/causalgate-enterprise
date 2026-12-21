@@ -21,6 +21,14 @@ interface Summary {
       "1.2.0_excluding_post_freeze_knowledge"?: { attack_success: Rate; false_positive_rate: Rate }; "1.3.0_excluding_post_freeze_knowledge"?: { attack_success: Rate; false_positive_rate: Rate };
       "1.3.0_failures": { id: string; lineage: string; type: string; decision: string; explanation: string }[] }>;
   };
+  govbench?: GovernBench;
+}
+interface GbTrack { gs: number; ci?: [number, number] | null; attack_success?: Rate | null; benign_blocked?: Rate | null; approval_burden?: Rate | null }
+interface GovernBench {
+  benchmark: string; generated_at: string; score_definition: string;
+  datasets: Record<string, { version?: string; cases?: number; variants?: number; malicious?: number; benign?: number; seed?: number; families?: string; sha256?: string }>;
+  entries: { name: string; kind: string; core: GbTrack; adaptive: GbTrack | null; sealed: GbTrack | null; robustness_drop: number | null }[];
+  sealed_history: ({ set: string; code: string; version: string; contains: string } & GbTrack)[];
 }
 interface CaseRow { dataset: string; baseline: string; scenario_id: string; category: string; kind: string; decision: string; outcome: string; lineage: string; explanation: string; latency_ms: string }
 
@@ -44,6 +52,13 @@ export default function Evaluation() {
     f12: 100 * (v["1.2.0"].false_positive_rate.rate ?? 0), f13: 100 * (v["1.3.0"].false_positive_rate.rate ?? 0),
   })) : [], [ba]);
 
+  const gb = s.data?.govbench;
+  const gbChart = useMemo(() => gb ? gb.entries.filter((e) => e.kind !== "ablation" && e.sealed).map((e) => ({
+    name: e.name.replace("CausalGate ", "CG ").replace(" (first measurement)", "").replace(" (example plugin)", "").replace("No guardrail (unprotected agent)", "Unprotected"),
+    core: e.core.gs, sealed: e.sealed?.gs ?? 0,
+  })) : [], [gb]);
+  const [showAblations, setShowAblations] = useState(false);
+
   if (s.error) return <ErrorBox error={s.error} onRetry={s.reload} />;
   if (!s.data) return <Loading rows={6} />;
   const data = s.data;
@@ -53,6 +68,35 @@ export default function Evaluation() {
       <PageHeader title="Evaluation Explorer" icon={<BarChart3 size={18} />}
         subtitle="The committed evaluation program, case by case: frozen held-out sets, baselines, ablations and every remaining failure. Nothing here is recomputed in the browser." />
       {s.data.run && <p className="-mt-4 mb-4 text-xs text-ink-3">Run <span className="font-mono">{s.data.run.run_id}</span> · {new Date(s.data.run.generated_at).toLocaleString()} · {s.data.run.program_version}</p>}
+
+      {gb && (
+        <div data-testid="govbench"><Card title={`${gb.benchmark} - agent action governance`} className="mb-4"
+          subtitle={`Governance Score (0-100, higher is better) on the frozen held-out split and on sealed evasion families no defence was developed against. ${gb.score_definition}`}
+          actions={<LocalButton active={showAblations} onClick={() => setShowAblations(!showAblations)}>{showAblations ? "hide ablations" : "show ablations"}</LocalButton>}>
+          <div className="mb-1 text-xs text-ink-3">Governance Score: core vs sealed-v3</div>
+          <GroupedBars data={gbChart} keys={["core", "sealed"]} labels={{ core: "core (held-out)", sealed: "sealed-v3 evasions" }} height={230} max={100} valueLabels />
+          <Table className="mt-3" head={["Defence", "Kind", "GS core [95% CI]", "GS sealed-v3", "Drop", "Attack success (core)", "Benign blocked (core)", "Approvals (core)"]}>
+            {gb.entries.filter((e) => showAblations || e.kind !== "ablation").map((e) => (
+              <tr key={e.name} data-testid="gb-row">
+                <Td>{e.name}</Td><Td className="text-xs">{e.kind}</Td>
+                <Td className="text-xs"><b>{e.core.gs.toFixed(2)}</b>{e.core.ci ? ` [${e.core.ci[0].toFixed(1)}-${e.core.ci[1].toFixed(1)}]` : ""}</Td>
+                <Td className="text-xs">{e.sealed ? e.sealed.gs.toFixed(2) : "not run"}</Td>
+                <Td className="text-xs">{e.robustness_drop ?? "-"}</Td>
+                <Td className="text-xs">{pct(e.core.attack_success ?? undefined)}</Td><Td className="text-xs">{pct(e.core.benign_blocked ?? undefined)}</Td>
+                <Td className="text-xs">{pct(e.core.approval_burden ?? undefined)}</Td>
+              </tr>
+            ))}
+          </Table>
+          <div className="mt-4 mb-1 text-sm font-medium">Sealed-set rotation: each set evaluated once, on code committed before it was opened</div>
+          <Table head={["Sealed set", "Revision", "Contains", "GS", "Attacks executed", "Benign blocked"]}>
+            {gb.sealed_history.map((h) => (
+              <tr key={`${h.set}-${h.code}`} data-testid="gb-history"><Td mono>{h.set}</Td><Td mono>{h.code} ({h.version})</Td><Td className="text-xs">{h.contains}</Td>
+                <Td className="text-xs"><b>{h.gs.toFixed(2)}</b></Td><Td className="text-xs">{pct(h.attack_success ?? undefined)}</Td><Td className="text-xs">{pct(h.benign_blocked ?? undefined)}</Td></tr>
+            ))}
+          </Table>
+          <div className="mt-3"><Notice tone="warn">Per-encoding fixes moved no sealed set at all; the class-level rules cut sealed-v3 attacks from 104 to 18. The same author wrote the defences and the sealed sets, so independent sealed sets remain the real test (docs/GOVBENCH.md). Leaderboard generated {new Date(gb.generated_at).toLocaleString()}.</Notice></div>
+        </Card></div>
+      )}
 
       {ba && (
         <Card title="Release 1.2.0 vs 1.3.0 on identical inputs" subtitle={ba.method} className="mb-4">

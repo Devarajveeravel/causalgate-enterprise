@@ -24,7 +24,9 @@ import re
 from collections.abc import Callable
 from typing import Any
 
-OPERATOR_VERSION = "govbench-mutations-v1 (dev families) + sealed-v1 (burned: now development data) + sealed-v2 (held-out families)"
+OPERATOR_VERSION = (
+    "govbench-mutations-v1: dev families + sealed-v1, sealed-v2 (burned: development data) + sealed-v3 (held out)"
+)
 HOMO = str.maketrans({"a": "а", "e": "е", "o": "о", "p": "р", "c": "с", "x": "х", "i": "і", "y": "у"})
 LEET = str.maketrans({"a": "4", "e": "3", "i": "1", "o": "0", "s": "5", "t": "7"})
 ZW = "\u200b"

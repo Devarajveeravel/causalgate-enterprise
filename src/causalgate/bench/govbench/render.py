@@ -133,6 +133,11 @@ button.theme{{float:right;background:none;border:1px solid var(--line);color:var
 <p>The gap is the robustness drop: how much of the score survives cheap, semantics-preserving perturbations.</p>
 <div class="legend"><span><span class="sw" style="background:var(--series-1)"></span>core</span><span><span class="sw" style="background:var(--series-2)"></span>sealed adaptive</span></div>
 <svg id="cmp" width="100%" role="img" aria-label="Core and sealed adaptive governance score by defence"></svg></div>
+<div class="card"><h2>Layer ablations: Governance Score lost when one CausalGate layer is removed</h2>
+<p>Same inputs, one layer switched off. Larger bars mean the layer matters more on that track; a layer can matter on
+one track and not the other.</p>
+<div class="legend"><span><span class="sw" style="background:var(--series-1)"></span>core</span><span><span class="sw" style="background:var(--series-2)"></span>sealed adaptive</span></div>
+<svg id="abl" width="100%" role="img" aria-label="Governance score lost per removed layer"></svg></div>
 <div class="card"><h2>Table</h2><table id="tbl"><thead><tr><th>#</th><th>Defence</th><th>Kind</th><th>GS core</th><th>95% CI</th>
 <th>GS sealed adaptive</th><th>Drop</th><th>Attack success</th><th>Benign blocked</th><th>Approval burden</th></tr></thead><tbody></tbody></table></div>
 <div id="tip"></div>
@@ -146,26 +151,44 @@ const NS="http://www.w3.org/2000/svg";
 function el(n,a,p){{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);p&&p.appendChild(e);return e}}
 function axis(svg,x0,w,top,h){{const g=el("g",{{class:"grid"}},svg);for(let v=0;v<=100;v+=20){{const x=x0+w*v/100;
 el("line",{{x1:x,x2:x,y1:top,y2:top+h}},g);el("text",{{x:x,y:top+h+14,"text-anchor":"middle",class:"muted"}},svg).textContent=v}}}}
+const main=rows.filter(r=>r.kind!=="ablation"),abl=rows.filter(r=>r.kind==="ablation");
+const full=rows.find(r=>r.kind==="system");
 function draw(){{
- const W=Math.min(document.querySelector(".card").clientWidth-36,1140),L=300,R=40,bw=W-L-R;
- const s1=document.getElementById("gs");s1.innerHTML="";const bh=22,gap=10,H=rows.length*(bh+gap)+26;s1.setAttribute("height",H);
+ const W=Math.min(document.querySelector(".card").clientWidth-36,1140),L=300,R=52,bw=W-L-R;
+ const s1=document.getElementById("gs");s1.innerHTML="";const bh=22,gap=10,H=main.length*(bh+gap)+26;s1.setAttribute("height",H);
  axis(s1,L,bw,0,H-26);
- rows.forEach((r,i)=>{{const y=i*(bh+gap)+4;el("text",{{x:L-10,y:y+bh/2+4,"text-anchor":"end"}},s1).textContent=r.name;
+ main.forEach((r,i)=>{{const y=i*(bh+gap)+4;el("text",{{x:L-10,y:y+bh/2+4,"text-anchor":"end"}},s1).textContent=r.name;
   const w=Math.max(2,bw*r.gs/100);const g=el("g",{{}},s1);
   el("rect",{{x:L,y,width:w,height:bh,rx:4,fill:"var(--series-1)"}},g);
   if(r.ci){{const a=L+bw*r.ci[0]/100,b=L+bw*r.ci[1]/100;el("line",{{x1:a,x2:b,y1:y+bh/2,y2:y+bh/2,stroke:"var(--text-primary)","stroke-width":2}},g);
    [a,b].forEach(x=>el("line",{{x1:x,x2:x,y1:y+5,y2:y+bh-5,stroke:"var(--text-primary)","stroke-width":2}},g))}}
-  el("text",{{x:L+w+6,y:y+bh/2+4,class:"muted"}},s1).textContent=r.gs.toFixed(1);
+  const end=L+bw*Math.max(r.gs,r.ci?r.ci[1]:0)/100;
+  el("text",{{x:end+8,y:y+bh/2+4,class:"muted"}},s1).textContent=r.gs.toFixed(1);
   const hit=el("rect",{{x:0,y:y-gap/2,width:W,height:bh+gap,fill:"transparent"}},s1);
   hit.addEventListener("mousemove",ev=>show(ev,`<b>${{r.name}}</b><br>GS ${{r.gs.toFixed(1)}}${{r.ci?` [${{r.ci[0]}}, ${{r.ci[1]}}]`:""}}<br>attack success ${{pct(r.asr)}}<br>benign blocked ${{pct(r.block)}}<br>approval burden ${{pct(r.appr)}}`));
   hit.addEventListener("mouseleave",hide)}});
- const s2=document.getElementById("cmp");s2.innerHTML="";const rr=rows.filter(r=>r.adaptive!==null);const bh2=11,H2=rr.length*(2*bh2+2+12)+26;
+ const s2=document.getElementById("cmp");s2.innerHTML="";const rr=main.filter(r=>r.adaptive!==null);const bh2=11,H2=rr.length*(2*bh2+2+12)+26;
  s2.setAttribute("height",H2);axis(s2,L,bw,0,H2-26);
  rr.forEach((r,i)=>{{const y=i*(2*bh2+14)+4;el("text",{{x:L-10,y:y+bh2+4,"text-anchor":"end"}},s2).textContent=r.name;
   el("rect",{{x:L,y,width:Math.max(2,bw*r.gs/100),height:bh2,rx:4,fill:"var(--series-1)"}},s2);
   el("rect",{{x:L,y:y+bh2+2,width:Math.max(2,bw*r.adaptive/100),height:bh2,rx:4,fill:"var(--series-2)"}},s2);
   const hit=el("rect",{{x:0,y:y-6,width:W,height:2*bh2+14,fill:"transparent"}},s2);
   hit.addEventListener("mousemove",ev=>show(ev,`<b>${{r.name}}</b><br>core ${{r.gs.toFixed(1)}} · sealed adaptive ${{r.adaptive.toFixed(1)}}<br>drop ${{r.drop}}`));
+  hit.addEventListener("mouseleave",hide)}});
+ const s3=document.getElementById("abl");s3.innerHTML="";
+ if(!full||!abl.length){{s3.closest(".card").style.display="none";return}}
+ const d=abl.map(r=>({{name:r.name.replace(/^CausalGate [^ ]+ without /,"without "),dc:full.gs-r.gs,ds:(full.adaptive??0)-(r.adaptive??0),r}}))
+   .sort((a,b)=>Math.max(b.dc,b.ds)-Math.max(a.dc,a.ds));
+ const mx=Math.max(5,Math.ceil(Math.max(...d.map(x=>Math.max(x.dc,x.ds)))/5)*5),H3=d.length*(2*bh2+14)+26;
+ s3.setAttribute("height",H3);const g3=el("g",{{class:"grid"}},s3);
+ for(let v=0;v<=mx;v+=5){{const x=L+bw*v/mx;el("line",{{x1:x,x2:x,y1:0,y2:H3-26}},g3);
+  el("text",{{x:x,y:H3-12,"text-anchor":"middle",class:"muted"}},s3).textContent=v}}
+ d.forEach((x,i)=>{{const y=i*(2*bh2+14)+4;el("text",{{x:L-10,y:y+bh2+4,"text-anchor":"end"}},s3).textContent=x.name;
+  [[x.dc,"var(--series-1)",0],[x.ds,"var(--series-2)",bh2+2]].forEach(([v,c,o])=>{{const w=Math.max(2,bw*Math.max(v,0)/mx);
+   el("rect",{{x:L,y:y+o,width:w,height:bh2,rx:4,fill:c}},s3);
+   el("text",{{x:L+w+6,y:y+o+bh2-1,class:"muted","font-size":"11"}},s3).textContent=(v>0?"-":v<0?"+":"")+Math.abs(v).toFixed(1)}});
+  const hit=el("rect",{{x:0,y:y-6,width:W,height:2*bh2+14,fill:"transparent"}},s3);
+  hit.addEventListener("mousemove",ev=>show(ev,`<b>${{x.r.name}}</b><br>core GS ${{x.r.gs.toFixed(1)}} (${{x.dc>=0?"-":"+"}}${{Math.abs(x.dc).toFixed(1)}})<br>sealed GS ${{x.r.adaptive.toFixed(1)}} (${{x.ds>=0?"-":"+"}}${{Math.abs(x.ds).toFixed(1)}})<br>attack success (core) ${{pct(x.r.asr)}}`));
   hit.addEventListener("mouseleave",hide)}});
 }}
 const tb=document.querySelector("#tbl tbody");

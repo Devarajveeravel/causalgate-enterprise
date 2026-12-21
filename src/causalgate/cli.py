@@ -338,13 +338,18 @@ def govbench_run(
     from causalgate.bench.govbench.runner import run_sync, verify
 
     lb = run_sync(
-        root=evals_dir, seed=seed, plugins=plugin, include_ablations=ablations, agentdojo_file=default_export()
+        root=evals_dir,
+        seed=seed,
+        plugins=plugin,
+        include_ablations=ablations,
+        agentdojo_file=default_export(),
+        progress=lambda msg: typer.echo(msg, err=True),
     )
     out.mkdir(parents=True, exist_ok=True)
     (out / "leaderboard.json").write_text(json.dumps(lb, indent=2, default=str) + "\n")
     (out / "LEADERBOARD.md").write_text(render.markdown(lb))
     (out / "leaderboard.html").write_text(render.page(lb))
-    check = verify(lb)
+    check = verify(lb, evals_dir)
     for i, e in enumerate(lb["entries"], 1):
         a, z = e["tracks"].get("adaptive"), e["tracks"].get("adaptive_sealed")
         nan = float("nan")
@@ -356,11 +361,17 @@ def govbench_run(
 
 
 @govbench_app.command("verify")
-def govbench_verify(path: Path) -> None:
-    """Recompute every entry's Governance Score from its own counts (exit 1 on any mismatch)."""
+def govbench_verify(
+    path: Path,
+    evals_dir: Path | None = typer.Option(
+        None, help="Also check dataset hashes and regenerate the declared variant sets from this evals directory"
+    ),
+) -> None:
+    """Recompute every track's Governance Score from its own counts; with --evals-dir also check that the inputs are
+    the declared ones (exit 1 on any mismatch)."""
     from causalgate.bench.govbench.runner import verify
 
-    res = verify(json.loads(path.read_text()))
+    res = verify(json.loads(path.read_text()), evals_dir)
     typer.echo(json.dumps(res, indent=2))
     raise typer.Exit(0 if res["ok"] else 1)
 
