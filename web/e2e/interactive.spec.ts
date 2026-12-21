@@ -73,7 +73,14 @@ test("Evaluation Explorer shows the frozen held-out comparison and per-case fail
   await expect.poll(async () => page.getByTestId("gb-row").count()).toBeGreaterThan(rows);
   await page.getByRole("button", { name: "hide ablations" }).click();
   await shot(page, "evaluation-explorer");
-  if (SHOTS) await page.getByTestId("govbench").screenshot({ path: path.join(SHOTS, "governbench-leaderboard.png") });
+  if (SHOTS) {
+    // a tall viewport and a non-sticky header, so the whole card is captured without overlap; no hover tooltip
+    await page.setViewportSize({ width: 1600, height: 2000 });
+    await page.addStyleTag({ content: "header.sticky{position:static!important}" });
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(400);
+    await page.getByTestId("govbench").screenshot({ path: path.join(SHOTS, "governbench-leaderboard.png") });
+  }
   await page.getByTestId("ev-search").fill("no-such-case-xyz");
   await expect(page.getByTestId("ev-total")).toContainText("0 matching");
 });

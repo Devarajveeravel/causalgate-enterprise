@@ -198,6 +198,11 @@ def main() -> None:
             "/api/environment",
             "/api/benchmark-runs",
             f"/api/benchmark-runs/{br['id']}",
+            # read-only views of the committed evaluation results (Evaluation Explorer, incl. GovernBench) and the
+            # Policy Playground template list; the query string matches what the page requests first
+            "/api/evaluation/summary",
+            "/api/evaluation/cases?baseline=causalgate&outcome=failures&limit=300",
+            "/api/playground/templates",
         ]
         for card in c.get("/api/scenarios", headers=h).json()["scenarios"]:
             paths.append(f"/api/scenarios/{card['scenario_id']}")

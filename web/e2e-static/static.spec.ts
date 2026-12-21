@@ -7,7 +7,7 @@ function watch(page: Page) {
   return errors;
 }
 
-const PAGES = ["/", "/scenarios", "/gateway", "/mcp", "/agents", "/attack-lab", "/knowledge", "/replay", "/governance", "/benchmarks", "/resolveops", "/settings"];
+const PAGES = ["/", "/scenarios", "/gateway", "/mcp", "/agents", "/attack-lab", "/knowledge", "/replay", "/governance", "/benchmarks", "/resolveops", "/settings", "/evaluation"];
 
 test("every page renders from recorded snapshots without errors (deep links included)", async ({ page }) => {
   const errors = watch(page);
@@ -42,5 +42,14 @@ test("benchmark scenario detail and interview mode work read-only", async ({ pag
   await expect(page.getByTestId("comparison")).toBeVisible();
   await page.getByTestId("iv-next").click();
   await expect(page.getByTestId("iv-title")).toHaveText("Prompt injection hijacks the agent");
+  expect(errors).toEqual([]);
+});
+
+test("Evaluation Explorer shows the committed GovernBench leaderboard read-only", async ({ page }) => {
+  const errors = watch(page);
+  await page.goto("/evaluation");
+  await expect(page.getByTestId("govbench")).toContainText("GovernBench v1");
+  await expect(page.getByTestId("gb-history")).toHaveCount(8);
+  await expect(page.getByTestId("ba-causalgate-heldout-v2")).toContainText("0/148");
   expect(errors).toEqual([]);
 });

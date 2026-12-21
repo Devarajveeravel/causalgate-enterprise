@@ -16,7 +16,7 @@ export function GroupedBars({ data, keys, labels, height = 260, unit = "", color
 }) {
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <BarChart data={data} margin={{ top: 8, right: 8, left: -12, bottom: 0 }} barGap={2} barCategoryGap="22%">
+      <BarChart data={data} margin={{ top: valueLabels ? 18 : 8, right: 8, left: -12, bottom: 0 }} barGap={2} barCategoryGap="22%">
         <CartesianGrid vertical={false} strokeDasharray="0" />
         <XAxis dataKey="name" tickLine={false} axisLine={{ stroke: "#2b3a5e" }} interval={0} />
         <YAxis tickLine={false} axisLine={false} unit={unit} domain={[0, max ?? "auto"]} />
