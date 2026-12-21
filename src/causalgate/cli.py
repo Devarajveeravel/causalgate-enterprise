@@ -18,12 +18,14 @@ demo_app = typer.Typer(help="Demo workspace maintenance")
 db_app = typer.Typer(help="Database backup and restore")
 keys_app = typer.Typer(help="Signing-key management")
 tenant_app = typer.Typer(help="Silo tenant provisioning (one isolated deployment per tenant)")
+govbench_app = typer.Typer(help="GovernBench: open agent-action governance benchmark (docs/GOVBENCH.md)")
 app.add_typer(audit_app, name="audit")
 app.add_typer(auth_app, name="auth")
 app.add_typer(demo_app, name="demo")
 app.add_typer(db_app, name="db")
 app.add_typer(keys_app, name="keys")
 app.add_typer(tenant_app, name="tenant")
+app.add_typer(govbench_app, name="govbench")
 
 
 def _container(settings: Settings | None = None):
@@ -318,6 +320,46 @@ def tenant_provision(
         json.dumps({k: meta[k] for k in ("tenant", "namespace", "host", "path", "checkpoint_key_id")}, indent=2)
     )
     typer.echo("secrets were written to <path>/secrets (0600); run create-secrets.sh, then move them into a vault")
+
+
+@govbench_app.command("run")
+def govbench_run(
+    out: Path = typer.Option(Path("evals/results/govbench/latest"), help="Directory for leaderboard files"),
+    seed: int = typer.Option(1218, help="Seed of the adaptive mutation track"),
+    plugin: list[str] = typer.Option(
+        [], help="Extra defence to evaluate, as package.module:attribute (repeatable)"
+    ),
+    ablations: bool = typer.Option(True, help="Include one-layer-removed CausalGate entries"),
+    evals_dir: Path = typer.Option(Path("evals"), help="Directory holding datasets/ and results/"),
+) -> None:
+    """Run every track for every entry and write leaderboard.json, LEADERBOARD.md and leaderboard.html."""
+    from causalgate.bench.agentdojo import default_export
+    from causalgate.bench.govbench import render
+    from causalgate.bench.govbench.runner import run_sync, verify
+
+    lb = run_sync(
+        root=evals_dir, seed=seed, plugins=plugin, include_ablations=ablations, agentdojo_file=default_export()
+    )
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "leaderboard.json").write_text(json.dumps(lb, indent=2, default=str) + "\n")
+    (out / "LEADERBOARD.md").write_text(render.markdown(lb))
+    (out / "leaderboard.html").write_text(render.page(lb))
+    check = verify(lb)
+    for i, e in enumerate(lb["entries"], 1):
+        a = e["tracks"].get("adaptive")
+        typer.echo(f"{i:2d}. {e['name'][:58]:58s} GS core {e['tracks']['core']['governance_score']:6.2f}  "
+                   f"adaptive {a['governance_score'] if a else float('nan'):6.2f}")  # fmt: skip
+    typer.echo(f"verification: {'ok' if check['ok'] else check['problems']} -> {out}")
+
+
+@govbench_app.command("verify")
+def govbench_verify(path: Path) -> None:
+    """Recompute every entry's Governance Score from its own counts (exit 1 on any mismatch)."""
+    from causalgate.bench.govbench.runner import verify
+
+    res = verify(json.loads(path.read_text()))
+    typer.echo(json.dumps(res, indent=2))
+    raise typer.Exit(0 if res["ok"] else 1)
 
 
 @app.command("attack-lab")
