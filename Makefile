@@ -62,7 +62,7 @@ test-e2e-all:                             ## every browser suite (backend, stati
 	  && npx playwright test -c playwright.static.config.ts
 
 test-deploy:                              ## real nginx edge test + container profile checks (needs nginx, docker)
-	bash scripts/test_nginx_proxy.sh && bash scripts/test_container_profiles.sh causalgate-enterprise:1.2.0
+	bash scripts/test_nginx_proxy.sh && bash scripts/test_container_profiles.sh causalgate-enterprise:1.3.0
 
 verify-release:                           ## check a release archive: make verify-release ZIP=dist/<name>.zip
 	$(PY) scripts/verify_release.py $(ZIP)
@@ -71,12 +71,12 @@ static-demo:                              ## record snapshots and build the read
 	$(PY) scripts/export_static_demo.py && cd web && npm run build:static
 
 docker:
-	docker build -t causalgate-enterprise:1.2.0 .
+	docker build -t causalgate-enterprise:1.3.0 .
 
 docker-local-base:                        ## build with substitute base images (no Docker Hub; see docs/DEPLOYMENT.md)
 	bash scripts/build_local_base_images.sh && docker build --network host \
 	  --build-arg NODE_IMAGE=cg-local/node:22-noble --build-arg PYTHON_IMAGE=cg-local/ubuntu-python:3.12-noble \
-	  $${BUILD_CA:+--secret id=build_ca,src=$$BUILD_CA} -t causalgate-enterprise:1.2.0 .
+	  $${BUILD_CA:+--secret id=build_ca,src=$$BUILD_CA} -t causalgate-enterprise:1.3.0 .
 
 compose:
 	docker compose up --build

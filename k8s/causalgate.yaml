@@ -71,7 +71,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: causalgate
-          image: ghcr.io/your-org/causalgate-enterprise:1.2.0
+          image: ghcr.io/your-org/causalgate-enterprise:1.3.0
           imagePullPolicy: IfNotPresent
           ports: [{ containerPort: 8000, name: http }]
           envFrom: [{ configMapRef: { name: causalgate-config } }]

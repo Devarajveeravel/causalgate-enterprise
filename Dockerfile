@@ -25,7 +25,7 @@ COPY src ./src
 RUN --mount=type=secret,id=build_ca,required=false \
     if [ -s /run/secrets/build_ca ]; then export PIP_CERT=/run/secrets/build_ca; fi; \
     python -m venv /opt/venv && /opt/venv/bin/pip install --upgrade pip==25.3 \
-    && /opt/venv/bin/pip install -c requirements.lock ".[redis,postgres]"
+    && /opt/venv/bin/pip install -c requirements.lock ".[redis,postgres,otel]"
 
 # ---- stage 3: runtime ---------------------------------------------------------------------------------------
 FROM ${PYTHON_IMAGE} AS runtime
