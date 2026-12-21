@@ -89,6 +89,35 @@ REQUIRED = [
     "evals/results/load_test/trials_latest.json",
     "web/e2e-crossorigin/crossorigin.spec.ts",
     "web/e2e-publicdemo/public-demo.spec.ts",
+    # 1.3.0 deliverables
+    "docs/GOVBENCH.md",
+    "docs/reports/RELEASE_1.3.0_REPORT.md",
+    "docs/reports/assurance/README.md",
+    "docs/reports/assurance/bandit.json",
+    "docs/reports/assurance/schemathesis.txt",
+    "docs/reports/supply-chain/image-os-packages.tsv",
+    "evals/datasets/causalgate-heldout-v2.jsonl",
+    "evals/datasets/causalgate-heldout-v2.manifest.json",
+    "evals/results/before_after_1.3.0/summary.json",
+    "evals/results/before_after_1.3.0/cases.csv",
+    "evals/results/govbench/latest/leaderboard.json",
+    "evals/results/govbench/latest/LEADERBOARD.md",
+    "evals/results/govbench/latest/leaderboard.html",
+    "evals/results/govbench/first_measurement_1.3.0-pre/leaderboard.json",
+    "evals/results/govbench/sealed_v1_first_evaluation/README.md",
+    "evals/results/govbench/sealed_v2_first_evaluation/README.md",
+    "evals/results/govbench/sealed_v3_first_evaluation/README.md",
+    "evals/results/govbench/sealed_v3_first_evaluation/variants.meta.json",
+    "evals/results/ragas/latest.json",
+    "src/causalgate/bench/govbench/runner.py",
+    "src/causalgate/db/migrations/versions/0004_sessions_oidc_controls.py",
+    "examples/govbench_keyword_guard.py",
+    "scripts/govbench_sealed_entry.py",
+    "scripts/score_release.py",
+    "scripts/build_before_after.py",
+    "deploy/nginx/causalgate-distributed.conf",
+    "web/e2e/interactive.spec.ts",
+    "tests/test_govbench.py",
 ]
 FORBIDDEN_PARTS = {".venv", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "dist"}
 FORBIDDEN_SUFFIXES = {".pyc", ".db", ".db-wal", ".db-shm", ".key", ".pem", ".sqlite"}
@@ -147,8 +176,13 @@ def provenance(blobs: dict[str, bytes], version: str) -> dict[str, object]:
         "pyproject_sha256": h("pyproject.toml"),
         "datasets_sha256": {
             f: h(f)
-            for f in ("evals/datasets/causalgate-eval-v1.jsonl", "evals/datasets/causalgate-heldout-v1.jsonl")
+            for f in (
+                "evals/datasets/causalgate-eval-v1.jsonl",
+                "evals/datasets/causalgate-heldout-v1.jsonl",
+                "evals/datasets/causalgate-heldout-v2.jsonl",
+            )
         },
+        "govbench_leaderboard_sha256": h("evals/results/govbench/latest/leaderboard.json"),
         "evaluation_program_run_id": program.get("run_id"),
         "docker_image_id": image,
         "docker_image_note": "local build of this commit with substitute base images (Docker Hub unavailable); "

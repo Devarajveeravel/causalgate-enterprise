@@ -1,4 +1,4 @@
-# Deployment guide (v1.2.0)
+# Deployment guide (v1.3.0)
 
 Read LIMITATIONS.md first. Use DEPLOYMENT_CHECKLIST.md to sign off a deployment. Every command below was run while
 preparing this release unless it is marked **not executed here**.
@@ -64,7 +64,7 @@ Settings that matter per profile:
 | `CG_METRICS_TOKEN` | - | set if you scrape `/metrics` | set if you scrape `/metrics` |
 | `CG_LIVE_SCENARIOS_ENABLED` | - | `false` | `false` unless operators need read-only live scenarios |
 | `CG_DATABASE_URL` | - | unset (SQLite on a volume) | PostgreSQL recommended |
-| `CG_SESSION_TTL_MINUTES` | - | default | short (e.g. 60): tokens cannot be revoked individually |
+| `CG_SESSION_TTL_MINUTES` | - | default | short (e.g. 60); individual sessions can be revoked (section 12) |
 
 **Secret validation.** In `production` and `staging` the process refuses to start without the three keys, and refuses
 symmetric keys that are shorter than 32 bytes, placeholders (`change-me`, `secret`, ...), low-variety, or identical

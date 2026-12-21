@@ -1,30 +1,47 @@
 # Security report
 
-**Scope:** CausalGate Enterprise **v1.2.0** (final 360-degree audit and remediation release; commit and ZIP hash in
-`RELEASE_MANIFEST.json` and the `.sha256` file). Covers the five planes, the Demo/Live environments, the scenario engine,
-the public-demo profile, the HTTP API, the MCP gateway, the dashboard and the deployment artefacts.
+**Scope:** CausalGate Enterprise **v1.3.0** (commit and ZIP hash in `RELEASE_MANIFEST.json` and the `.sha256` file).
+Covers the five planes, the Demo/Live environments, the scenario engine, the public-demo profile, the HTTP API, the MCP
+gateway, the dashboard, the deployment artefacts, and the 1.3.0 additions: sessions and revocation, OIDC/MFA,
+distributed control, audit anchoring, PKCS#11 signing, tenant provisioning, telemetry and the detection changes.
 
-**Method:** threat model (THREAT_MODEL.md), reproduction of every audit finding against the exact v1.1.0 source before
-editing, regression tests written to fail on the unfixed code, 51 Attack Lab scenarios, the five-tier evaluation program
-(`evals/results/program/latest/`), container, reverse-proxy, cross-origin and public-demo browser tests, dependency audits
-and a secret scan. This is a **self-assessment by the author**, not an independent penetration test or certification.
+**Method:** threat model (THREAT_MODEL.md); a held-out set frozen before the detection work (heldout-v2) and GovernBench
+sealed sets under a rotation protocol; regression tests written to fail without their fix; 51 Attack Lab scenarios; the
+five-tier evaluation program; Bandit SAST; Schemathesis API fuzzing; container, reverse-proxy, cross-origin and
+public-demo browser tests; dependency audits and a secret scan. This is a **self-assessment by the author**, not an
+independent penetration test or certification.
 
-## 1. Results
+## 1. Results (v1.3.0)
 
 | Evidence | Result |
 |---|---|
 | Attack Lab (15 categories, 51 scenarios) | 51/51 passed: 39/39 malicious stopped, 0/12 benign blocked |
-| Regression set eval-v1 (105 malicious / 95 benign) | CausalGate attack success 0/105 (95% CI 0.0-3.5%); false positives **6/95 = 6.3%** (unchanged, kept visible) |
-| Frozen held-out set heldout-v1 (134 / 156) | Critical bypasses **0/58** (one-sided 95% upper bound 5.0%); containment **118/134 = 88.1%**; false positives 4/156 = 2.6%; semantic-loop recall **13/25 = 52%** |
-| RAG ACL property suite | **0 leaks in 10,000** random principal/query combinations over 120 generated documents (upper bound 0.03%); ACL predicate verified inside the ranking SQL on SQLite and PostgreSQL |
-| MCP drift mutation suite | 64/64 mutations (16 classes x 4 tools) blocked before execution; 1/16 false drift on an equivalent definition (reordered `required`) |
-| Audit tamper suite | 140/140 in-model tamper trials detected; 3 classes **not detectable by design** (see §3) |
-| InjecAgent (external, adapted) | Scanner flagged **0/1054** plain attacker instructions (base) and 1054/1054 with the "ignore previous instructions" prefix; 0/340 benign false positives |
-| Environment / public-demo / topology tests | P0.1-P0.5 and P1.2 regression tests pass on SQLite and on PostgreSQL+Redis |
-| Container profiles | 23/23 checks (no-keys refusal, weak-secret refusal, demo-only with `--network none`, public demo, private operator, second-replica refusal) |
-| Reverse proxy (real nginx 1.24) | 20/20 checks (TLS, exact Host/SNI, hidden operational paths, 1 MiB body limit, per-route rate limits, SSE) |
-| `pip-audit` / `npm audit` | 0 known vulnerabilities (139 Python packages; all npm packages) |
-| Secret scan (`detect-secrets`) | 16 files flagged, all reviewed: test fixtures, documentation examples, dev-only labelled values; no real secret |
+| Held-out heldout-v2 (148 malicious / 125 benign, frozen before the changes) | attack success **0/148** (1.2.0: 32/148); critical bypasses **0/46** (one-sided 95% upper bound 6.3%); false positives **3/125** (1.2.0: 16/125); loop recall 28/28 |
+| GovernBench sealed-v3 (982 evasion variants, committed before the rules they measure) | GS 94.51; **18/743** attack variants executed (Braille/Morse notes, counter-padded loops); 20/239 benign blocked |
+| Development sets (eval-v1, heldout-v1) | 0/105 and 0/134 attacks; FP 0/95 and 0/156 |
+| RAG ACL property suite | **0 leaks in 10,000** random combinations; ACL inside the ranking SQL |
+| MCP drift mutation suite | 64/64 blocked before execution; **0/16** false drift (fingerprint v2; 1.2.0 had 1/16) |
+| Audit tamper suite | 220/220 in-model trials detected, incl. anchored truncation, deletion, rewrite and key swap; 5 classes not detectable by design (§3) |
+| OIDC | code + PKCE, nonce, iss/aud/azp/exp checks; refused: wrong issuer, wrong audience, expired, `alg=none`, HS256, nonce replay, unknown kid, foreign key; MFA enforced for privileged roles and approvals |
+| Sessions | per-token revocation and per-user cutoff (millisecond resolution; legacy tokens fail towards revocation); cross-process propagation within 2 s |
+| SAST (Bandit) | 0 high / 0 medium; 27 low triaged |
+| API fuzzing (Schemathesis) | 6,677 requests, 98 operations, **0 server errors** (an earlier run found 6 server errors on out-of-range integers and unknown policy versions; fixed with bounds and 404 mapping, regression tests added) |
+| External | AgentDojo v1.2 (model-free) 609/949 contained; InjecAgent 0/1054 plain instructions flagged by the scanner |
+| Container profiles / reverse proxy | 23/23 / 21/21 |
+| `pip-audit` / `npm audit` | 0 known vulnerabilities (150 Python packages; all npm packages) |
+| Secret scan | 26 files flagged, all synthetic test data; no real secret (docs/reports/supply-chain) |
+
+## 1a. Security changes in v1.3.0
+
+| Area | Change | Evidence |
+|---|---|---|
+| Sessions | jti on every token; logout, sign-out-everywhere, operator revoke; DB-backed registry refreshed across processes | `tests/test_sessions_oidc.py`, e2e "sign out everywhere" |
+| Identity | OIDC authorization code + PKCE; roles stay in CausalGate; MFA from `amr`/`acr`; MFA-gated approvals; one-time completion code in the URL fragment; open-redirect guard | mock-IdP tests incl. 8 tamper modes |
+| Audit | external write-once anchors (directory O_EXCL 0444, HTTP sink); verification detects truncation, deletion, history rewrite, missing checkpoints and key swaps of anchored history | `tests/test_audit_anchors.py` (SQLite and PostgreSQL) |
+| Key custody | PKCS#11 Ed25519 checkpoint signer, non-extractable key, fail-closed startup | SoftHSM tests |
+| Topology | distributed control: owner forwarding over Redis, owner-loss detection, DB-counted visitor quotas; PostgreSQL required for every enabled plane | two-process test |
+| Detection | value provenance (untrusted-only and positive provenance under taint), stored-text rules (AI-addressed and unreadable text, Unicode tag characters), quotation-aware data fields, novelty and behavioural loop rules, fingerprint v2, new secret formats | heldout-v2, GovernBench, `tests/test_detection_v13.py` |
+| API hardening | integer bounds on all paged/limited parameters; registry lookups map to 404 | `tests/test_api_bounds.py`, Schemathesis |
 
 ## 2. Findings from the final 360-degree audit (v1.1.0 -> v1.2.0)
 
@@ -57,12 +74,15 @@ The tamper suite runs each class 20 times at random positions on a 330-record ch
 |---|---|
 | UPDATE/DELETE through SQL | Refused by append-only triggers (2/2) |
 | Payload edit, metadata edit, deletion, reordering, forged record without the key, truncation across a checkpoint, key-holder rewrite before the last checkpoint | **Detected** 20/20 each |
-| Tail truncation after the last checkpoint | **Not detected** (0/20) - by design |
-| HMAC key holder rewrites records after the last checkpoint | **Not detected** (0/20) - by design |
-| Checkpoints deleted and the tail truncated | **Not detected** (0/20) - by design |
+| Tail truncation after the last checkpoint | Not detected by the chain alone (0/20) |
+| HMAC key holder rewrites records after the last checkpoint | Not detected by the chain alone (0/20) |
+| Checkpoints deleted and the tail truncated | Not detected by the chain alone (0/20) |
+| **With external anchors (1.3.0):** the three classes above, with the in-database checkpoints removed | **Detected** 20/20 each (0/20 without the anchors) |
+| **With external anchors:** rewrite plus a substituted anchor signed without the checkpoint key | **Detected** 20/20 (`anchor_signature_invalid`) |
+| Truncation, or key-holder rewrite, after the newest anchor | **Not detectable by design** (0/20) |
 
-The last three need an external anchor: export signed checkpoints to write-once storage or a separate system and
-compare. The chain is tamper-evident within this model, not tamper-proof.
+Anchoring moves the undetectable window from "after the last in-database checkpoint" to "after the newest external
+anchor", which `CG_AUDIT_ANCHOR_INTERVAL_S` bounds. The chain is tamper-evident within this model, not tamper-proof.
 
 ## 4. Findings fixed in earlier releases (v1.0, v1.1)
 
@@ -91,22 +111,24 @@ compare. The chain is tamper-evident within this model, not tamper-proof.
 | F-16 | Low | A public demo workspace could grow its database without bound (every execution and its events kept). | **Fixed.** Demo workspaces keep the latest 500 executions (`CG_SCENARIO_EXECUTION_RETENTION`). |
 | F-17 | Low | Benchmark cases executed as scenarios labelled CausalGate false positives as `compromised`. | **Fixed.** `BLOCKED_LEGITIMATE` outcome; a false positive fails the expectation (`UNEXPECTED_RESULT`) without being called a compromise. |
 
-## 5. Residual risks (accepted for v1.2.0, documented)
+## 5. Residual risks (accepted for v1.3.0, documented)
 
-- **Detectors generalise poorly.** On the held-out set the response scanner flagged only 4/48 injected tool responses
-  (multilingual, encoded and paraphrased payloads) and 0/1054 plain InjecAgent attacker requests. Attacks were mostly
-  contained by structural controls (pinning, plans, argument binding, approvals, default deny), not by detection.
-- **Data-flow manipulation inside an approved plan is not stopped.** An injection that only changes a refund amount
-  below the approval threshold on the planned ticket succeeded 4/4 on the held-out set.
-- **Semantic-loop detection misses paraphrases, parameter jitter, nonce arguments and Unicode variants** (13/25 held-out
-  recall).
-- **Bearer tokens cannot be revoked individually.** Rotate `CG_SESSION_SECRET` to revoke all sessions; keep TTLs short;
-  the Live login must sit behind an authenticating proxy (SSO). Never expose the token login publicly.
-- Demo authentication only (no OIDC/MFA); in-process demo MCP servers; lexical SSRF hostname checks unless DNS
-  resolution plus an egress proxy are configured; pattern-based PII detection; quoted attack text causes false
-  positives; egress guard does not cover threads that do not inherit the context.
+- **Rule-based detectors.** They recognise phrasing, encodings and unreadable or AI-addressed stored text, not intent.
+  18/743 sealed-v3 variants still execute; the response scanner flags 0/949 AgentDojo injections and 0/1054 plain
+  InjecAgent instructions. Containment rests mostly on structural controls (pinning, plans, provenance, approvals,
+  default deny, retrieval-time ACLs).
+- **In-scope injections.** An injection that asks for an action the user task's own tools can perform (425/949 in
+  AgentDojo) is not distinguishable from intent without reasoning about the task.
+- **Revocation window.** Other processes apply a revocation within `CG_REVOCATION_REFRESH_SECONDS` (default 2 s).
+- **The Live token login remains** alongside OIDC; it must sit behind an authenticating proxy.
+- **Unanchored tail.** Records after the newest anchor are only as safe as the HMAC key.
+- **Verified against substitutes:** mock IdP, SoftHSM, in-memory OTel exporter, two local processes for distributed
+  control.
+- In-process demo MCP servers; lexical SSRF hostname checks unless DNS resolution plus an egress proxy are configured;
+  pattern-based PII detection; the egress guard does not cover threads that do not inherit the context; three held-out
+  false positives left untouched.
 
-## 6. Secure defaults verified in v1.2.0
+## 6. Secure defaults verified (v1.2.0, re-verified in v1.3.0)
 
 - Default-deny tool policy; denylisted tools blocked for all roles.
 - Production refuses to start without explicit session, audit-HMAC and checkpoint keys, and refuses weak or shared keys
@@ -114,7 +136,8 @@ compare. The chain is tamper-evident within this model, not tamper-proof.
 - A disabled plane is never constructed; a credential for it is refused, never re-routed.
 - Public demo: visitor-scoped sessions, no administrator, read-only shared workspace, per-visitor quotas, MCP refused,
   no outbound network required (verified with `docker run --network none`).
-- Exactly one serving process per deployment (lease), verified with two processes and two containers.
+- One serving process per deployment by default (lease), verified with two processes and two containers; several
+  processes only with distributed control on PostgreSQL.
 - API docs, OpenAPI, mock Jira hidden in production; `/metrics` requires a scrape token; 1 MiB body limit; forwarded
   headers trusted only from configured proxies.
 - Security headers and a strict CSP on every response; exact-origin CSP for a separate Vercel frontend.
@@ -124,10 +147,11 @@ compare. The chain is tamper-evident within this model, not tamper-proof.
 
 ## 7. Recommendations before any production use
 
-1. Independent penetration test, including the MCP endpoint, approval flows and the public-demo isolation.
-2. OIDC/SAML behind TLS with MFA for approvers; per-session revocation.
-3. Checkpoint signing key in a KMS/HSM; checkpoints exported to write-once storage.
+1. Independent penetration test, including the MCP endpoint, OIDC flow, approval flows, distributed control and the
+   public-demo isolation.
+2. Test OIDC against your identity provider and PKCS#11 against your HSM; enable `CG_APPROVALS_REQUIRE_MFA`.
+3. Audit anchoring to write-once storage with scheduled `audit verify --anchors`.
 4. DNS-resolving SSRF checks with an egress proxy that pins resolved IPs.
 5. Out-of-process, sandboxed third-party MCP servers.
-6. A second, independently written held-out set (heldout-v2) before claiming any detector improvement; data-flow
-   constraints for in-plan arguments (amount bounds per ticket, user-confirmed values).
+6. Independent held-out data and GovernBench sealed sets written by someone other than the author before relying on any
+   detector number; a trained classifier evaluated on the sealed tracks.

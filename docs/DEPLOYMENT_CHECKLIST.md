@@ -1,4 +1,4 @@
-# Deployment checklist (v1.2.0)
+# Deployment checklist (v1.3.0)
 
 Tick every item for the profile you deploy. An unticked item is a reason not to go live. Details: DEPLOYMENT.md.
 
