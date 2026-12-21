@@ -292,11 +292,14 @@ HSM must support CKM_EDDSA with Ed25519.
 CausalGate is not a multi-tenant SaaS. For several customers, run one isolated deployment each:
 
 ```bash
-causalgate tenant provision acme --out tenants/     # secrets (0600), namespaced k8s manifest, compose env
+causalgate tenant provision acme --domain causalgate.example.com --out tenants/   # served at acme.causalgate.example.com
 ```
 
-The bundle gets its own namespace, database, keys and data volume derived from `k8s/causalgate.yaml`; the generated
-manifest passes strict schema validation. Nothing is shared between tenants, so isolation does not depend on
+The bundle holds freshly generated keys in `secrets/` (files 0600, directory 0700), `create-secrets.sh` (creates the
+Kubernetes Secrets from them), a namespaced manifest `k8s/tenant.yaml` derived from `k8s/causalgate.yaml` (own
+namespace, host name, data volume), `db_url.template` for the tenant's own database, `compose.env` for single-host use
+and `tenant.json`. The generated manifest passes strict schema validation (7 resources). Move the secrets into your
+vault after creating them. Nothing is shared between tenants, so isolation does not depend on
 application code - at the cost of one deployment per tenant.
 
 ## 17. OpenTelemetry

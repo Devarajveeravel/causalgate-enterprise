@@ -31,3 +31,4 @@ evals/results/program/*/
 web/*.tsbuildinfo
 web/dist-crossorigin/
 external/
+.schemathesis/

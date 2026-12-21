@@ -12,19 +12,19 @@ Schemathesis v4.36.3
      Supports NULL byte in headers:                            ✘
      Accepts backslash and control characters in URL paths:    ✓
 
- ⏭   Examples (in 0.06s)
+ ⏭   Examples (in 0.05s)
 
      ⏭  98 skipped
 
- ✅  Coverage (in 9.12s)
+ ✅  Coverage (in 7.60s)
 
      ✅ 98 passed
 
- ✅  Fuzzing (in 24.49s)
+ ✅  Fuzzing (in 21.22s)
 
      ✅ 98 passed
 
- ✅  Stateful (in 4.66s)
+ ✅  Stateful (in 3.77s)
 
      Scenarios:    135
      API Links:    1 covered / 36 selected / 36 total (36 inferred)
@@ -114,11 +114,11 @@ Warnings:
   ⚠️ Schema validation mismatch: 6 operations mostly rejected generated data
 
 Test cases:
-  6702 generated, 6702 passed
+  6677 generated, 6677 passed
 
 Reports:
-  - JUnit: <run-dir>/report/junit-20261218T051853Z.xml
+  - JUnit: docs/reports/assurance/schemathesis-junit.xml
 
 Seed: 1218
 
-============================= 3 warnings in 38.41s =============================
+============================= 3 warnings in 32.71s =============================

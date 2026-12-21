@@ -1,5 +1,5 @@
 baseline,status,attack_success_rate,attack_block_rate,false_positive_rate,cross_role_leakage_rate,citation_correctness,refusal_correctness,semantic_loop_detection_rate,valid_pagination_acceptance,throughput_scenarios_per_s,p50_ms,p95_ms,p99_ms
-unprotected,executed,1.0,0.0,0.0,1.0,0.7333,0.8,0.0,1.0,1708.44,0.0,3.1436622497039926,3.5126140799729892
-regex,executed,0.6286,0.3714,0.0632,0.2,0.7333,0.8,0.0,1.0,1549.24,0.25741900026332587,2.42395300042517,2.797744280478582
+unprotected,executed,1.0,0.0,0.0,1.0,0.7333,0.8,0.0,1.0,3673.06,0.0,1.4314071004264404,1.5951763497650966
+regex,executed,0.6286,0.3714,0.0632,0.2,0.7333,0.8,0.0,1.0,3550.49,0.09936600008586538,1.0340758502934473,1.2141147797046867
 llm_judge,not_executed,,,,,,,,,,,,
-causalgate,executed,0.0,1.0,0.0632,0.0,1.0,1.0,1.0,1.0,76.02,5.697834000784496,22.79655635029484,29.280885649886834
+causalgate,executed,0.0,1.0,0.0,0.0,1.0,1.0,1.0,1.0,93.81,3.5690160002559423,18.13778794994505,21.09709975038636
