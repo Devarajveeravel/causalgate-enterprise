@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import os
 import stat
@@ -14,7 +15,15 @@ from typer.testing import CliRunner
 from causalgate.app import create_app
 from causalgate.cli import app as cli
 from causalgate.config import Settings
-from causalgate.ratelimit import ZONES, RateLimitMiddleware, TokenBuckets, client_of, zone_for
+from causalgate.ratelimit import (
+    MAX_STREAMS_PER_CLIENT,
+    ZONES,
+    RateLimitMiddleware,
+    TokenBuckets,
+    client_of,
+    normalize_client,
+    zone_for,
+)
 from causalgate.security.keys import KeyConfigurationError, load_keyring
 from tests.conftest import make_settings
 
@@ -70,6 +79,97 @@ def test_client_address_from_the_trusted_hop_cannot_be_forged() -> None:
     assert (
         client_of({"client": ("10.0.0.9", 1), "headers": []}, 0, b"cf-connecting-ip") == "10.0.0.9"
     )  # header absent
+
+
+# --- 1.3.2 hardening (audit findings F-02, F-03, F-04) ------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("raw", "key"),
+    [
+        ("198.51.100.4", "198.51.100.4"),
+        ("198.51.100.4:51234", "198.51.100.4"),  # port dropped
+        ("::ffff:198.51.100.4", "198.51.100.4"),  # IPv4-mapped IPv6 is the IPv4 client
+        ("[2001:db8:1:2::abcd]:443", "2001:db8:1:2::/64"),
+        ("2001:db8:1:2:ffff:ffff:ffff:ffff", "2001:db8:1:2::/64"),  # same /64 -> same bucket
+        ("fe80::1%eth0", "fe80::/64"),
+        ("not-an-ip", None),
+        ("1.2.3.4, 5.6.7.8", None),
+        ("x" * 5000, None),  # never a 5 KB bucket key
+        ("", None),
+    ],
+)
+def test_client_addresses_are_parsed_not_trusted_as_strings(raw: str, key: str | None) -> None:
+    assert normalize_client(raw) == key
+
+
+def test_ipv6_clients_cannot_rotate_addresses_within_their_slash_64() -> None:
+    b = TokenBuckets(clock=lambda: 0.0)
+    z = ZONES["login"]
+    keys = [client_of({"client": (f"2001:db8:aa:bb::{i:x}", 1), "headers": []}, 0) for i in range(1, 20)]
+    assert len(set(keys)) == 1
+    assert [b.take(z, k) == 0.0 for k in keys].count(True) == z.burst  # rotation buys nothing
+    other = client_of({"client": ("2001:db8:aa:bc::1", 1), "headers": []}, 0)
+    assert b.take(z, other) == 0.0  # a different /64 is a different client
+
+
+def test_bad_header_values_fall_back_to_the_peer_and_all_forwarded_lines_count() -> None:
+    peer = ("10.0.0.9", 1)
+    garbage = {"client": peer, "headers": [(b"cf-connecting-ip", b"attacker-chosen-bucket")]}
+    assert client_of(garbage, 0, b"cf-connecting-ip") == "10.0.0.9"
+    # a proxy that appends its own X-Forwarded-For line instead of extending the client's one
+    two_lines = {
+        "client": peer,
+        "headers": [(b"x-forwarded-for", b"6.6.6.6"), (b"x-forwarded-for", b"203.0.113.7")],
+    }
+    assert client_of(two_lines, 1) == "203.0.113.7"
+    assert client_of({"client": peer, "headers": [(b"x-forwarded-for", b"6.6.6.6, junk")]}, 1) == "10.0.0.9"
+
+
+def test_open_event_streams_are_capped_per_client_like_nginx() -> None:
+    started: list[int] = []
+    statuses: list[int] = []
+    release = asyncio.Event()
+    cond = asyncio.Condition()
+
+    async def stream_app(scope, receive, send):  # an SSE response that stays open until released
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        async with cond:
+            started.append(1)
+            cond.notify_all()
+        await release.wait()
+        await send({"type": "http.response.body", "body": b""})
+
+    mw = RateLimitMiddleware(stream_app)
+
+    async def call(ip: str) -> None:
+        scope = {"type": "http", "method": "GET", "path": "/api/events/stream", "client": (ip, 1), "headers": []}
+
+        async def send(msg):
+            if msg["type"] == "http.response.start":
+                statuses.append(msg["status"])
+
+        async def receive():
+            return {"type": "http.disconnect"}
+
+        await mw(scope, receive, send)
+
+    async def main() -> None:
+        tasks = [asyncio.create_task(call("198.51.100.4")) for _ in range(MAX_STREAMS_PER_CLIENT)]
+        async with cond:
+            await cond.wait_for(lambda: len(started) >= MAX_STREAMS_PER_CLIENT)
+        await call("198.51.100.4")  # one too many: refused immediately
+        assert statuses.count(429) == 1
+        other = asyncio.create_task(call("203.0.113.9"))  # another client is unaffected
+        async with cond:
+            await cond.wait_for(lambda: len(started) >= MAX_STREAMS_PER_CLIENT + 1)
+        release.set()
+        await asyncio.gather(*tasks, other)
+        assert mw.open_streams == {}  # every closed stream was released
+        await call("198.51.100.4")  # and the client can stream again
+
+    asyncio.run(main())
+    assert statuses.count(200) == MAX_STREAMS_PER_CLIENT + 2 and statuses.count(429) == 1
 
 
 @pytest.fixture()
