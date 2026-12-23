@@ -1,4 +1,4 @@
-# Interview guide (v1.3.0)
+# Interview guide (v1.3.2)
 
 How to present CausalGate in AI/ML engineering, AI solutions architect, MLOps and forward-deployed engineer interviews.
 Every number below is measured (`evals/results/program/latest/`, docs/BENCHMARK_REPORT.md). Quote numbers with their
@@ -63,6 +63,12 @@ Add:
 
 ## Talking points on the known weaknesses (raise them yourself)
 
+- **My own pre-deployment audit found an SSRF bypass.** `http://169.254.169.254./` (trailing dot) and `127。0。0。1`
+  (IDNA dot) passed every internal-address check, and a URL with port `99999` crashed the decision with a 500 instead of
+  a BLOCK. I froze a 94-URL regression set with the 1.3.1 result (54/77) *before* fixing, then fixed host
+  canonicalization (77/77, 17/17 benign still allowed) and showed no frozen benchmark moved. The set was written after
+  the bug was found, so it proves the fix, not robustness in general - and the real backstop is deny-all egress.
+
 - **The sealed-set story is the strongest thing to show, including the failures.** Three rounds of per-encoding fixes
   moved unseen sealed sets by zero cases. Rules aimed at what failures had in common (stored text must be readable and
   written for people; money amounts need positive provenance once untrusted text was read; arguments that change every
@@ -105,7 +111,11 @@ Sandboxes run behind an egress guard that patches every socket entry point, with
 
 **What would make this a public demo you can leave running?**
 Profile B: visitor-scoped sessions, no admin, read-only shared workspace, per-visitor quotas, MCP refused, behind the
-nginx edge with per-route rate limits; one replica; deny-all egress.
+nginx edge with per-route rate limits; one replica; deny-all egress. On Render (no nginx of mine) the app applies the
+same zones itself, keyed on Cloudflare's `CF-Connecting-IP`, with IPv6 clients bucketed per /64 and at most four open
+event streams per client. I measured the limit of that: in a 3,000-request flood 94% were refused, but a bystander's
+worst request still took 2.9 s on two vCPUs - so volumetric protection is the edge's job, and I say so in the docs.
+`causalgate preflight --profile public-demo` refuses a Live plane, wildcard CORS or several workers before deploying.
 
 **What did the audit find?**
 The final 360 audit (docs/reports/FINAL_360_AUDIT_REPORT.md) found that the disabled Live plane was still started, that

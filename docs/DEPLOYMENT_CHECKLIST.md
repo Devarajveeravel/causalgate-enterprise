@@ -1,84 +1,106 @@
-# Deployment checklist (v1.3.0)
+# Deployment checklist (v1.3.2)
 
-Tick every item for the profile you deploy. An unticked item is a reason not to go live. Details: DEPLOYMENT.md.
+Tick every item for the profile you deploy, in order. An unticked item is a reason not to go live. Each check states the
+expected result. Commands: Windows PowerShell first, then Linux/macOS. Details: DEPLOY_QUICKSTART.md (steps),
+DEPLOYMENT.md (reference), TROUBLESHOOTING.md (when a check fails).
 
-## Every profile
+Recommended order: **A** (GitHub Pages) -> verify -> **B** (Render) -> verify -> optional Vercel -> **C** separately and
+privately. **D is not supported.**
 
-- [ ] The release archive verifies: `python scripts/verify_release.py causalgate-enterprise-1.2.0-<sha>.zip` ends with
-      `RESULT: VERIFIED` and the `.sha256` matches the file you received.
-- [ ] You read LIMITATIONS.md, including the measured held-out shortcomings.
-- [ ] No `.env`, key, database or `data/` directory is in the repository or image (`git status`, `verify_release.py`).
+## 0. Every profile, before anything else
 
-## A. Static showcase (Vercel)
+- [ ] The archive verifies. Put the `.zip` and its `.sha256` in one folder, then:
+      `python scripts/verify_release.py causalgate-enterprise-1.3.2-<commit>.zip`
+      Expected: nine `[PASS]` lines and `RESULT: VERIFIED`.
+- [ ] Prerequisites present:
+      `powershell -ExecutionPolicy Bypass -File .\scripts\preflight.ps1` / `bash scripts/preflight.sh`
+      Expected: `OK` for Python, Node.js, npm, Git (Docker is optional) and `RESULT: READY`.
+- [ ] You read LIMITATIONS.md (including the measured shortcomings and what was not executed).
+- [ ] No `.env`, key, database or `data/` directory in the repository: `git status --ignored` shows them only as ignored.
 
-- [ ] `web/vercel.json` is the static configuration (`node web/scripts/configure-vercel.mjs static`).
-- [ ] `make static-demo` was re-run on the release commit so the recorded data matches the code.
-- [ ] The deployed site shows the "recorded demo" banner; actions are disabled.
+## A. Static showcase (GitHub Pages, or Vercel)
 
-## B. Public interactive demo
+- [ ] `causalgate preflight --profile static` (with `CG_BASE_PATH=/<repo>/` set for Pages).
+      Expected: `PASS base-path`, `PASS frontend-secrets`, `RESULT: READY`.
+- [ ] GitHub: Settings -> Pages -> Source: **GitHub Actions**; the `pages` workflow run is green.
+- [ ] `https://<you>.github.io/<repo>/` loads; the "recorded demo" banner is visible; action buttons are disabled with
+      the tooltip "Requires a live backend".
+- [ ] A deep link (`.../<repo>/scenarios`) survives a browser refresh (HTTP 200 page, not GitHub's 404).
+- [ ] `https://<you>.github.io/<repo>/governbench/` shows the leaderboard (15 rows).
+- [ ] Vercel instead: Root Directory `web`; response headers include `Content-Security-Policy` and
+      `Strict-Transport-Security` (browser dev tools -> Network -> document).
+
+## B. Public interactive demo (Render, or Docker + nginx)
 
 Configuration
-- [ ] `CG_ENV=production`, `CG_LIVE_ENVIRONMENT_ENABLED=false`, `CG_PUBLIC_DEMO=true`, `CG_DEMO_MODE=true`.
-- [ ] `CG_CORS_ORIGINS`, `CG_MCP_ALLOWED_ORIGINS`, `CG_MCP_ALLOWED_HOSTS` list only the public origin/host.
-- [ ] `FORWARDED_ALLOW_IPS` is the proxy's address (never `*`).
-- [ ] Quotas reviewed (`CG_PUBLIC_DEMO_*`).
-- [ ] `CG_METRICS_TOKEN` set if `/metrics` is scraped.
+- [ ] `causalgate preflight --profile public-demo` with exactly the variables you will deploy (Render: copy them from
+      `render.yaml`, plus `RENDER=true`). Expected: no `FAIL`; `PASS live-plane`, `PASS public-demo`,
+      `PASS rate-limit ... cf-connecting-ip` (Render) or `CG_RATE_LIMIT_PROXY_HOPS=1` (your nginx); `NOTE storage` on
+      Render; `RESULT: READY`.
+- [ ] `CG_LIVE_ENVIRONMENT_ENABLED=false` (the server refuses to start otherwise; keep it that way).
+- [ ] `CG_CORS_ORIGINS` empty (same origin) or the exact frontend origin; never `*`.
+- [ ] One instance / one process (Render free plan: one instance; Docker: never `--workers`).
 
-Topology and edge
-- [ ] Exactly one replica / one process; the container is not started with `--workers`.
-- [ ] TLS reverse proxy based on `deploy/nginx/causalgate-public-demo.conf` with your host name and certificate.
-- [ ] `scripts/test_nginx_proxy.sh` passes against your adapted configuration (or equivalent checks on your edge).
-- [ ] Container published on 127.0.0.1 or a private network only; no direct public port.
-- [ ] Container runs read-only, `/tmp` tmpfs, caps dropped, `no-new-privileges`; persistent volume for `/data`.
-- [ ] Egress blocked (Kubernetes `k8s/public-demo.yaml` deny-all, or host firewall); the demo needs none.
+Edge
+- [ ] Render: TLS and Cloudflare are provided; nothing to configure. Your own server: nginx from
+      `deploy/nginx/causalgate-public-demo.conf` with your host name and certificate; `bash scripts/test_nginx_proxy.sh`
+      passes (22 checks) against your adapted configuration.
+- [ ] Container not reachable directly (Docker: published on 127.0.0.1 or a private network only).
+- [ ] Container runs read-only, `/tmp` tmpfs, all capabilities dropped, `no-new-privileges` (compose and k8s do this).
+- [ ] Outbound traffic blocked where you control it (k8s `public-demo.yaml` deny-all, or a host firewall); the demo needs none.
 
-Checks after start
-- [ ] `/ready` is 200; `/api/environment` shows Live disabled.
-- [ ] Demo login for `admin` returns 403; a visitor session works; a shared write returns 403.
-- [ ] `/docs`, `/metrics`, `/mock-jira`, `/mcp/` return 404 through the proxy.
-- [ ] Two browsers (two visitors) cannot see each other's executions.
-- [ ] A scheduled `causalgate demo reset --yes` (server stopped) or a volume reset policy exists.
+Checks after the first deploy (replace `<host>`)
+- [ ] `curl -s https://<host>/health` -> `{"status":"ok","version":"1.3.2",...}`.
+- [ ] `curl -sI https://<host>/health` -> contains `strict-transport-security`, `permissions-policy`,
+      `content-security-policy`, `x-frame-options: DENY`.
+- [ ] `curl -s -o /dev/null -w '%{http_code}' https://<host>/docs` -> `404`; same for `/metrics`, `/openapi.json`,
+      `/mock-jira/`; `/mcp/` -> `403` or `404`.
+- [ ] Demo login as `admin`: `curl -s -o /dev/null -w '%{http_code}' -X POST https://<host>/api/auth/demo-login
+      -H 'content-type: application/json' -d '{"username":"admin"}'` -> `403`.
+- [ ] Eight visitor logins in a row from one machine end in `429` (burst 6).
+- [ ] In the browser: sign in as a visitor, run "MCP tool rug pull" -> verdict **CONTAINED**; a second browser profile
+      does not see the first one's run.
+- [ ] Render free plan understood: the service sleeps after about 15 minutes idle, the first request then takes about
+      a minute, and all demo state resets (no persistent disk).
 
-## C. Private operator deployment
+## C. Private operator deployment (separate, private)
 
 Secrets
-- [ ] Session secret and audit HMAC key: >= 32 random bytes each, different from each other, from a secret store.
-- [ ] Ed25519 checkpoint key (PKCS#8 PEM) mounted read-only, or `CG_CHECKPOINT_SIGNER=pkcs11` with the key in an HSM
-      (DEPLOYMENT §15).
-- [ ] Session TTL is short (`CG_SESSION_TTL_MINUTES`); on-call knows `causalgate auth revoke-user` (DEPLOYMENT §12)
-      and that rotating `CG_SESSION_SECRET` revokes everything.
+- [ ] `causalgate keys generate --out <dir>` (files, mode 0600) or `--env` (for a secret store); never commit them.
+- [ ] `causalgate preflight --profile private-operator` -> no `FAIL`. Expected `WARN`s you must answer: `anchoring`
+      (set `CG_AUDIT_ANCHOR_DIR`/`_URL`), `access` (keep the authenticating proxy, or OIDC), `mfa`, `session-ttl`.
+- [ ] Session TTL short (`CG_SESSION_TTL_MINUTES`); on-call knows `causalgate auth revoke-user` and that rotating
+      `CG_SESSION_SECRET` revokes everything.
 
 Access
-- [ ] Authenticating proxy in front of every path; the service is not reachable without it.
-- [ ] Native OIDC configured if wanted (DEPLOYMENT §11), with `CG_APPROVALS_REQUIRE_MFA=true`; tested against your IdP
-      (only a mock IdP was tested here).
-- [ ] Reachable only from your network or VPN.
-- [ ] Demo mode off unless a training workspace is intended; operator tokens issued with `causalgate auth issue-token`.
-- [ ] Seeded synthetic users and knowledge base replaced with real ones; approver role assignments reviewed.
-- [ ] `CG_LIVE_SCENARIOS_ENABLED` left `false` unless operators need read-only live scenarios.
+- [ ] Authenticating proxy in front of every path; the service is not reachable without it; private network or VPN only.
+- [ ] Native OIDC (optional) with `CG_APPROVALS_REQUIRE_MFA=true`, tested against **your** IdP (only a mock IdP was
+      tested here).
+- [ ] Demo mode off unless a training workspace is intended; seeded synthetic users and documents replaced.
+- [ ] `CG_LIVE_SCENARIOS_ENABLED=false` unless operators need read-only live scenarios.
 
 Data
-- [ ] PostgreSQL (recommended) or SQLite on a persistent volume.
-- [ ] Backups scheduled (`causalgate db backup`), stored off-host, encrypted at rest.
-- [ ] A restore was tested into an empty environment and `causalgate audit verify` passed.
-- [ ] Audit anchoring to write-once storage (`CG_AUDIT_ANCHOR_DIR` / `_URL`), and `causalgate audit verify --anchors`
-      run on a schedule (DEPLOYMENT §14).
+- [ ] PostgreSQL (recommended) or SQLite on a persistent volume (`preflight` FAILs ephemeral storage for this profile).
+- [ ] Backups scheduled (`causalgate db backup`), stored off-host, encrypted; a restore was tested and
+      `causalgate audit verify` passed afterwards.
+- [ ] `causalgate audit verify --anchors` scheduled.
 
-Network
-- [ ] Egress limited to the providers, Jira and MCP servers you use (`k8s/networkpolicy-egress-optional.yaml` edited, or
-      firewall rules); `CG_SSRF_RESOLVE_DNS=true` with an egress proxy if tools fetch URLs.
-- [ ] Third-party MCP servers run out of process.
+Network and operations
+- [ ] Egress limited to the providers/Jira/MCP servers you use; `CG_SSRF_RESOLVE_DNS=true` with an egress proxy if
+      tools fetch URLs; third-party MCP servers out of process.
+- [ ] One process, or distributed control with every plane on PostgreSQL, Redis, identical keys and `/mcp/` routed by
+      `Mcp-Session-Id` (DEPLOYMENT section 13).
+- [ ] `/health`, `/ready`, `/metrics` (with `CG_METRICS_TOKEN`) monitored; alerts on 5xx and readiness.
+- [ ] `causalgate attack-lab` passes in the target environment (`51/51 passed`).
 
-Operations
-- [ ] One serving process (lease message understood by on-call), or distributed control with every plane on
-      PostgreSQL, Redis, identical keys and `/mcp/` routed by `Mcp-Session-Id` (DEPLOYMENT §13).
-- [ ] Tracing to your collector if wanted (`CG_OTEL_ENDPOINT`, DEPLOYMENT §17).
-- [ ] `/health`, `/ready`, `/metrics` monitored; alerts on 5xx and readiness.
-- [ ] `causalgate attack-lab` passes in the target environment.
-- [ ] Rollback plan: previous image tag + pre-upgrade backup.
+## Rollback (every profile)
+
+- [ ] You know the previous version to return to: Pages - re-run the `pages` workflow on the previous commit; Render -
+      "Rollback" on the previous deploy; Docker/k8s - the previous image tag. 1.3.2 has no migration, so 1.3.1 runs on
+      the same data (DEPLOYMENT section 20). Profile C: a pre-upgrade backup exists.
 
 ## Not supported - do not deploy
 
 - [ ] Confirmed this is **not** a multi-tenant SaaS, regulated or customer-facing production use without an independent
-      security review, tests against your real IdP and HSM, and load and failover testing on the target hardware.
+      security review, tests against your real IdP and HSM, and load and failover tests on the target hardware.
 - [ ] Several customers: one deployment each (`causalgate tenant provision`), never one shared deployment.

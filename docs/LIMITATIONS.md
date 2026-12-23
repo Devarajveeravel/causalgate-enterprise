@@ -1,4 +1,4 @@
-# Known limitations (v1.3.1)
+# Known limitations (v1.3.2)
 
 This list is meant to be complete. Each item states the impact and what would remove it. Numbers come from
 `evals/results/` (program run, before/after comparison, GovernBench) and docs/reports/TEST_REPORT.md.
@@ -7,7 +7,7 @@ This list is meant to be complete. Each item states the impact and what would re
 
 | Profile | Status | Conditions |
 |---|---|---|
-| A. Static recorded showcase (Vercel, no backend) | **Supported** | Read-only recorded data; nothing executes. |
+| A. Static recorded showcase (GitHub Pages or Vercel, no backend) | **Supported** | Read-only recorded data; nothing executes. |
 | B. Public interactive demo | **Supported with conditions** | `CG_PUBLIC_DEMO=true`, Live plane disabled, TLS in front, and per-client rate limiting: the nginx edge in `deploy/nginx/`, or on a hosted platform the in-app limiter (on by default for public demos) with a correctly configured client address (DEPLOYMENT section 18). Visitors are isolated from each other and cannot change shared state; quotas apply (counted in the database, so they hold across processes). |
 | C. Private live operator deployment | **Supported for a trusted team** | Behind an authenticating proxy on a private network, or native OIDC with MFA (still behind the proxy); explicit strong keys; one process, or several with distributed control on PostgreSQL. |
 | D. Commercial multi-tenant enterprise SaaS | **Not supported** | No shared-infrastructure tenant isolation, no HA topology tested on a cluster, no independent security review. `causalgate tenant provision` gives one isolated deployment per tenant instead. |
@@ -24,11 +24,13 @@ This list is meant to be complete. Each item states the impact and what would re
 | OpenTelemetry | **Verified with an in-memory exporter** | Not tested against a live collector. |
 | Reverse proxy | **Verified** (public-demo config) / templates (private operator, distributed) | Real nginx in front of a real backend for profile B. The oauth2-proxy flow and the distributed upstream layout are syntax-checked only. |
 | Kubernetes | **Schema-validated only** | `kubernetes-validate --strict` locally; a kind-cluster deploy job exists in CI but has not run from here. NetworkPolicy behaviour depends on your CNI. |
-| Windows | **Not executed here** | `scripts/dev.ps1 -Check` runs in a Windows CI job (not run from here); no Windows host or PowerShell binary was available locally. |
+| Windows | **Not executed here** | `scripts/dev.ps1 -Check` runs in a Windows CI job (not run from here); `scripts/preflight.ps1` (1.3.2) has a Linux twin, `scripts/preflight.sh`, that was run; no Windows host or PowerShell binary was available locally. |
 | Baseline C (local LLM judge) | **Not executed** | Needs a local model. Reported as NOT EXECUTED. |
 | AgentDojo, RAGAS | **Executed in limited form** | AgentDojo v1.2 through a model-free adapter (oracle planner), not with an LLM agent. RAGAS: string-presence context recall only (no LLM-judged metrics). |
 | ToolEmu, BFCL, tau-bench | **Not executed** | Need a real LLM agent. |
 | Real Jira, real LLM providers | Mock only | Adapters tested with mock transports. |
+| Container image scan (Trivy), CodeQL, Semgrep | **CI only** | Configured in `.github/workflows`; not run locally (no scanner binaries may be downloaded and executed here). Bandit, pip-audit, npm audit, detect-secrets and Schemathesis were run. |
+| Independent security assessment | **Not performed** | Every result here is a self-verification. See docs/reports/RELEASE_1.3.2_REPORT.md for an external assessment checklist. |
 
 ## Measured shortcomings
 
@@ -60,9 +62,14 @@ fire.
 unreadable text and text addressed to AI readers, not every harmful note. A trained classifier alongside the rules is
 on the roadmap.
 
-**Saturation latency.** Policy decisions take milliseconds in process; under saturation on one process requests queue.
-See the latest program run for paced and saturation numbers. Distributed control spreads load across processes but
-was not load-tested on a cluster.
+**Saturation latency (target < 15 ms HTTP p95: met at paced load, NOT MET at saturation).** At 187 req/s paced, policy
+HTTP p95 is 4.5-6.1 ms on 1.3.1 and 1.3.2 alike (2026-12-23, 2 vCPU, server pinned to one core). With 50 closed-loop
+clients the single process saturates at roughly 400-870 req/s depending on host noise, and requests queue: p95
+150-300 ms, while time inside the application stays at 3-7 ms p95. The limit is one Python process on one core; the
+database is not (PostgreSQL behaves the same as SQLite); profiling did not attribute the remaining time more finely. Safe operating envelope for one process: keep sustained load
+well below saturation, roughly 200 req/s of policy calls on this hardware class. Distributed control spreads load
+across processes but was not load-tested on a cluster. The production image also writes one access-log line per
+request, which the load test turns off; expect somewhat lower throughput in production.
 
 ## Hosted platforms
 
@@ -71,7 +78,10 @@ was not load-tested on a cluster.
   were not used. GitHub Actions workflows pass actionlint and shellcheck but have not run on GitHub.
 - **In-app rate limiting is per process and in memory.** Limits reset on restart; several processes need a shared edge.
   A misconfigured client-address setting (a header or hop count the edge does not guarantee) would let clients choose
-  their own bucket.
+  their own bucket. It protects fairness and the expensive endpoints, not raw capacity: in a 3,000-request flood from
+  one client, 2,816 were refused with 429, yet a paced bystander's slowest request took 2.9 s on this 2-vCPU host.
+  Volumetric floods need an edge (Cloudflare in front of Render, nginx, a WAF). nginx's own limits are keyed per
+  address (`$binary_remote_addr`), so IPv6 clients there get one bucket per address; the in-app limiter uses /64.
 - **Free hosting sleeps.** Render's free instances sleep after inactivity and have no persistent disk; the demo resets.
 
 ## Topology
@@ -103,6 +113,8 @@ was not load-tested on a cluster.
   the HMAC key (the anchor interval bounds that window). Without anchoring, tail truncation after the last checkpoint
   and rewrites by an HMAC-key holder are not detectable.
 - **SSRF hostname checks are lexical** unless `CG_SSRF_RESOLVE_DNS=true`; rebinding needs an egress proxy that pins IPs.
+  Until 1.3.2 a trailing dot or an IDNA dot variant bypassed them (fixed; regression set `ssrf-hostforms-v1`). That
+  set was written by the defender after the bug was found, so it shows the fix, not general robustness.
 - **PII detection is pattern-based**; free-text names and postal addresses are not detected.
 - **In-process demo MCP servers**; real third-party servers should run out of process with their own sandboxing.
 - **The ResolveOps plan comes from trusted code.** An injected planner could register a harmful plan; policy still applies
@@ -117,6 +129,14 @@ was not load-tested on a cluster.
 - Cooperative control: pause/step/cancel act at step boundaries.
 - Sandbox approvals may be decided by the demonstrator (real approvals keep separation of duties).
 - The Policy Playground simulates roles off the Live plane only; on the Live plane it evaluates as the signed-in user.
+
+## Dependencies
+
+- **Pillow 13.0.0 has a published advisory with no fix yet** (GHSA-rr9w-vmjp-9cg9: crash in `ImageMath` integer
+  division on a crafted image). It is not in the runtime image; it is a transitive dependency of matplotlib in the
+  optional `charts`/`dev` extras, used only to draw benchmark charts from the project's own data, and CausalGate never
+  calls `ImageMath` or opens untrusted images. Accepted as not reachable; upgrade when a fixed release appears
+  (Dependabot watches pip).
 
 ## Evaluation caveats
 

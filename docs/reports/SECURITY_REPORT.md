@@ -1,6 +1,6 @@
 # Security report
 
-**Scope:** CausalGate Enterprise **v1.3.1** (commit and ZIP hash in `RELEASE_MANIFEST.json` and the `.sha256` file).
+**Scope:** CausalGate Enterprise **v1.3.2** (commit and ZIP hash in `RELEASE_MANIFEST.json` and the `.sha256` file).
 Covers the five planes, the Demo/Live environments, the scenario engine, the public-demo profile, the HTTP API, the MCP
 gateway, the dashboard, the deployment artefacts, the 1.3.0 additions (sessions and revocation, OIDC/MFA, distributed
 control, audit anchoring, PKCS#11 signing, tenant provisioning, telemetry, detection changes) and the 1.3.1 additions
@@ -33,6 +33,44 @@ independent penetration test or certification.
 | Container profiles / reverse proxy (1.3.1 image) | 32/32 / 21/21 |
 | `pip-audit` / `npm audit` (re-run 2026-12-21) | 0 known vulnerabilities (150 Python packages; 128 npm packages) |
 | Secret scan | 26 files flagged, all synthetic test data; no real secret (docs/reports/supply-chain) |
+
+## 1c. Pre-deployment audit and fixes in v1.3.2 (2026-12-23)
+
+**Method.** Threat-led code review of the v1.3.1 baseline (`c1d9ff6`, archive verified) along the brief's areas B1-B8:
+reading the implementation, then probing it - 63 hostile URL forms against the SSRF checker and through the engine's
+normalize-and-decode path; all 50 mutating routes called as a second public-demo visitor with another visitor's IDs;
+token verification, gateway and docs/metrics gating; frontend sinks, token storage, source maps and headers; limiter
+identity, streams and header parsing. Every confirmed finding got a regression test that fails without the fix.
+**No independent penetration test was performed.**
+
+| ID | Severity | Finding | Fix | Regression evidence |
+|---|---|---|---|---|
+| F-01 | **High** | SSRF checks used the raw host: a trailing dot (`http://169.254.169.254./`, `localhost.`, `metadata.google.internal.`) or an IDNA label separator (`127。0。0。1`) passed every internal-address and internal-name check, also through decoding. Tools with an egress allowlist were not affected; profile B has no egress | host canonicalized once (IDNA dots -> `.`, NFKC, lower case, trailing dots stripped) before any check | frozen set `ssrf-hostforms-v1`: 54/77 -> 77/77 hostile blocked, 17/17 benign allowed; `tests/test_ssrf_hostforms.py` (107 tests; 22 fail on 1.3.1); GovernBench and the evaluation-program scorecard unchanged |
+| F-10 | Medium | A URL argument with a non-numeric or out-of-range port (`:99999`, `:abc`, or a decoded variant) raised `ValueError`: `/api/mcp/evaluate` answered 500, and an agent run errored instead of being blocked (fail closed, but with no reason code or security event) | `SSRF_MALFORMED_URL` finding | `test_unparsable_port_is_a_finding_not_an_exception`, `test_evaluation_api_answers_bad_ports_with_a_block_decision` |
+| F-02 | Medium | In-app limiter had no cap on open event streams (nginx allows 4); each events stream polls the database every second and may stay open 15 minutes | at most 4 open streams per client, released on close | `test_open_event_streams_are_capped_per_client_like_nginx`; abuse check: 10 attempted -> 4 open, 6 refused |
+| F-03 | Medium | IPv6 clients got one bucket per /128; IPv4-mapped addresses not folded | IPv6 bucketed per /64; `::ffff:a.b.c.d` -> `a.b.c.d` | `test_ipv6_clients_cannot_rotate_addresses_within_their_slash_64`, parametrized address tests |
+| F-04 | Low | Client-address header / X-Forwarded-For values used as raw strings (ports kept, no validation, unbounded key length); only the first X-Forwarded-For line read | parsed and validated; invalid -> socket peer; all lines joined | `test_bad_header_values_fall_back_to_the_peer_and_all_forwarded_lines_count` |
+| F-05 | Low | No Permissions-Policy, COOP or HSTS from the app (nginx and Vercel add them; Render has no such edge). While fixing it, the first attempt read `env` from the plane: a public demo's only plane runs with simulation settings (`env=development`), so HSTS was silently missing - caught by the new container check | headers always; HSTS from the deployment's `CG_ENV`; nginx hides the app's copy | `test_security_headers_and_csp`, `test_production_public_demo_sends_hsts` (fails on the first attempt), container check, nginx check "exactly one HSTS header" |
+| F-06 | Low | No release preflight; the version is declared in 14 places | `scripts/release_preflight.py`; image version label | `tests/test_release_preflight.py` (positive and negative) |
+| F-07 | Low | No single check for unsafe deployment settings | `causalgate preflight --profile ...` | `tests/test_preflight.py` (18) |
+| F-08 | Info | Cross-visitor test omitted `pause`; read-only test used a hand-written route list. The route sweep found no defect | route-complete test over every mutating route | `tests/test_public_demo_routes.py` |
+| F-09 | Info | Documentation drift: TESTING.md described 1.1.0, the threat model said there was no in-app rate limit, ARCHITECTURE listed three migrations, the checklist named v1.3.0 and a 1.2.0 archive | rewritten after the code was final | this release's docs |
+| F-11 | Low | 11 of 19 scenario cards linked no documentation | links added (versions 1.0.1); completeness test | `tests/test_scenario_cards.py` |
+| F-12 | Low | Accessibility: 2 unlabelled dropdowns (critical), 3 scroll regions unreachable by keyboard, `ink-3` text below 4.5:1 | labels, focusable regions, `ink-3` #8794ae | axe-core WCAG 2.1 AA test on 14 views (0 critical/serious), keyboard test |
+
+Reviewed with no defect found: session tokens (HMAC-SHA256 per plane, constant-time compare, expiry, environment and
+prefix checks; visitor sessions only on public demos, never for administrators); the LLM gateway refuses session
+tokens; `/metrics` token-gated in production; API docs off in production; upload is text-only (500 KB, 403 for
+visitors); no HTML-injection sinks, no source maps, tokens in sessionStorage and never in URLs; CORS without
+credentials; every mutating route refused or sandboxed for visitors with shared state unchanged.
+
+**Accepted risks.** Pillow 13.0.0 advisory GHSA-rr9w-vmjp-9cg9 (no fix released; not in the runtime image, not
+reachable - supply-chain README). In-app rate limiting is per process and not volumetric protection (a 3,000-request
+flood still slowed a bystander to 2.9 s worst case): the edge must absorb floods. SSRF checks remain lexical without
+`CG_SSRF_RESOLVE_DNS`; deny-all egress is the boundary.
+
+**Severity counts (reviewed scope):** Critical 0 · High 1 (fixed) · Medium 3 (fixed) · Low 6 (fixed) · Info 2. No
+known critical or high exploitable defect remains open in the reviewed scope.
 
 ## 1b. Security changes in v1.3.1
 

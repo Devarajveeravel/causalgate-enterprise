@@ -7,8 +7,8 @@ here is hand-edited.
 |---|---|---|
 | `sbom-python.cdx.json` | cyclonedx-bom: `cyclonedx-py requirements requirements.lock` | CycloneDX 1.6 SBOM of the 150 pinned Python packages |
 | `sbom-web.cdx.json` | npm: `npm sbom --sbom-format cyclonedx --omit dev` | CycloneDX 1.5 SBOM of the 46 production web packages |
-| `pip-audit.json` | pip-audit 2.10.1: `pip-audit -r requirements.lock --no-deps --disable-pip` | 150 packages, **no known vulnerabilities** at generation time |
-| `npm-audit-prod.json`, `npm-audit-all.json` | `npm audit [--omit=dev] --json` | **0** advisories (production and all packages) |
+| `pip-audit.json` | pip-audit 2.10.1: `pip-audit -r requirements.lock --no-deps --disable-pip` (2026-12-23) | 150 packages, **1 known vulnerability**: Pillow 13.0.0, GHSA-rr9w-vmjp-9cg9 / CVE-2026-137940, no fixed version yet. Not reachable: Pillow is not in the runtime image; it comes only through matplotlib in the optional `charts`/`dev` extras (benchmark charts from the project's own data), and CausalGate never calls `ImageMath` or opens untrusted images. Accepted; upgrade when a fix ships |
+| `npm-audit-prod.json`, `npm-audit-all.json` | `npm audit [--omit=dev] --json` (2026-12-23) | **0** advisories (130 packages incl. the new dev dependency `@axe-core/playwright` 4.14.1) |
 | `licenses-python.json` | pip-licenses (`--python .venv/bin/python`) | Licence per installed package, 151 entries (long licence texts truncated) |
 | `licenses-web.json` | derived from `web/package-lock.json` | Licence per web package: 48 production, 80 development |
 | `image-os-packages.tsv` | `dpkg-query -W` inside `causalgate-enterprise:1.3.0` | 111 OS packages of the image (Ubuntu 24.04 substitute base) |

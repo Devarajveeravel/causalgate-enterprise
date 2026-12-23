@@ -1,0 +1,2 @@
+scorecard rows: committed 1.3.0 = 24, 1.3.2 = 24, identical = 23
+DIFF ('p95 ms', 'in-process') | ('MET', '0.243 ms (n=5000)') -> ('MET', '0.59 ms (n=5000)')

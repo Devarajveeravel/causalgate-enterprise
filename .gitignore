@@ -29,6 +29,7 @@ evals/results/program/*/
 !evals/results/ragas/
 !evals/results/govbench/
 !evals/results/ssrf-hostforms-v1/
+!evals/results/program_1.3.2/
 web/*.tsbuildinfo
 web/dist-crossorigin/
 external/

@@ -4,8 +4,8 @@ Automated assurance run on the 1.3.0 code. None of this is an independent penetr
 
 | Item | Tool | Result | Raw output |
 |---|---|---|---|
-| Static analysis (SAST) | Bandit 1.9.4, `bandit -r src` (29,150 lines) | **0 high, 0 medium**, 27 low (triaged below) | `bandit.json` |
-| API fuzzing | Schemathesis 4.36.3, seed 1218, `not_a_server_error`, 100 examples per operation | **6,677 generated requests on 98 operations, 0 server errors**; 3 warnings (below) | `schemathesis.txt`, `schemathesis-junit.xml` |
+| Static analysis (SAST) | Bandit 1.9.4, `bandit -r src` (29,601 lines, 1.3.2) | **0 high, 0 medium**, 27 low (triaged below); one B108 false positive in `preflight.py` annotated (path prefixes compared, nothing created) | `bandit.json` |
+| API fuzzing | Schemathesis 4.36.3, seed 1218, `not_a_server_error`, 100 examples per operation (re-run on 1.3.2, 2026-12-23) | **6,677 generated requests on 98 operations, 0 server errors** (same as 1.3.1). It did not generate the malformed-port URLs that made `/api/mcp/evaluate` answer 500 in 1.3.1 (found by code review, F-10) | `schemathesis.txt`, `schemathesis-junit.xml` |
 | Dependency advisories | pip-audit, npm audit | 0 known vulnerabilities (150 Python, all npm) | `../supply-chain/` |
 | Secret scan | detect-secrets 1.5.0 | 26 files flagged, all synthetic test data | `../supply-chain/README.md` |
 | HSM signing | SoftHSM 2.6.1 + python-pkcs11 0.10.1 | key generated non-extractable in the token; checkpoints signed and verified; fail-closed on missing module, token or key | `tests/test_pkcs11.py` |

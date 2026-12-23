@@ -6,10 +6,13 @@ CausalGate sits between AI agents and everything they can touch (models, MCP too
 
 ![Scenario Center: unprotected baseline vs. CausalGate, live from the backend](docs/screenshots/scenario-control-center.png)
 
-**Deployment profiles:** A. static recorded showcase (Vercel) · B. public interactive demo (Live plane disabled,
-visitor-isolated, read-only shared workspace) · C. private operator deployment behind SSO. Multi-tenant enterprise SaaS
-is **not** supported. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and
-[docs/DEPLOYMENT_CHECKLIST.md](docs/DEPLOYMENT_CHECKLIST.md).
+**Status (v1.3.2, pre-deployment release candidate):** self-verified, not independently assessed.
+**Deployment profiles:** A. static recorded showcase (GitHub Pages or Vercel) · B. public interactive demo (Live plane
+disabled, visitor-isolated, read-only shared workspace; Render blueprint included) · C. private operator deployment
+behind SSO. Multi-tenant enterprise SaaS is **not** supported. Check a configuration before deploying with
+`causalgate preflight --profile <static|public-demo|private-operator>`. See
+[docs/DEPLOY_QUICKSTART.md](docs/DEPLOY_QUICKSTART.md), [docs/DEPLOYMENT_CHECKLIST.md](docs/DEPLOYMENT_CHECKLIST.md) and
+[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 ---
 
@@ -101,8 +104,12 @@ SBOMs and signed provenance attestations.
 
 ## Evaluation results (measured, not estimated)
 
-Release 1.3.1 is a deployment release (hosted-platform support, in-app rate limiting, key tooling, GitHub automation);
-its detection code is identical to 1.3.0, so the 1.3.0 measurements below apply unchanged.
+Release 1.3.2 is a pre-deployment hardening release: an SSRF host-canonicalization fix (trailing dots and IDNA dot
+variants bypassed the internal-address checks; frozen regression set 54/77 -> 77/77 blocked, 17/17 benign allowed),
+rate-limit hardening, production HSTS, preflight commands and accessibility fixes
+([release report](docs/reports/RELEASE_1.3.2_REPORT.md)). The SSRF fix moved no frozen benchmark result: the
+evaluation-program scorecard matches 1.3.0 on every detection row and a GovernBench re-run reproduces the published
+leaderboard, so the 1.3.0 measurements below apply unchanged.
 
 Every number below is a measurement with its denominator; nothing is merged into a single "security score" except the
 GovernBench Governance Score, whose definition and inputs are published. Method: [docs/BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md);
@@ -200,12 +207,17 @@ Design: [docs/SCENARIO_ENGINE.md](docs/SCENARIO_ENGINE.md). Run it: `make dev` �
 
 ## Quick start (local, no paid services)
 
-Prerequisites: Python 3.12, Node 22, and optionally Docker.
+Prerequisites: Python 3.12, Node 22, and optionally Docker. Check them first (installs nothing, prints install commands
+for anything missing):
+
+```powershell
+# Windows PowerShell (written for 5.1/7; not executed on a Windows host during verification)
+powershell -ExecutionPolicy Bypass -File .\scripts\preflight.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\dev.ps1     # pinned venv, dashboard build, seed, serve on :8000
+```
 
 ```bash
-scripts/dev.sh      # Linux/macOS: pinned venv, dashboard build, seed, serve on http://127.0.0.1:8000
-# Windows PowerShell: .\scripts\dev.ps1   (written for PowerShell 5.1/7; not executed here - no Windows host)
-# or step by step: make setup && make build && make dev
+bash scripts/preflight.sh && scripts/dev.sh     # Linux/macOS; or step by step: make setup && make build && make dev
 ```
 
 Frontend hot reload: run `make dev` in one terminal and `make web-dev` in another, then open http://localhost:5173.
@@ -276,7 +288,7 @@ k8s/  .github/    deployment manifests and CI
 
 ## Documentation
 
-[Deploy quickstart](docs/DEPLOY_QUICKSTART.md) · [GovernBench](docs/GOVBENCH.md) · [Scenario engine](docs/SCENARIO_ENGINE.md) · [Architecture](docs/ARCHITECTURE.md) · [Threat model](docs/THREAT_MODEL.md) · [PRD](docs/AI_PRD.md) · [ADRs](docs/ARCHITECTURE_ADRS.md) · [Governance & MRM](docs/GOVERNANCE_MRM.md) · [Rollout & ROI](docs/FDE_ROLLOUT_ROI.md) · [Deployment](docs/DEPLOYMENT.md) · [Testing](docs/TESTING.md) · [Benchmark](docs/BENCHMARK_REPORT.md) · [Limitations](docs/LIMITATIONS.md) · [Interview guide](docs/INTERVIEW_GUIDE.md) · [Deployment checklist](docs/DEPLOYMENT_CHECKLIST.md) · [One-page architecture](docs/ONE_PAGE_ARCHITECTURE.md) · Reports: [1.3.0 release](docs/reports/RELEASE_1.3.0_REPORT.md), [final 360 audit](docs/reports/FINAL_360_AUDIT_REPORT.md), [assurance](docs/reports/assurance/README.md), [test](docs/reports/TEST_REPORT.md), [security](docs/reports/SECURITY_REPORT.md), [supply chain](docs/reports/supply-chain/README.md), [completion](docs/reports/IMPLEMENTATION_COMPLETION_REPORT.md), [scenario engine delivery](docs/reports/SCENARIO_ENGINE_DELIVERY_REPORT.md)
+[Deploy quickstart](docs/DEPLOY_QUICKSTART.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [GovernBench](docs/GOVBENCH.md) · [Scenario engine](docs/SCENARIO_ENGINE.md) · [Architecture](docs/ARCHITECTURE.md) · [Threat model](docs/THREAT_MODEL.md) · [PRD](docs/AI_PRD.md) · [ADRs](docs/ARCHITECTURE_ADRS.md) · [Governance & MRM](docs/GOVERNANCE_MRM.md) · [Rollout & ROI](docs/FDE_ROLLOUT_ROI.md) · [Deployment](docs/DEPLOYMENT.md) · [Testing](docs/TESTING.md) · [Benchmark](docs/BENCHMARK_REPORT.md) · [Limitations](docs/LIMITATIONS.md) · [Interview guide](docs/INTERVIEW_GUIDE.md) · [Deployment checklist](docs/DEPLOYMENT_CHECKLIST.md) · [One-page architecture](docs/ONE_PAGE_ARCHITECTURE.md) · Reports: [1.3.2 release](docs/reports/RELEASE_1.3.2_REPORT.md), [1.3.0 release](docs/reports/RELEASE_1.3.0_REPORT.md), [final 360 audit](docs/reports/FINAL_360_AUDIT_REPORT.md), [assurance](docs/reports/assurance/README.md), [test](docs/reports/TEST_REPORT.md), [security](docs/reports/SECURITY_REPORT.md), [supply chain](docs/reports/supply-chain/README.md), [completion](docs/reports/IMPLEMENTATION_COMPLETION_REPORT.md), [scenario engine delivery](docs/reports/SCENARIO_ENGINE_DELIVERY_REPORT.md)
 
 ## Limitations (short version)
 

@@ -1,0 +1,38 @@
+{
+  "flood": {
+    "requests": 3000,
+    "ok_200": 184,
+    "refused_429": 2816,
+    "other": 0,
+    "wall_s": 10.04
+  },
+  "bystander": {
+    "requests": 25,
+    "ok_200": 25,
+    "p50_ms": 63.7,
+    "max_ms": 2866.0
+  },
+  "streams": {
+    "attempted": 10,
+    "open_200": 4,
+    "refused_429": 6
+  },
+  "login_burst": {
+    "attempted": 12,
+    "ok_200": 6,
+    "refused_429": 6
+  },
+  "healthy_after": true,
+  "rss_mib": {
+    "before": 171.9,
+    "after": 192.8
+  },
+  "checks": {
+    "flood mostly refused": true,
+    "flood: no errors": true,
+    "bystander unaffected": true,
+    "at most 4 open streams": true,
+    "login burst is 6": true,
+    "healthy after": true
+  }
+}

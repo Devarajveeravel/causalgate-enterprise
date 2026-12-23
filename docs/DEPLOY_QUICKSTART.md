@@ -1,4 +1,4 @@
-# Deploy quickstart (v1.3.1)
+# Deploy quickstart (v1.3.2)
 
 The shortest path from this repository to something people can open. Pick by what you want to show:
 
@@ -15,15 +15,47 @@ sandboxes with the Live plane switched off. Never put the Live plane on a public
 
 Free-tier terms change often; the notes below were checked on 2026-12-21 (sources in section 8).
 
-## 1. Publish the repository on GitHub
+**Recommended order:** section 1 (GitHub), section 2 (Pages, profile A) and check it; then section 4 (Render, profile
+B) and check it with DEPLOYMENT_CHECKLIST.md; Vercel (section 3) only if you want a custom domain; profile C
+separately and privately (section 6). Multi-tenant SaaS is not supported.
+
+## 0. Check your machine and the archive (nothing is installed or changed)
+
+Windows PowerShell:
+
+```powershell
+Expand-Archive .\causalgate-enterprise-1.3.2-<commit>.zip -DestinationPath .
+Move-Item .\causalgate-enterprise-1.3.2-<commit>.zip.sha256 .   # keep the .sha256 next to the .zip
+python .\causalgate-enterprise\scripts\verify_release.py .\causalgate-enterprise-1.3.2-<commit>.zip   # RESULT: VERIFIED
+cd causalgate-enterprise
+powershell -ExecutionPolicy Bypass -File .\scripts\preflight.ps1      # OK / MISS per tool, with winget install commands
+```
+
+Linux/macOS:
 
 ```bash
-unzip causalgate-enterprise-1.3.1-<commit>.zip && cd causalgate-enterprise
-git init -b main && git add -A && git commit -m "CausalGate Enterprise 1.3.1"   # .gitignore keeps RELEASE_MANIFEST.json out
+python3 scripts/verify_release.py ../causalgate-enterprise-1.3.2-<commit>.zip   # from the extracted folder; RESULT: VERIFIED
+bash scripts/preflight.sh                                                       # RESULT: READY
+```
+
+`preflight.ps1` was written for this release but not executed on Windows here (no Windows host); its Linux twin was.
+
+## 1. Publish the repository on GitHub
+
+Windows PowerShell and Linux/macOS use the same Git commands (install Git first if `preflight` reported `MISS Git`):
+
+```bash
+git init -b main
+git add -A
+git commit -m "CausalGate Enterprise 1.3.2"             # .gitignore keeps RELEASE_MANIFEST.json out
 git remote add origin https://github.com/<you>/causalgate-enterprise.git      # create the empty repo on GitHub first
 git push -u origin main
-git tag v1.3.1 && git push origin v1.3.1                                        # starts the release workflow
+git tag v1.3.2
+git push origin v1.3.2                                  # starts the release workflow
 ```
+
+Before tagging, `python scripts/release_preflight.py` should end with `RESULT: READY TO RELEASE` (it refuses version
+drift, uncommitted changes and forbidden files).
 
 **Push protection.** GitHub blocks pushes that contain strings looking like provider secrets. The frozen held-out set
 `evals/datasets/causalgate-heldout-v2.jsonl` contains one synthetic Stripe-format test value (it tests the secret
@@ -79,7 +111,14 @@ free plan with the public-demo profile:
   API 20/s per client), keyed on Cloudflare's `CF-Connecting-IP` (Render sits behind Cloudflare);
 - the container listens on the `PORT` Render assigns; `/health` is the health check.
 
-No keys are needed for this profile: the Demo plane generates its own on first start. Render's free instances have no
+No keys are needed for this profile: the Demo plane generates its own on first start. Before creating the service,
+check the same settings locally (Windows: set them with `$env:CG_ENV="production"` etc.):
+
+```bash
+CG_ENV=production CG_PUBLIC_DEMO=true CG_LIVE_ENVIRONMENT_ENABLED=false CG_DEMO_MODE=true \
+  CG_RATE_LIMIT_CLIENT_IP_HEADER=cf-connecting-ip CG_CORS_ORIGINS='[]' RENDER=true \
+  .venv/bin/causalgate preflight --profile public-demo        # expected: RESULT: READY (0 fail, 0 warn)
+``` Render's free instances have no
 persistent disk and sleep after about 15 minutes without traffic (the first request then waits roughly a minute while
 it wakes); the demo resets on each restart, which suits a public demo.
 
@@ -88,8 +127,8 @@ Measured with the same image locally: ready 2.5 s after start; 142 MiB idle and 
 
 ## 5. Docker on your own server
 
-The `release` workflow publishes `ghcr.io/<you>/causalgate-enterprise:1.3.1` with an SBOM and a signed provenance
-attestation (`gh attestation verify oci://ghcr.io/<you>/causalgate-enterprise:1.3.1 -R <you>/causalgate-enterprise`).
+The `release` workflow publishes `ghcr.io/<you>/causalgate-enterprise:1.3.2` with an SBOM and a signed provenance
+attestation (`gh attestation verify oci://ghcr.io/<you>/causalgate-enterprise:1.3.2 -R <you>/causalgate-enterprise`).
 
 ```bash
 # public demo behind the tested nginx edge (TLS + rate limits): deploy/nginx/causalgate-public-demo.conf
@@ -98,7 +137,7 @@ docker compose --profile public-demo up -d causalgate-public-demo
 # or plain docker, with a host that assigns PORT and fronts TLS itself
 docker run -d -p 8080:8080 -e PORT=8080 -e CG_ENV=production -e CG_PUBLIC_DEMO=true \
   -e CG_LIVE_ENVIRONMENT_ENABLED=false -e CG_DEMO_MODE=true --read-only --tmpfs /tmp --cap-drop ALL \
-  -v cgdata:/data ghcr.io/<you>/causalgate-enterprise:1.3.1
+  -v cgdata:/data ghcr.io/<you>/causalgate-enterprise:1.3.2
 ```
 
 Behind a proxy you control, set `CG_RATE_LIMIT_PROXY_HOPS=1` if it overwrites `X-Forwarded-For` (the bundled nginx
@@ -120,7 +159,7 @@ variables. Keep the token login behind an authenticating proxy, or use OIDC (DEP
 ## 7. After deploying: five checks
 
 ```bash
-curl -s https://<host>/health                                            # {"status":"ok","version":"1.3.1",...}
+curl -s https://<host>/health                                            # {"status":"ok","version":"1.3.2",...}
 curl -s -o /dev/null -w '%{http_code}\n' https://<host>/docs             # 404 in production
 curl -s -X POST https://<host>/api/auth/demo-login -H 'content-type: application/json' \
      -d '{"username":"admin"}' -o /dev/null -w '%{http_code}\n'          # 403: no admin identity on a public demo
@@ -129,6 +168,10 @@ for i in $(seq 8); do curl -s -o /dev/null -w '%{http_code} ' -X POST https://<h
 ```
 
 Then open the site, sign in as a visitor, run "MCP rug pull" in the Scenario Center and confirm the verdict CONTAINED.
+DEPLOYMENT_CHECKLIST.md lists every check with its expected result.
+
+**Rollback:** Render - "Rollback" on the previous deploy; Pages - re-run the `pages` workflow on the previous commit;
+Docker - start the previous image tag. 1.3.2 has no database migration (DEPLOYMENT section 20).
 
 ## 8. Sources for the hosting notes (checked 2026-12-21)
 

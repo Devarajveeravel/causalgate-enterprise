@@ -1,4 +1,4 @@
-# Deployment guide (v1.3.1)
+# Deployment guide (v1.3.2)
 
 Read LIMITATIONS.md first. Use DEPLOYMENT_CHECKLIST.md to sign off a deployment. Every command below was run while
 preparing this release unless it is marked **not executed here**.
@@ -86,9 +86,9 @@ answers only with `X-CausalGate-Metrics-Token`, requests above `CG_MAX_REQUEST_B
 ## 3. Containers
 
 ```bash
-docker build -t causalgate-enterprise:1.3.1 .              # official bases (CI)
+docker build -t causalgate-enterprise:1.3.2 .              # official bases (CI)
 make docker-local-base                                     # substitute bases when Docker Hub is unreachable (used here)
-scripts/test_container_profiles.sh causalgate-enterprise:1.3.1   # 23 checks across the profiles
+scripts/test_container_profiles.sh causalgate-enterprise:1.3.2   # 23 checks across the profiles
 ```
 
 The image runs uvicorn with **one worker** as UID 10001; run it with `--read-only --tmpfs /tmp --cap-drop ALL
@@ -194,7 +194,7 @@ rollback across a schema change requires the pre-upgrade backup.
 curl -s https://HOST/health && curl -s https://HOST/ready
 causalgate attack-lab              # all scenarios pass in your environment
 causalgate audit verify            # chain and checkpoints intact
-python scripts/verify_release.py causalgate-enterprise-1.3.1-<sha>.zip   # before you deploy a release archive
+python scripts/verify_release.py causalgate-enterprise-1.3.2-<sha>.zip   # before you deploy a release archive
 ```
 
 ## 10. CI
@@ -327,9 +327,58 @@ platform-ready:
   `CG_RATE_LIMIT_CLIENT_IP_HEADER` (a header your platform's edge always sets, e.g. `cf-connecting-ip` on Render) or
   `CG_RATE_LIMIT_PROXY_HOPS=N` (the N-th `X-Forwarded-For` entry from the right, i.e. the one your own proxy appended).
   Configure either only if every request passes through that edge, otherwise clients could choose their own address.
+  Since 1.3.2 the value is parsed as an address: ports and brackets are dropped, IPv4-mapped IPv6 counts as the IPv4
+  client, IPv6 clients share one bucket per /64, and a value that is not an address falls back to the socket peer.
+  Each client may hold at most 4 open event streams (nginx: `limit_conn cg_streams 4`). The limiter is not flood
+  protection: it refuses cheaply but still spends CPU per request, so a public demo also needs an edge that absorbs
+  volumetric traffic (Cloudflare in front of Render does; or nginx / a WAF).
+- **Response headers.** Every response carries nosniff, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a strict
+  CSP, `Permissions-Policy` and `Cross-Origin-Opener-Policy: same-origin`; with `CG_ENV=production` also
+  `Strict-Transport-Security` (browsers ignore it over plain HTTP; the nginx edge hides the app's copy and sends its own).
 - **Keys as environment variables.** `causalgate keys generate --env` prints `CG_AUDIT_HMAC_KEY`, `CG_SESSION_SECRET` and
   `CG_CHECKPOINT_PRIVATE_KEY_B64` (the Ed25519 PEM as one base64 line). `--out DIR` writes them as 0600 files instead
   and never overwrites an existing key.
 
 Verified by `scripts/test_container_profiles.sh` (hosted public demo on an assigned port with 429s per client and an
 unforgeable client address; hosted operator with every key from the environment) and `tests/test_ratelimit.py`.
+
+## 19. Preflight before every deployment (1.3.2)
+
+Run the same configuration the server will see through the preflight. It reads `CG_*` variables (and `RENDER`,
+`WEB_CONCURRENCY`, `FORWARDED_ALLOW_IPS`), judges them against a profile and deploys or contacts nothing:
+
+```bash
+causalgate preflight --profile public-demo        # or static | private-operator; --json for machines
+```
+
+Exit 0: no FAIL. Exit 1: at least one FAIL - do not deploy. Exit 2: unknown profile or unreadable settings.
+
+| Check (id) | public-demo | private-operator |
+|---|---|---|
+| `env` must be production | FAIL | FAIL |
+| `live-plane` | FAIL if enabled | WARN if disabled |
+| `public-demo` | FAIL if off | FAIL if on |
+| `cors` / `mcp-origin` contain `*` | FAIL | FAIL |
+| `forwarded`: `FORWARDED_ALLOW_IPS=*` | FAIL | FAIL |
+| `workers` > 1 without distributed control; `distributed-db` on SQLite | FAIL | FAIL |
+| `rate-limit` off / `client-address` not configured / wrong header on Render | WARN | - |
+| `session-secret`, `audit-key` (>= 32 bytes), `key-separation`, `checkpoint-key` | - | FAIL |
+| `storage` ephemeral (Render, `/tmp`) | NOTE (demo resets) | FAIL |
+| `anchoring`, `access` (no OIDC), `mfa`, `session-ttl`, `demo-mode` | - | WARN |
+
+Windows: `.\scripts\preflight.ps1 -Profile public-demo` checks the prerequisites (Python 3.12+, Node 22+, npm, Git,
+optional Docker, a free port) with install commands, then runs the same preflight. Linux/macOS: `bash scripts/preflight.sh
+public-demo`.
+
+Before tagging a release, `python scripts/release_preflight.py [--archive <zip>]` refuses version drift across the 14
+places that declare it, uncommitted changes, a missing required file or release report, forbidden tracked files, and an
+archive whose checksum, manifest, commit or version does not match.
+
+## 20. Rollback
+
+1.3.2 has no database migration, so rolling back to 1.3.1 is an image change: deploy the previous tag
+(`causalgate-enterprise:1.3.1`, or the previous GHCR tag / Render deploy) on the same data. For a profile B demo on
+Render, use "Rollback" on the previous deploy in the Render dashboard; the demo state resets anyway. For profile C take
+a backup first (`causalgate db backup`), keep it until the new version has run for a while, and follow section 7 if a
+later release adds a migration. A rollback re-opens the issues fixed in 1.3.2 (SSRF host forms, rate-limit evasion over
+IPv6, missing HSTS on hosted platforms); prefer rolling forward.

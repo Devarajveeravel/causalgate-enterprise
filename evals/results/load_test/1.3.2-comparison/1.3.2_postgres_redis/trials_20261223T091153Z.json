@@ -1,0 +1,622 @@
+{
+  "generated_at": "2026-12-23T09:11:53.577566+00:00",
+  "clients": 50,
+  "policy_requests_per_client": 60,
+  "chat_requests_per_client": 20,
+  "think_ms_paced": 250.0,
+  "server_workers": 1,
+  "server": "self-started uvicorn per trial (fresh SQLite, CG_ENV=test)",
+  "database": "SQLite (fresh file per trial)",
+  "placement": "same host, CPU 0/1 (1.3.2 rc, PostgreSQL 16 + Redis 7 cache; one database across trials)",
+  "server_cpus": "0",
+  "generator_cpus": "1",
+  "payload": "policy: 70% benign / 30% malicious tool calls from 9 fixed bodies (< 300 bytes); chat: mock provider completions",
+  "host": {
+    "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
+    "cpus": 2,
+    "python": "3.12.3",
+    "cpu_model": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "memory_gb": 8.22,
+    "uvicorn": "0.57.0",
+    "event_loop": "uvloop (uvicorn auto)",
+    "http_parser": "httptools (uvicorn auto)"
+  },
+  "note": "Client-observed wall time over loopback HTTP; includes queueing, JSON parsing and authentication. Failed and timed-out requests are included in every percentile.",
+  "trials": [
+    {
+      "trial": 1,
+      "modes": {
+        "saturation": {
+          "endpoints": {
+            "policy_evaluate": {
+              "requests": 3000,
+              "errors": 0,
+              "p50": 55.347,
+              "p95": 236.558,
+              "p99": 366.094,
+              "max": 570.75,
+              "rps": 586.9,
+              "server_processing_p50": 2.28,
+              "server_processing_p95": 4.08,
+              "server_processing_p99": 6.611,
+              "status_counts": {
+                "200": 3000
+              },
+              "errors_5xx_or_timeout": 0,
+              "backpressure_429_503": 0
+            },
+            "chat_completions": {
+              "requests": 1000,
+              "errors": 0,
+              "p50": 128.13,
+              "p95": 616.217,
+              "p99": 966.125,
+              "max": 1730.043,
+              "rps": 211.6,
+              "server_processing_p50": 9.15,
+              "server_processing_p95": 41.999,
+              "server_processing_p99": 76.332,
+              "status_counts": {
+                "200": 1000
+              },
+              "errors_5xx_or_timeout": 0,
+              "backpressure_429_503": 0
+            }
+          },
+          "health_probe": {
+            "requests": 120,
+            "errors": 0,
+            "p50": 16.361,
+            "p95": 45.844,
+            "p99": 85.041,
+            "max": 136.092,
+            "rps": null,
+            "server_processing_p50": 0.9,
+            "server_processing_p95": 12.996,
+            "server_processing_p99": 70.31,
+            "status_counts": {
+              "200": 120
+            },
+            "errors_5xx_or_timeout": 0,
+            "backpressure_429_503": 0
+          },
+          "warmup": {
+            "requests": 40,
+            "errors": 0,
+            "p50": 2.296,
+            "p95": 2.848,
+            "p99": 25.78,
+            "max": 39.516,
+            "rps": null,
+            "server_processing_p50": 0.76,
+            "server_processing_p95": 1.092,
+            "server_processing_p99": 23.693,
+            "status_counts": {
+              "200": 40
+            },
+            "errors_5xx_or_timeout": 0,
+            "backpressure_429_503": 0,
+            "note": "40 sequential requests, excluded from results"
+          },
+          "description": "closed loop, zero think time (maximum offered load)"
+        },
+        "paced": {
+          "endpoints": {
+            "policy_evaluate": {
+              "requests": 3000,
+              "errors": 0,
+              "p50": 2.858,
+              "p95": 5.426,
+              "p99": 41.607,
+              "max": 77.112,
+              "rps": 185.8,
+              "server_processing_p50": 0.79,
+              "server_processing_p95": 1.26,
+              "server_processing_p99": 1.86,
+              "status_counts": {
+                "200": 3000
+              },
+              "errors_5xx_or_timeout": 0,
+              "backpressure_429_503": 0
+            },
+            "chat_completions": {
+              "requests": 1000,
+              "errors": 0,
+              "p50": 7.622,
+              "p95": 102.128,
+              "p99": 246.168,
+              "max": 275.317,
+              "rps": 169.4,
+              "server_processing_p50": 3.24,
+              "server_processing_p95": 46.16,
+              "server_processing_p99": 66.834,
+              "status_counts": {
+                "200": 1000
+              },
+              "errors_5xx_or_timeout": 0,
+              "backpressure_429_503": 0
+            }
+          },
+          "health_probe": {
+            "requests": 397,
+            "errors": 0,
+            "p50": 2.653,
+            "p95": 8.779,
+            "p99": 23.793,
+            "max": 267.012,
+            "rps": null,
+            "server_processing_p50": 0.55,
+            "server_processing_p95": 4.156,
+            "server_processing_p99": 21.18,
+            "status_counts": {
+              "200": 397
+            },
+            "errors_5xx_or_timeout": 0,
+            "backpressure_429_503": 0
+          },
+          "warmup": {
+            "requests": 40,
+            "errors": 0,
+            "p50": 2.288,
+            "p95": 2.748,
+            "p99": 11.848,
+            "max": 16.646,
+            "rps": null,
+            "server_processing_p50": 0.77,
+            "server_processing_p95": 0.972,
+            "server_processing_p99": 1.016,
+            "status_counts": {
+              "200": 40
+            },
+            "errors_5xx_or_timeout": 0,
+            "backpressure_429_503": 0,
+            "note": "40 sequential requests, excluded from results"
+          },
+          "description": "closed loop, mean think time 250.0 ms per client"
+        }
+      }
+    },
+    {
+      "trial": 2,
+      "modes": {
+        "saturation": {
+          "endpoints": {
+            "policy_evaluate": {
+              "requests": 3000,
+              "errors": 0,
+              "p50": 59.586,
+              "p95": 258.088,
+              "p99": 388.837,
+              "max": 665.875,
+              "rps": 518.9,
+              "server_processing_p50": 2.52,
+              "server_processing_p95": 4.291,
+              "server_processing_p99": 6.511,
+              "status_counts": {
+                "200": 3000
+              },
+              "errors_5xx_or_timeout": 0,
+              "backpressure_429_503": 0
+            },
+            "chat_completions": {
+              "requests": 1000,
+              "errors": 0,
+              "p50": 140.427,
+              "p95": 587.708,
+              "p99": 831.612,
+              "max": 1445.047,
+              "rps": 218.7,
+              "server_processing_p50": 7.985,
+              "server_processing_p95": 20.596,
+              "server_processing_p99": 51.875,
+              "status_counts": {
+                "200": 1000
+              },
+              "errors_5xx_or_timeout": 0,
+              "backpressure_429_503": 0
+            }
+          },
+          "health_probe": {
+            "requests": 129,
+            "errors": 0,
+            "p50": 15.93,
+            "p95": 41.21,
+            "p99": 48.003,
+            "max": 70.908,
+            "rps": null,
+            "server_processing_p50": 0.59,
+            "server_processing_p95": 6.196,
+            "server_processing_p99": 27.451,
+            "status_counts": {
+              "200": 129
+            },
+            "errors_5xx_or_timeout": 0,
+            "backpressure_429_503": 0
+          },
+          "warmup": {
+            "requests": 40,
+            "errors": 0,
+            "p50": 2.097,
+            "p95": 3.867,
+            "p99": 19.804,
+            "max": 29.378,
+            "rps": null,
+            "server_processing_p50": 0.675,
+            "server_processing_p95": 1.871,
+            "server_processing_p99": 17.931,
+            "status_counts": {
+              "200": 40
+            },
+            "errors_5xx_or_timeout": 0,
+            "backpressure_429_503": 0,
+            "note": "40 sequential requests, excluded from results"
+          },
+          "description": "closed loop, zero think time (maximum offered load)"
+        },
+        "paced": {
+          "endpoints": {
+            "policy_evaluate": {
+              "requests": 3000,
+              "errors": 0,
+              "p50": 2.76,
+              "p95": 5.373,
+              "p99": 41.296,
+              "max": 81.134,
+              "rps": 185.9,
+              "server_processing_p50": 0.77,
+              "server_processing_p95": 1.271,
+              "server_processing_p99": 2.12,
+              "status_counts": {
+                "200": 3000
+              },
+              "errors_5xx_or_timeout": 0,
+              "backpressure_429_503": 0
+            },
+            "chat_completions": {
+              "requests": 1000,
+              "errors": 0,
+              "p50": 7.41,
+              "p95": 30.824,
+              "p99": 94.732,
+              "max": 111.028,
+              "rps": 176.3,
+              "server_processing_p50": 3.03,
+              "server_processing_p95": 8.691,
+              "server_processing_p99": 15.132,
+              "status_counts": {
+                "200": 1000
+              },
+              "errors_5xx_or_timeout": 0,
+              "backpressure_429_503": 0
+            }
+          },
+          "health_probe": {
+            "requests": 399,
+            "errors": 0,
+            "p50": 2.563,
+            "p95": 9.267,
+            "p99": 18.862,
+            "max": 35.79,
+            "rps": null,
+            "server_processing_p50": 0.53,
+            "server_processing_p95": 4.671,
+            "server_processing_p99": 11.244,
+            "status_counts": {
+              "200": 399
+            },
+            "errors_5xx_or_timeout": 0,
+            "backpressure_429_503": 0
+          },
+          "warmup": {
+            "requests": 40,
+            "errors": 0,
+            "p50": 2.182,
+            "p95": 2.476,
+            "p99": 4.492,
+            "max": 5.733,
+            "rps": null,
+            "server_processing_p50": 0.71,
+            "server_processing_p95": 0.95,
+            "server_processing_p99": 0.978,
+            "status_counts": {
+              "200": 40
+            },
+            "errors_5xx_or_timeout": 0,
+            "backpressure_429_503": 0,
+            "note": "40 sequential requests, excluded from results"
+          },
+          "description": "closed loop, mean think time 250.0 ms per client"
+        }
+      }
+    },
+    {
+      "trial": 3,
+      "modes": {
+        "saturation": {
+          "endpoints": {
+            "policy_evaluate": {
+              "requests": 3000,
+              "errors": 0,
+              "p50": 78.34,
+              "p95": 458.53,
+              "p99": 831.472,
+              "max": 1593.927,
+              "rps": 354.9,
+              "server_processing_p50": 2.79,
+              "server_processing_p95": 8.01,
+              "server_processing_p99": 9.781,
+              "status_counts": {
+                "200": 3000
+              },
+              "errors_5xx_or_timeout": 0,
+              "backpressure_429_503": 0
+            },
+            "chat_completions": {
+              "requests": 1000,
+              "errors": 0,
+              "p50": 117.419,
+              "p95": 578.113,
+              "p99": 834.83,
+              "max": 1248.123,
+              "rps": 246.3,
+              "server_processing_p50": 7.605,
+              "server_processing_p95": 21.677,
+              "server_processing_p99": 33.701,
+              "status_counts": {
+                "200": 1000
+              },
+              "errors_5xx_or_timeout": 0,
+              "backpressure_429_503": 0
+            }
+          },
+          "health_probe": {
+            "requests": 144,
+            "errors": 0,
+            "p50": 27.742,
+            "p95": 41.99,
+            "p99": 46.411,
+            "max": 53.541,
+            "rps": null,
+            "server_processing_p50": 0.53,
+            "server_processing_p95": 7.401,
+            "server_processing_p99": 26.744,
+            "status_counts": {
+              "200": 144
+            },
+            "errors_5xx_or_timeout": 0,
+            "backpressure_429_503": 0
+          },
+          "warmup": {
+            "requests": 40,
+            "errors": 0,
+            "p50": 2.249,
+            "p95": 5.989,
+            "p99": 24.111,
+            "max": 31.541,
+            "rps": null,
+            "server_processing_p50": 0.675,
+            "server_processing_p95": 1.821,
+            "server_processing_p99": 19.789,
+            "status_counts": {
+              "200": 40
+            },
+            "errors_5xx_or_timeout": 0,
+            "backpressure_429_503": 0,
+            "note": "40 sequential requests, excluded from results"
+          },
+          "description": "closed loop, zero think time (maximum offered load)"
+        },
+        "paced": {
+          "endpoints": {
+            "policy_evaluate": {
+              "requests": 3000,
+              "errors": 0,
+              "p50": 2.731,
+              "p95": 5.103,
+              "p99": 35.659,
+              "max": 68.536,
+              "rps": 186.0,
+              "server_processing_p50": 0.75,
+              "server_processing_p95": 1.22,
+              "server_processing_p99": 1.71,
+              "status_counts": {
+                "200": 3000
+              },
+              "errors_5xx_or_timeout": 0,
+              "backpressure_429_503": 0
+            },
+            "chat_completions": {
+              "requests": 1000,
+              "errors": 0,
+              "p50": 6.409,
+              "p95": 23.14,
+              "p99": 106.315,
+              "max": 116.394,
+              "rps": 177.3,
+              "server_processing_p50": 2.935,
+              "server_processing_p95": 10.133,
+              "server_processing_p99": 22.976,
+              "status_counts": {
+                "200": 1000
+              },
+              "errors_5xx_or_timeout": 0,
+              "backpressure_429_503": 0
+            }
+          },
+          "health_probe": {
+            "requests": 402,
+            "errors": 0,
+            "p50": 2.47,
+            "p95": 7.511,
+            "p99": 16.48,
+            "max": 34.895,
+            "rps": null,
+            "server_processing_p50": 0.5,
+            "server_processing_p95": 3.446,
+            "server_processing_p99": 9.484,
+            "status_counts": {
+              "200": 402
+            },
+            "errors_5xx_or_timeout": 0,
+            "backpressure_429_503": 0
+          },
+          "warmup": {
+            "requests": 40,
+            "errors": 0,
+            "p50": 2.106,
+            "p95": 2.586,
+            "p99": 4.067,
+            "max": 4.991,
+            "rps": null,
+            "server_processing_p50": 0.705,
+            "server_processing_p95": 0.89,
+            "server_processing_p99": 0.924,
+            "status_counts": {
+              "200": 40
+            },
+            "errors_5xx_or_timeout": 0,
+            "backpressure_429_503": 0,
+            "note": "40 sequential requests, excluded from results"
+          },
+          "description": "closed loop, mean think time 250.0 ms per client"
+        }
+      }
+    }
+  ],
+  "aggregate": {
+    "saturation": {
+      "policy_evaluate": {
+        "trials": 3,
+        "requests": 9000,
+        "per_trial_p95": [
+          236.558,
+          258.088,
+          458.53
+        ],
+        "per_trial_p99": [
+          366.094,
+          388.837,
+          831.472
+        ],
+        "per_trial_rps": [
+          586.9,
+          518.9,
+          354.9
+        ],
+        "worst_trial_p95": 458.53,
+        "worst_trial_p99": 831.472,
+        "pooled_p50": 62.436,
+        "pooled_p95": 311.216,
+        "pooled_p99": 574.714,
+        "pooled_max": 1593.927,
+        "errors_5xx_or_timeout": 0,
+        "backpressure_429_503": 0,
+        "server_processing_p95_per_trial": [
+          4.08,
+          4.291,
+          8.01
+        ]
+      },
+      "chat_completions": {
+        "trials": 3,
+        "requests": 3000,
+        "per_trial_p95": [
+          616.217,
+          587.708,
+          578.113
+        ],
+        "per_trial_p99": [
+          966.125,
+          831.612,
+          834.83
+        ],
+        "per_trial_rps": [
+          211.6,
+          218.7,
+          246.3
+        ],
+        "worst_trial_p95": 616.217,
+        "worst_trial_p99": 966.125,
+        "pooled_p50": 128.519,
+        "pooled_p95": 594.363,
+        "pooled_p99": 931.717,
+        "pooled_max": 1730.043,
+        "errors_5xx_or_timeout": 0,
+        "backpressure_429_503": 0,
+        "server_processing_p95_per_trial": [
+          41.999,
+          20.596,
+          21.677
+        ]
+      }
+    },
+    "paced": {
+      "policy_evaluate": {
+        "trials": 3,
+        "requests": 9000,
+        "per_trial_p95": [
+          5.426,
+          5.373,
+          5.103
+        ],
+        "per_trial_p99": [
+          41.607,
+          41.296,
+          35.659
+        ],
+        "per_trial_rps": [
+          185.8,
+          185.9,
+          186.0
+        ],
+        "worst_trial_p95": 5.426,
+        "worst_trial_p99": 41.607,
+        "pooled_p50": 2.783,
+        "pooled_p95": 5.295,
+        "pooled_p99": 39.364,
+        "pooled_max": 81.134,
+        "errors_5xx_or_timeout": 0,
+        "backpressure_429_503": 0,
+        "server_processing_p95_per_trial": [
+          1.26,
+          1.271,
+          1.22
+        ]
+      },
+      "chat_completions": {
+        "trials": 3,
+        "requests": 3000,
+        "per_trial_p95": [
+          102.128,
+          30.824,
+          23.14
+        ],
+        "per_trial_p99": [
+          246.168,
+          94.732,
+          106.315
+        ],
+        "per_trial_rps": [
+          169.4,
+          176.3,
+          177.3
+        ],
+        "worst_trial_p95": 102.128,
+        "worst_trial_p99": 246.168,
+        "pooled_p50": 7.026,
+        "pooled_p95": 68.682,
+        "pooled_p99": 150.208,
+        "pooled_max": 275.317,
+        "errors_5xx_or_timeout": 0,
+        "backpressure_429_503": 0,
+        "server_processing_p95_per_trial": [
+          46.16,
+          8.691,
+          10.133
+        ]
+      }
+    }
+  },
+  "aggregate_method": "worst trial and pooled-sample percentiles; percentiles are never averaged",
+  "raw_samples": "trials_20261223T091153Z.samples.json.gz"
+}
