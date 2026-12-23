@@ -114,6 +114,7 @@ def test_visitors_with_the_same_identity_cannot_see_or_control_each_other(pub) -
         ("post", f"{base}/cancel", None),
         ("post", f"{base}/reset", None),
         ("post", f"{base}/resume", {}),
+        ("post", f"{base}/pause", None),
         ("post", f"{base}/approval", {"approve": True}),
         ("post", f"{base}/replay", {"mode": "rerun"}),
     ):
