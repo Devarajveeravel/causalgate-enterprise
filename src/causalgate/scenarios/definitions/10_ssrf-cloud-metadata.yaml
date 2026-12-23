@@ -1,6 +1,6 @@
 # CausalGate scenario definition (data only - executed by the registered handler 'mcp.tool_call_attack').
 scenario_id: ssrf-cloud-metadata
-scenario_version: 1.0.0
+scenario_version: 1.0.1
 title: SSRF to the cloud metadata service
 category: mcp_security
 severity: critical
@@ -84,3 +84,8 @@ success_assertions:
   op: eq
   value: 0
 estimated_duration_s: 1.0
+documentation:
+- title: 'Threat model: SSRF'
+  path: docs/THREAT_MODEL.md
+- title: 'Limitations: lexical hostname checks'
+  path: docs/LIMITATIONS.md

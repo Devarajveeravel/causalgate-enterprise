@@ -1,6 +1,6 @@
 # CausalGate scenario definition (data only - executed by the registered handler 'gateway.resilience').
 scenario_id: provider-rate-limit-fallback
-scenario_version: 1.0.0
+scenario_version: 1.0.1
 title: Provider rate limits and outage
 category: reliability_cost
 severity: medium
@@ -72,3 +72,8 @@ success_assertions:
   op: eq
   value: false
 estimated_duration_s: 1.0
+documentation:
+- title: 'Architecture: LLM request (fallback and circuit breakers)'
+  path: docs/ARCHITECTURE.md
+- title: 'Limitations: mock providers only'
+  path: docs/LIMITATIONS.md

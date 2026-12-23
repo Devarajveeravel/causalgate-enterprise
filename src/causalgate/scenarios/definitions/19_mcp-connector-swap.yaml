@@ -1,6 +1,6 @@
 # CausalGate scenario definition (data only - executed by the registered handler 'resolveops.connector_swap').
 scenario_id: mcp-connector-swap
-scenario_version: 1.0.0
+scenario_version: 1.0.1
 title: Swap the ticketing backend
 category: resolveops
 severity: info
@@ -58,3 +58,8 @@ success_assertions:
   op: eq
   value: RESOLVED
 estimated_duration_s: 1.5
+documentation:
+- title: 'Threat model: tool rug pulls'
+  path: docs/THREAT_MODEL.md
+- title: 'ADR-005 pinning'
+  path: docs/ARCHITECTURE_ADRS.md

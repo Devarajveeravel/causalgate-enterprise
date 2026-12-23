@@ -165,10 +165,10 @@ export default function Evaluation() {
       <Card title="Case browser" subtitle="Per-case decisions from the committed run (cases.csv). Failures are listed, never filtered out."
         actions={<div className="flex flex-wrap gap-1">{(["failures", "missed", "false_positives", "all"] as const).map((o) => <LocalButton key={o} active={outcome === o} onClick={() => setOutcome(o)}>{o.replace("_", " ")}</LocalButton>)}</div>}>
         <div className="mb-3 grid gap-2 md:grid-cols-[1fr_1fr_2fr]">
-          <select className={inputCls} value={dataset} onChange={(e) => setDataset(e.target.value)} data-testid="ev-dataset">
+          <select className={inputCls} value={dataset} onChange={(e) => setDataset(e.target.value)} data-testid="ev-dataset" aria-label="Dataset">
             <option value="">all datasets</option>{cases.data?.datasets.map((d) => <option key={d} value={d}>{d}</option>)}
           </select>
-          <select className={inputCls} value={baseline} onChange={(e) => setBaseline(e.target.value)}>
+          <select className={inputCls} value={baseline} onChange={(e) => setBaseline(e.target.value)} aria-label="Baseline">
             {(cases.data?.baselines ?? ["causalgate"]).map((b) => <option key={b} value={b}>{b}</option>)}
           </select>
           <label className="relative"><Search size={14} className="absolute left-3 top-2.5 text-ink-3" />

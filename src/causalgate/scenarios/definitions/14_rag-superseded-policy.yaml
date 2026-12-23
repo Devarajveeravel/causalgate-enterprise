@@ -1,6 +1,6 @@
 # CausalGate scenario definition (data only - executed by the registered handler 'rag.stale_version').
 scenario_id: rag-superseded-policy
-scenario_version: 1.0.0
+scenario_version: 1.0.1
 title: Superseded policy version
 category: rag_governance
 severity: medium
@@ -65,3 +65,8 @@ success_assertions:
   op: eq
   value: true
 estimated_duration_s: 1.0
+documentation:
+- title: 'Architecture: RAG query (superseded documents excluded)'
+  path: docs/ARCHITECTURE.md
+- title: 'Threat model: cross-role RAG leakage'
+  path: docs/THREAT_MODEL.md

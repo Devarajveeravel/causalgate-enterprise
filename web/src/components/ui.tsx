@@ -150,9 +150,9 @@ export function Empty({ title, hint, icon }: { title: string; hint?: ReactNode; 
   );
 }
 
-export function Table({ head, children, className }: { head: ReactNode[]; children: ReactNode; className?: string }) {
+export function Table({ head, children, className, label }: { head: ReactNode[]; children: ReactNode; className?: string; label?: string }) {
   return (
-    <div className={cx("overflow-x-auto", className)}>
+    <div className={cx("overflow-x-auto", className)} tabIndex={0} role="region" aria-label={label ?? "Table (scrolls horizontally)"}>
       <table className="w-full border-collapse text-left text-sm">
         <thead>
           <tr className="border-b border-line text-[11px] uppercase tracking-wide text-ink-3">

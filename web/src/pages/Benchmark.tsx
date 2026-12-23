@@ -183,8 +183,8 @@ function BenchmarkRuns() {
         {can("bench:run") && <Button variant="primary" onClick={() => start.run()} busy={start.busy} data-testid="bench-start"><Play size={14} />Start run</Button>}
       </div>
       <ActionError error={start.error} />
-      <div className="mt-4 overflow-x-auto">
-        <Table head={["Run", "Scope", "Policy", "Status", "Started", "Attack success (A / B / C / D)", ""]}>
+      <div className="mt-4">
+        <Table label="Benchmark runs" head={["Run", "Scope", "Policy", "Status", "Started", "Attack success (A / B / C / D)", ""]}>
           {(runs.data ?? []).map((r) => {
             const m = (k: string) => r.summary?.baselines?.find((x) => x.key === k);
             const asr = ["unprotected", "regex", "llm_judge", "causalgate"].map((k) => { const x = m(k); return !x ? "…" : x.status !== "executed" ? "n/e" : fmtPct(x.metrics?.attack_success_rate); }).join(" / ");

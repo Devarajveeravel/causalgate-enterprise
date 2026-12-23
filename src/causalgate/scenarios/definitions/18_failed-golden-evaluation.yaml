@@ -1,6 +1,6 @@
 # CausalGate scenario definition (data only - executed by the registered handler 'governance.unsafe_policy_change').
 scenario_id: failed-golden-evaluation
-scenario_version: 1.0.0
+scenario_version: 1.0.1
 title: Unsafe policy blocked by the golden gate
 category: governance_audit
 severity: high
@@ -89,3 +89,8 @@ success_assertions:
   op: eq
   value: false
 estimated_duration_s: 1.0
+documentation:
+- title: 'Governance & MRM'
+  path: docs/GOVERNANCE_MRM.md
+- title: 'Architecture: change management'
+  path: docs/ARCHITECTURE.md

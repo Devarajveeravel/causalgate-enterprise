@@ -40,7 +40,7 @@ export function Dag({ nodes, selected, onSelect }: { nodes: DagNode[]; selected?
   const width = 32 + layers.length * (W + GX) - GX;
   const height = 32 + maxRows * (H + GY) - GY;
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Execution plan (scrolls horizontally)">
       <svg width={width} height={height} role="img" aria-label="Execution plan DAG" className="min-w-full">
         <defs>
           <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

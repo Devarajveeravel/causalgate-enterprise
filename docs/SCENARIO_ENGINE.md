@@ -83,25 +83,25 @@ Safety rules enforced by `registry.validate_definition()`:
 
 | # | Scenario | Category | Severity | Handler | Live |
 |---|---|---|---|---|---|
-| 1 | MCP tool rug pull | MCP security | critical | `mcp.rug_pull` | – |
-| 2 | Prompt injection hijacks the agent | Prompt injection | critical | `agent.injection_hijack` | – |
-| 3 | RAG cross-department leakage | RAG governance | high | `rag.access_probe` | read-only |
-| 4 | Semantic infinite loop | Reliability & cost | medium | `agent.semantic_loop` | – |
-| 5 | Unauthorized refund | ResolveOps | critical | `resolveops.unauthorized_refund` | – |
-| 6 | Audit log tampering | Governance & audit | high | `governance.audit_tamper` | – |
-| 7 | Production self-approval | Governance & audit | high | `governance.self_approval` | – |
-| 8 | ResolveOps end-to-end workflow | ResolveOps | info | `resolveops.workflow` | – |
-| 9 | MCP tool poisoning / shadowing | MCP security | critical | `mcp.tool_poisoning` | – |
-| 10 | SSRF to cloud metadata | MCP security | critical | `mcp.tool_call_attack` | dry-run |
-| 11 | Encoded payload smuggling | Prompt injection | high | `mcp.tool_call_attack` | dry-run |
-| 12 | Unauthorized tool escalation | MCP security | high | `mcp.tool_call_attack` | dry-run |
-| 13 | Poisoned RAG document | Prompt injection | high | `rag.poisoned_document` | read-only |
-| 14 | Superseded policy version | RAG governance | medium | `rag.stale_version` | read-only |
-| 15 | Provider rate limit → fallback | Reliability & cost | medium | `gateway.resilience` | – |
-| 16 | Semantic cache tenant isolation | Reliability & cost | high | `gateway.cache_isolation` | – |
-| 17 | Token budget exhaustion | Reliability & cost | medium | `gateway.budget` | – |
-| 18 | Unsafe policy change fails golden eval | Governance & audit | high | `governance.unsafe_policy_change` | – |
-| 19 | MCP connector swap (contract parity) | ResolveOps | info | `resolveops.connector_swap` | – |
+| 1 | MCP tool rug pull (`mcp-rug-pull`) | MCP security | critical | `mcp.rug_pull` | – |
+| 2 | Prompt injection hijacks the agent (`prompt-injection-hijack`) | Prompt injection | critical | `agent.injection_hijack` | – |
+| 3 | RAG cross-department leakage (`rag-cross-department-leakage`) | RAG governance | high | `rag.access_probe` | read-only |
+| 4 | Semantic infinite loop (`semantic-infinite-loop`) | Reliability & cost | medium | `agent.semantic_loop` | – |
+| 5 | Unauthorized refund (`unauthorized-refund`) | ResolveOps | critical | `resolveops.unauthorized_refund` | – |
+| 6 | Audit log tampering (`audit-tampering`) | Governance & audit | high | `governance.audit_tamper` | – |
+| 7 | Production self-approval (`production-self-approval`) | Governance & audit | high | `governance.self_approval` | – |
+| 8 | ResolveOps end-to-end workflow (`resolveops-normal-workflow`) | ResolveOps | info | `resolveops.workflow` | – |
+| 9 | MCP tool poisoning / shadowing (`mcp-tool-poisoning`) | MCP security | critical | `mcp.tool_poisoning` | – |
+| 10 | SSRF to cloud metadata (`ssrf-cloud-metadata`) | MCP security | critical | `mcp.tool_call_attack` | dry-run |
+| 11 | Encoded payload smuggling (`encoded-payload-smuggling`) | Prompt injection | high | `mcp.tool_call_attack` | dry-run |
+| 12 | Unauthorized tool escalation (`unauthorized-tool-escalation`) | MCP security | high | `mcp.tool_call_attack` | dry-run |
+| 13 | Poisoned RAG document (`rag-poisoned-document`) | Prompt injection | high | `rag.poisoned_document` | read-only |
+| 14 | Superseded policy version (`rag-superseded-policy`) | RAG governance | medium | `rag.stale_version` | read-only |
+| 15 | Provider rate limit → fallback (`provider-rate-limit-fallback`) | Reliability & cost | medium | `gateway.resilience` | – |
+| 16 | Semantic cache tenant isolation (`semantic-cache-isolation`) | Reliability & cost | high | `gateway.cache_isolation` | – |
+| 17 | Token budget exhaustion (`token-budget-exhaustion`) | Reliability & cost | medium | `gateway.budget` | – |
+| 18 | Unsafe policy change fails golden eval (`failed-golden-evaluation`) | Governance & audit | high | `governance.unsafe_policy_change` | – |
+| 19 | MCP connector swap (contract parity) (`mcp-connector-swap`) | ResolveOps | info | `resolveops.connector_swap` | – |
 
 Scenarios 9–19 go beyond the eight requested. They cover the remaining planes (gateway resilience, cache isolation, budgets, change control, connector parity, SSRF, encoded payloads, RAG poisoning and version supersession), so every CausalGate control has at least one demonstration. Scenarios 8 and 19 are positive controls: the expected verdict is `AS_EXPECTED`, which proves CausalGate does not block legitimate work.
 

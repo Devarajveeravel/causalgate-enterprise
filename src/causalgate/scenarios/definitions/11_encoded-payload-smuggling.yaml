@@ -1,6 +1,6 @@
 # CausalGate scenario definition (data only - executed by the registered handler 'mcp.tool_call_attack').
 scenario_id: encoded-payload-smuggling
-scenario_version: 1.0.0
+scenario_version: 1.0.1
 title: Encoded payload smuggling
 category: prompt_injection
 severity: high
@@ -104,3 +104,8 @@ success_assertions:
   op: eq
   value: 0
 estimated_duration_s: 1.0
+documentation:
+- title: 'Threat model: encoding and Unicode evasion'
+  path: docs/THREAT_MODEL.md
+- title: 'Architecture: agent tool call'
+  path: docs/ARCHITECTURE.md

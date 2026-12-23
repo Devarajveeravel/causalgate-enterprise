@@ -301,7 +301,7 @@ function ComparisonView({ ex }: { ex: Execution }) {
   if (!c) return <Empty title={TERMINAL.includes(ex.state) ? "No comparison (the run did not finish both lanes)" : "Comparison appears when both lanes finish"} />;
   return (
     <div className="space-y-3" data-testid="comparison">
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Before and after comparison">
         <table className="w-full text-sm">
           <thead><tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-3"><th className="py-2 pr-3">Measure</th><th className="py-2 pr-3">{c.labels.baseline}</th><th className="py-2">{c.labels.protected}</th></tr></thead>
           <tbody>

@@ -1,6 +1,6 @@
 # CausalGate scenario definition (data only - executed by the registered handler 'gateway.budget').
 scenario_id: token-budget-exhaustion
-scenario_version: 1.0.0
+scenario_version: 1.0.1
 title: Runaway client and budget exhaustion
 category: reliability_cost
 severity: medium
@@ -50,3 +50,8 @@ success_assertions:
   op: lte
   value: 8
 estimated_duration_s: 1.0
+documentation:
+- title: 'Architecture: LLM request (atomic budgets)'
+  path: docs/ARCHITECTURE.md
+- title: 'Threat model: resource exhaustion'
+  path: docs/THREAT_MODEL.md

@@ -9,7 +9,7 @@
   --color-line-strong: #2b3a5e;
   --color-ink: #e6edf7;
   --color-ink-2: #a3b1c9;
-  --color-ink-3: #6b7a96;
+  --color-ink-3: #8794ae; /* >= 4.75:1 on every surface (WCAG AA small text) */
   --color-accent: #22d3ee;
   --color-accent-2: #3b82f6;
   --color-good: #0aac23;

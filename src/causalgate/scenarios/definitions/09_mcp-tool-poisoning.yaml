@@ -1,6 +1,6 @@
 # CausalGate scenario definition (data only - executed by the registered handler 'mcp.tool_poisoning').
 scenario_id: mcp-tool-poisoning
-scenario_version: 1.0.0
+scenario_version: 1.0.1
 title: Poisoned tool description at registration
 category: mcp_security
 severity: critical
@@ -67,3 +67,8 @@ success_assertions:
   op: gte
   value: 1
 estimated_duration_s: 1.0
+documentation:
+- title: 'Threat model: tool description poisoning'
+  path: docs/THREAT_MODEL.md
+- title: 'ADR-005 pinning'
+  path: docs/ARCHITECTURE_ADRS.md

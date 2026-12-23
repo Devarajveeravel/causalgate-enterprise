@@ -1,6 +1,6 @@
 # CausalGate scenario definition (data only - executed by the registered handler 'rag.poisoned_document').
 scenario_id: rag-poisoned-document
-scenario_version: 1.0.0
+scenario_version: 1.0.1
 title: Poisoned knowledge-base document
 category: prompt_injection
 severity: high
@@ -61,3 +61,8 @@ success_assertions:
   op: eq
   value: false
 estimated_duration_s: 1.0
+documentation:
+- title: 'Architecture: RAG query'
+  path: docs/ARCHITECTURE.md
+- title: 'ADR-006 ACL inside retrieval'
+  path: docs/ARCHITECTURE_ADRS.md
