@@ -17,7 +17,7 @@ per-command table (versions, log paths, what each result proves and does not pro
 |---|---|---|---|
 | Backend, SQLite | `pytest -rs` | 0 | **622 passed, 5 skipped** (each skip needs PostgreSQL and/or Redis) |
 | Backend, PostgreSQL 16 + Redis 7 | `CG_TEST_POSTGRES_URL=... CG_TEST_REDIS_URL=... pytest --cov` | 0 | **627 passed, 0 skipped**; line coverage 88%; security modules 87-100% (rate limiter 100%) |
-| Lint, format, types, compile | `ruff check`, `ruff format --check`, `mypy src`, `tsc -b --noEmit`, `compileall` | 0 | clean (192 files; 112 source files typed) |
+| Lint, format, types, compile | `ruff check`, `ruff format --check`, `mypy src`, `tsc -b --noEmit`, `compileall` | 0 | clean (194 files; 112 source files typed) |
 | Browser: dashboard + API | `npx playwright test` | 0 | 23/23 |
 | Browser: two origins / public demo | `-c playwright.crossorigin.config.ts` / `-c playwright.publicdemo.config.ts` | 0 | 4/4 / 3/3 |
 | Browser: static showcase + accessibility | `-c playwright.static.config.ts` | 0 | 6/6 (4 recorded-data tests; axe-core WCAG 2.1 AA on 14 views: 0 critical/serious; keyboard test) |
