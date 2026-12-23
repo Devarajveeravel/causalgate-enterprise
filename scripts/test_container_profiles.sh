@@ -52,6 +52,7 @@ EID=$(http cgprof-demo /api/scenarios/mcp-rug-pull/execute POST '{}' "$TOK" id)
 for _ in $(seq 30); do st=$(http cgprof-demo "/api/scenario-executions/$EID" GET "" "$TOK" state); [ "$st" = COMPLETED ] && break; sleep 1; done
 check "scenario completes with no network" "$st" COMPLETED
 check "API docs hidden in production" "$(http cgprof-demo /docs)" 404
+check "production sends HSTS and a permissions policy" "$(docker exec cgprof-demo python -c "import urllib.request as u; h=u.urlopen('http://127.0.0.1:8000/health').headers; print(bool(h.get('strict-transport-security')) and 'camera=()' in h.get('permissions-policy', ''))")" True
 check "metrics need a scrape token" "$(http cgprof-demo /metrics)" 404
 
 echo "== public demo profile"

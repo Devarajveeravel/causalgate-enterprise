@@ -253,6 +253,9 @@ def test_security_headers_and_csp(client):
     csp = r.headers["content-security-policy"]
     assert "default-src 'self'" in csp and "frame-ancestors 'none'" in csp and "object-src 'none'" in csp
     assert "content-security-policy" not in client.get("/docs").headers
+    # 1.3.2 (F-05): parity with the nginx edge and Vercel for hosts without an edge of their own
+    assert "camera=()" in r.headers["permissions-policy"] and r.headers["cross-origin-opener-policy"] == "same-origin"
+    assert "strict-transport-security" not in r.headers  # development/test: no HSTS
 
 
 # ------------------------------------------------------------------ HTTP hardening (P1.6)

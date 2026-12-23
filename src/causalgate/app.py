@@ -34,7 +34,12 @@ _SECURITY_HEADERS = [
     (b"x-content-type-options", b"nosniff"),
     (b"x-frame-options", b"DENY"),
     (b"referrer-policy", b"no-referrer"),
+    (b"permissions-policy", b"camera=(), microphone=(), geolocation=(), payment=(), usb=()"),
+    (b"cross-origin-opener-policy", b"same-origin"),
 ]
+# Production only: hosted platforms without your own edge (Render) would otherwise send no HSTS. Browsers ignore the
+# header on plain HTTP, so a private HTTP deployment is unaffected; the nginx edge hides this copy and sets its own.
+_HSTS = (b"strict-transport-security", b"max-age=31536000; includeSubDomains")
 # Strict CSP for the dashboard and API. FastAPI's interactive docs load Swagger UI from a CDN, so they are exempt.
 _CSP = (
     b"content-security-policy",
@@ -119,6 +124,7 @@ class ObserveMiddleware:
     def __init__(self, app: ASGIApp, container: Container):
         self.app = app
         self.c = container
+        self.headers = [*_SECURITY_HEADERS, *([_HSTS] if container.settings.env == "production" else [])]
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -131,7 +137,7 @@ class ObserveMiddleware:
             if message["type"] == "http.response.start":
                 ms = (time.perf_counter() - t0) * 1000
                 headers = list(message.get("headers", []))
-                headers.extend(_SECURITY_HEADERS)
+                headers.extend(self.headers)
                 if not path.startswith(_CSP_EXEMPT):
                     headers.append(_CSP)
                 headers.append((b"server-timing", f"app;dur={ms:.2f}".encode()))
