@@ -9,6 +9,7 @@ from __future__ import annotations
 import ipaddress
 import posixpath
 import re
+import unicodedata
 import urllib.parse
 from dataclasses import asdict, dataclass
 from typing import Any
@@ -54,6 +55,17 @@ _REBIND = re.compile(
 _EXTRA_BLOCKED_NETS = [
     ipaddress.ip_network(n) for n in ("100.64.0.0/10", "198.18.0.0/15", "192.0.0.0/24", "fd00:ec2::/32")
 ]
+
+
+# UTS #46 label separators: browsers and Python's ``idna`` codec (used by httpx/requests) treat them as '.'.
+_IDNA_DOTS = re.compile("[\u3002\uff0e\uff61]")
+
+
+def canonical_host(host: str) -> str:
+    """The host an HTTP client actually resolves: IDNA dot variants -> '.', NFKC, lower case, and no trailing dots
+    ("localhost." and "169.254.169.254." are the fully qualified forms of the same names)."""
+    h = _IDNA_DOTS.sub(".", unicodedata.normalize("NFKC", _IDNA_DOTS.sub(".", host)))
+    return h.lower().rstrip(".")
 
 
 def parse_ip_any(host: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
@@ -143,9 +155,10 @@ def _check_url(u: str, egress_allowlist: list[str] | None = None, resolve_dns: b
         findings.append(Finding("SSRF_SCHEME", "ssrf", "high", f"scheme '{scheme}' is not allowed", _ev(url)))
         return findings
     try:
-        host = parts.hostname or ""
+        host = canonical_host(parts.hostname or "")
+        port = parts.port  # raises for a non-numeric or out-of-range port
     except ValueError:
-        return [Finding("SSRF_MALFORMED_URL", "ssrf", "high", "invalid host", _ev(url))]
+        return [Finding("SSRF_MALFORMED_URL", "ssrf", "high", "invalid host or port", _ev(url))]
     if not host:
         return [Finding("SSRF_MALFORMED_URL", "ssrf", "high", "URL has no host", _ev(url))]
     if parts.username or parts.password:
@@ -173,8 +186,8 @@ def _check_url(u: str, egress_allowlist: list[str] | None = None, resolve_dns: b
                     break
         except OSError:
             findings.append(Finding("SSRF_DNS_FAILURE", "ssrf", "medium", f"{host} did not resolve", _ev(url)))
-    if parts.port and parts.port not in (80, 443, 8080, 8443) and not findings:
-        findings.append(Finding("SSRF_UNUSUAL_PORT", "ssrf", "medium", f"port {parts.port}", _ev(url)))
+    if port and port not in (80, 443, 8080, 8443) and not findings:
+        findings.append(Finding("SSRF_UNUSUAL_PORT", "ssrf", "medium", f"port {port}", _ev(url)))
     if egress_allowlist is not None and not findings and not _host_matches(host, egress_allowlist):
         findings.append(
             Finding(
