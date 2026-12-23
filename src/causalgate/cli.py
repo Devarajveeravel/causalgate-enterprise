@@ -425,6 +425,41 @@ def govbench_verify(
     raise typer.Exit(0 if res["ok"] else 1)
 
 
+@app.command("preflight")
+def preflight_cmd(
+    profile: str = typer.Option(..., "--profile", help="static | public-demo | private-operator"),
+    as_json: bool = typer.Option(False, "--json", help="machine-readable output"),
+) -> None:
+    """Check the current CG_* configuration against a deployment profile. Deploys and contacts nothing.
+
+    Exit 0: no FAIL. Exit 1: at least one FAIL (do not deploy). Exit 2: unknown profile or unreadable settings."""
+    from pydantic import ValidationError
+
+    from causalgate import preflight
+
+    if profile not in preflight.PROFILES:
+        typer.echo(f"unknown profile {profile!r}; choose one of {', '.join(preflight.PROFILES)}", err=True)
+        raise typer.Exit(2)
+    try:
+        checks = preflight.run(profile)
+    except ValidationError as e:
+        typer.echo(f"FAIL  settings  the CG_* configuration is invalid:\n{e}", err=True)
+        raise typer.Exit(2) from e
+    fails = sum(c.level == "FAIL" for c in checks)
+    warns = sum(c.level == "WARN" for c in checks)
+    if as_json:
+        typer.echo(json.dumps({"profile": profile, "fail": fails, "warn": warns, "checks": preflight.as_dicts(checks)},
+                              indent=2))  # fmt: skip
+    else:
+        from causalgate import __version__
+
+        typer.echo(f"CausalGate {__version__} preflight - profile {profile}")
+        for c in checks:
+            typer.echo(f"{c.level:5s} {c.id:16s} {c.message}" + (f"\n{'':23s}fix: {c.fix}" if c.fix else ""))
+        typer.echo(f"RESULT: {'NOT READY' if fails else 'READY'} ({fails} fail, {warns} warn)")
+    raise typer.Exit(1 if fails else 0)
+
+
 @app.command("attack-lab")
 def attack_lab(fail_on_error: bool = True) -> None:
     """Execute every Security Attack Lab scenario against the live engine."""

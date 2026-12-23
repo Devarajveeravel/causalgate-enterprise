@@ -29,8 +29,11 @@ RUN --mount=type=secret,id=build_ca,required=false \
 
 # ---- stage 3: runtime ---------------------------------------------------------------------------------------
 FROM ${PYTHON_IMAGE} AS runtime
+# Kept equal to pyproject.toml by scripts/release_preflight.py; the release workflow's metadata step also sets it.
+ARG CG_VERSION=1.3.1
 LABEL org.opencontainers.image.title="CausalGate Enterprise" \
       org.opencontainers.image.description="Security & governance control plane for autonomous AI agents" \
+      org.opencontainers.image.version="${CG_VERSION}" \
       org.opencontainers.image.licenses="Apache-2.0"
 # FORWARDED_ALLOW_IPS: which peers may set X-Forwarded-For/-Proto (read by uvicorn). Default: none but loopback.
 # Set it to your reverse proxy's address (e.g. the compose network or ingress pod CIDR) - never "*" on a host that
