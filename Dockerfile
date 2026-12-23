@@ -30,7 +30,7 @@ RUN --mount=type=secret,id=build_ca,required=false \
 # ---- stage 3: runtime ---------------------------------------------------------------------------------------
 FROM ${PYTHON_IMAGE} AS runtime
 # Kept equal to pyproject.toml by scripts/release_preflight.py; the release workflow's metadata step also sets it.
-ARG CG_VERSION=1.3.1
+ARG CG_VERSION=1.3.2
 LABEL org.opencontainers.image.title="CausalGate Enterprise" \
       org.opencontainers.image.description="Security & governance control plane for autonomous AI agents" \
       org.opencontainers.image.version="${CG_VERSION}" \

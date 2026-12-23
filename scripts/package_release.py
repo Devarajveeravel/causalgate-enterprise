@@ -142,6 +142,21 @@ REQUIRED = [
     "web/e2e-pages/pages.spec.ts",
     "evals/submissions/README.md",
     "evals/results/govbench/reproductions/1.3.1.json",
+    # 1.3.2 deliverables (pre-deployment release candidate)
+    "docs/reports/RELEASE_1.3.2_REPORT.md",
+    "docs/TROUBLESHOOTING.md",
+    "src/causalgate/preflight.py",
+    "scripts/release_preflight.py",
+    "scripts/preflight.ps1",
+    "scripts/preflight.sh",
+    "scripts/eval_ssrf_hostforms.py",
+    "evals/datasets/ssrf-hostforms-v1.jsonl",
+    "evals/results/ssrf-hostforms-v1/1.3.1.json",
+    "evals/results/ssrf-hostforms-v1/1.3.2.json",
+    "tests/test_preflight.py",
+    "tests/test_release_preflight.py",
+    "tests/test_ssrf_hostforms.py",
+    "tests/test_public_demo_routes.py",
 ]
 FORBIDDEN_PARTS = {".venv", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "dist"}
 FORBIDDEN_SUFFIXES = {".pyc", ".db", ".db-wal", ".db-shm", ".key", ".pem", ".sqlite"}
