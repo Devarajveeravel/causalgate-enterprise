@@ -44,7 +44,7 @@ def _secret_val(v: object) -> str:
 
 def _ephemeral(s: Settings, env: Mapping[str, str]) -> bool:
     data = str(Path(s.data_dir).resolve()) if s.data_dir else ""
-    volatile = ("/tmp", "/dev/shm", "/var/tmp")  # noqa: S108 - prefixes we compare against, nothing is created
+    volatile = ("/tmp", "/dev/shm", "/var/tmp")  # noqa: S108  # nosec B108 - compared against, nothing is created
     return bool(env.get("RENDER")) or data.startswith(volatile)
 
 

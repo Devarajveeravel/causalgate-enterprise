@@ -20,8 +20,9 @@ if ! docker image inspect cg-local/ubuntu-python:3.12-noble >/dev/null 2>&1; the
 fi
 
 if ! docker image inspect cg-local/node:22-noble >/dev/null 2>&1; then
-  "$NODE_HOME/bin/node" --version | grep -q '^v22\.' || { echo "Node 22 required at $NODE_HOME" >&2; exit 1; }
+  grep -q '^v22\.' <<<"$("$NODE_HOME/bin/node" --version)" || { echo "Node 22 required at $NODE_HOME" >&2; exit 1; }
   mkdir -p "$WORK/node" && cp -a "$NODE_HOME" "$WORK/node/node22"
+  # shellcheck disable=SC2016 # $PATH must reach the Dockerfile literally
   printf 'FROM cg-local/ubuntu-python:3.12-noble\nCOPY node22 /usr/local/node22\nENV PATH=/usr/local/node22/bin:$PATH\n' \
     > "$WORK/node/Dockerfile"
   docker build -q -t cg-local/node:22-noble "$WORK/node"

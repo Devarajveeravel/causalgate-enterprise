@@ -1,6 +1,6 @@
 {
   "errors": [],
-  "generated_at": "2026-12-21T13:57:18Z",
+  "generated_at": "2026-12-23T09:40:00Z",
   "metrics": {
     "_totals": {
       "CONFIDENCE.HIGH": 25,
@@ -11,9 +11,9 @@
       "SEVERITY.LOW": 27,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 29337,
+      "loc": 29601,
       "nosec": 0,
-      "skipped_tests": 10
+      "skipped_tests": 13
     },
     "src/causalgate/__init__.py": {
       "CONFIDENCE.HIGH": 0,
@@ -232,7 +232,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 235,
+      "loc": 239,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -505,7 +505,7 @@
       "SEVERITY.LOW": 4,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 580,
+      "loc": 609,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -830,7 +830,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 512,
+      "loc": 520,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -964,6 +964,19 @@
       "nosec": 0,
       "skipped_tests": 0
     },
+    "src/causalgate/preflight.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 179,
+      "nosec": 0,
+      "skipped_tests": 3
+    },
     "src/causalgate/rag/__init__.py": {
       "CONFIDENCE.HIGH": 0,
       "CONFIDENCE.LOW": 0,
@@ -1025,7 +1038,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 104,
+      "loc": 148,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -1962,7 +1975,7 @@
       "test_name": "blacklist"
     },
     {
-      "code": "576     import sqlite3\n577     import subprocess\n578     import tarfile\n",
+      "code": "611     import sqlite3\n612     import subprocess\n613     import tarfile\n",
       "col_offset": 4,
       "end_col_offset": 21,
       "filename": "src/causalgate/cli.py",
@@ -1973,16 +1986,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Consider possible security implications associated with the subprocess module.",
-      "line_number": 577,
+      "line_number": 612,
       "line_range": [
-        577
+        612
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess",
       "test_id": "B404",
       "test_name": "blacklist"
     },
     {
-      "code": "608             # argument list, no shell; operator-run CLI with the deployment's own configured database URL\n609             subprocess.run([_tool(\"pg_dump\"), \"--format=custom\", f\"--file={target}\", dsn], check=True)  # noqa: S603\n610         digest = hashlib.sha256(target.read_bytes()).hexdigest()\n",
+      "code": "643             # argument list, no shell; operator-run CLI with the deployment's own configured database URL\n644             subprocess.run([_tool(\"pg_dump\"), \"--format=custom\", f\"--file={target}\", dsn], check=True)  # noqa: S603\n645         digest = hashlib.sha256(target.read_bytes()).hexdigest()\n",
       "col_offset": 12,
       "end_col_offset": 102,
       "filename": "src/causalgate/cli.py",
@@ -1993,16 +2006,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 609,
+      "line_number": 644,
       "line_range": [
-        609
+        644
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "635     import shutil\n636     import subprocess\n637     import tarfile\n",
+      "code": "670     import shutil\n671     import subprocess\n672     import tarfile\n",
       "col_offset": 4,
       "end_col_offset": 21,
       "filename": "src/causalgate/cli.py",
@@ -2013,16 +2026,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Consider possible security implications associated with the subprocess module.",
-      "line_number": 636,
+      "line_number": 671,
       "line_range": [
-        636
+        671
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess",
       "test_id": "B404",
       "test_name": "blacklist"
     },
     {
-      "code": "675             restore_cmd = [_tool(\"pg_restore\"), \"--no-owner\", f\"--dbname={dsn}\", str(work / f[\"file\"])]\n676             subprocess.run(restore_cmd, check=True)  # noqa: S603 - argument list, no shell, operator CLI\n677     if (work / \"keys\").exists() and not s.keys_dir.exists():\n",
+      "code": "710             restore_cmd = [_tool(\"pg_restore\"), \"--no-owner\", f\"--dbname={dsn}\", str(work / f[\"file\"])]\n711             subprocess.run(restore_cmd, check=True)  # noqa: S603 - argument list, no shell, operator CLI\n712     if (work / \"keys\").exists() and not s.keys_dir.exists():\n",
       "col_offset": 12,
       "end_col_offset": 51,
       "filename": "src/causalgate/cli.py",
@@ -2033,9 +2046,9 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 676,
+      "line_number": 711,
       "line_range": [
-        676
+        711
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",

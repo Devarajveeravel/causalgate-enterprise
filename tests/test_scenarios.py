@@ -388,7 +388,7 @@ async def test_evidence_bundle_is_labelled_verifiable_and_secret_free(demo_plane
     b = svc.evidence(ex["id"])
     assert (
         b["scenario"]["scenario_id"] == "encoded-payload-smuggling"
-        and b["scenario"]["scenario_version"] == "1.0.0"
+        and b["scenario"]["scenario_version"] == "1.0.1"  # 1.3.2: documentation links added to the card
     )
     assert b["execution"]["execution_id"] == ex["id"] and b["execution"]["environment"] == "demo"
     assert (

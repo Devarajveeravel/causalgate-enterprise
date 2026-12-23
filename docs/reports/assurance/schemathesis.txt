@@ -1,7 +1,7 @@
 Schemathesis v4.36.3
 ━━━━━━━━━━━━━━━━━━━━
 
- ✅  Loaded specification from http://127.0.0.1:8830/openapi.json (in 0.40s)
+ ✅  Loaded specification from http://127.0.0.1:8830/openapi.json (in 0.76s)
 
      Base URL:         http://127.0.0.1:8830/
      Specification:    Open API 3.1.0
@@ -12,19 +12,19 @@ Schemathesis v4.36.3
      Supports NULL byte in headers:                            ✘
      Accepts backslash and control characters in URL paths:    ✓
 
- ⏭   Examples (in 0.05s)
+ ⏭   Examples (in 0.06s)
 
      ⏭  98 skipped
 
- ✅  Coverage (in 7.60s)
+ ✅  Coverage (in 9.46s)
 
      ✅ 98 passed
 
- ✅  Fuzzing (in 21.22s)
+ ✅  Fuzzing (in 29.94s)
 
      ✅ 98 passed
 
- ✅  Stateful (in 3.77s)
+ ✅  Stateful (in 5.66s)
 
      Scenarios:    135
      API Links:    1 covered / 36 selected / 36 total (36 inferred)
@@ -117,8 +117,8 @@ Test cases:
   6677 generated, 6677 passed
 
 Reports:
-  - JUnit: docs/reports/assurance/schemathesis-junit.xml
+  - JUnit: /home/claude/rc132/evidence/phase5/schemathesis-junit.xml
 
 Seed: 1218
 
-============================= 3 warnings in 32.71s =============================
+============================= 3 warnings in 45.26s =============================

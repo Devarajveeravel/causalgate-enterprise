@@ -20,7 +20,7 @@ tar -C "$ROOT/web" --exclude=node_modules --exclude=dist --exclude=test-results 
 log "stage 2/3 build: python3.12 venv + non-editable install of .[redis,postgres]"
 mkdir -p "$STAGE/src"
 cp "$ROOT/pyproject.toml" "$ROOT/README.md" "$STAGE/src/"
-cp -r "$ROOT/src" "$STAGE/src/src"
+cp -R "$ROOT/src" "$STAGE/src/src"
 python3.12 -m venv "$STAGE/venv"
 "$STAGE/venv/bin/pip" install -q --upgrade pip
 "$STAGE/venv/bin/pip" install -q "$STAGE/src[redis,postgres]"
@@ -28,8 +28,8 @@ python3.12 -m venv "$STAGE/venv"
 
 log "stage 3/3 runtime: unprivileged user (nobody), read-only app dir, data on a writable dir"
 mkdir -p "$STAGE/app/web" "$STAGE/data"
-cp -r "$STAGE/web/dist" "$STAGE/app/web/dist"
-cp -r "$ROOT/evals" "$STAGE/app/evals"
+cp -R "$STAGE/web/dist" "$STAGE/app/web/dist"
+cp -R "$ROOT/evals" "$STAGE/app/evals"
 chmod -R a-w "$STAGE/app"
 chown -R nobody "$STAGE/data"
 chmod 755 "$STAGE" "$STAGE/venv" && chmod -R a+rX "$STAGE/venv" "$STAGE/app"
@@ -39,11 +39,11 @@ setpriv --reuid=nobody --regid=nogroup --clear-groups env HOME=/tmp CG_DATA_DIR=
   "$STAGE/venv/bin/uvicorn" causalgate.app:app_factory --factory --host 127.0.0.1 --port "$PORT" > "$STAGE/server.log" 2>&1 &
 SERVER_PID=$!
 cd "$ROOT"
-for i in $(seq 1 60); do curl -fs "http://127.0.0.1:$PORT/health" >/dev/null 2>&1 && break; sleep 0.5; done
+for _ in $(seq 1 60); do curl -fs "http://127.0.0.1:$PORT/health" >/dev/null 2>&1 && break; sleep 0.5; done
 "$STAGE/venv/bin/python" -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:$PORT/health', timeout=2).status == 200 else 1)" \
   && echo "HEALTHCHECK command OK"
 curl -fs "http://127.0.0.1:$PORT/ready" && echo
-curl -fs "http://127.0.0.1:$PORT/" | grep -q "CausalGate Enterprise" && echo "SPA served OK"
+grep -q "CausalGate Enterprise" <<<"$(curl -fs "http://127.0.0.1:$PORT/")" && echo "SPA served OK"
 TOKEN=$(curl -fs -X POST "http://127.0.0.1:$PORT/api/auth/demo-login" -H 'content-type: application/json' -d '{"username":"alex.agent"}' | "$STAGE/venv/bin/python" -c "import sys,json;print(json.load(sys.stdin)['token'])")
 curl -fs -X POST "http://127.0.0.1:$PORT/api/resolveops/run" -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{"message":"Hi, my headphones from order ORD-5001 arrived damaged. Can I get a refund?"}' \

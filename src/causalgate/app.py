@@ -121,10 +121,12 @@ async def _reject_413(send: Send, limit: int) -> None:
 class ObserveMiddleware:
     """Pure ASGI middleware (cheaper than BaseHTTPMiddleware): request metrics + security headers."""
 
-    def __init__(self, app: ASGIApp, container: Container):
+    def __init__(self, app: ASGIApp, container: Container, hsts: bool = False):
         self.app = app
         self.c = container
-        self.headers = [*_SECURITY_HEADERS, *([_HSTS] if container.settings.env == "production" else [])]
+        # ``hsts`` comes from the deployment settings: a demo plane always runs with simulation settings
+        # (env=development), so the plane's own settings cannot say whether the deployment is in production.
+        self.headers = [*_SECURITY_HEADERS, *([_HSTS] if hsts else [])]
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -224,7 +226,7 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
         expose_headers=["x-causalgate-cache", "x-causalgate-model", "x-causalgate-latency-ms"],
     )
 
-    app.add_middleware(ObserveMiddleware, container=container)
+    app.add_middleware(ObserveMiddleware, container=container, hsts=settings.env == "production")
     if telemetry.setup(settings):
         app.add_middleware(TracingMiddleware)
     app.add_middleware(BodyLimitMiddleware, limit=settings.max_request_bytes)  # before any parsing

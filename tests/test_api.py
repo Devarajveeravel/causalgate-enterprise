@@ -254,8 +254,32 @@ def test_security_headers_and_csp(client):
     assert "default-src 'self'" in csp and "frame-ancestors 'none'" in csp and "object-src 'none'" in csp
     assert "content-security-policy" not in client.get("/docs").headers
     # 1.3.2 (F-05): parity with the nginx edge and Vercel for hosts without an edge of their own
-    assert "camera=()" in r.headers["permissions-policy"] and r.headers["cross-origin-opener-policy"] == "same-origin"
+    assert (
+        "camera=()" in r.headers["permissions-policy"] and r.headers["cross-origin-opener-policy"] == "same-origin"
+    )
     assert "strict-transport-security" not in r.headers  # development/test: no HSTS
+
+
+def test_production_public_demo_sends_hsts(tmp_path, monkeypatch):
+    """1.3.2 (F-05): HSTS follows the deployment's CG_ENV. A public demo's only plane runs with simulation settings
+    (env=development), so reading the plane's settings would silently drop the header (found by the container check)."""
+    from fastapi.testclient import TestClient
+    from typer.testing import CliRunner
+
+    from causalgate.app import create_app
+    from causalgate.cli import app as cli
+    from causalgate.config import Settings
+
+    for line in CliRunner().invoke(cli, ["keys", "generate", "--env"]).output.splitlines():
+        k, _, v = line.partition("=")
+        if k.startswith("CG_"):
+            monkeypatch.setenv(k, v)
+    s = Settings(env="production", data_dir=tmp_path, live_environment_enabled=False, public_demo=True,
+                 rate_limit="off")  # fmt: skip
+    with TestClient(create_app(s, background=False)) as tc:
+        r = tc.get("/health")
+    assert r.headers["strict-transport-security"].startswith("max-age=31536000")
+    assert "camera=()" in r.headers["permissions-policy"]
 
 
 # ------------------------------------------------------------------ HTTP hardening (P1.6)
