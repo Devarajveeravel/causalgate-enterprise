@@ -26,7 +26,8 @@ commands, accessibility fixes). No API route, request or response schema changed
 | Baseline | v1.3.1, commit `c1d9ff61cc55344929feed7c797ae2a652cf05fe`, clean tree equal to the archive |
 | Remediation | branch `rc/1.3.2` from tag `v1.3.1-baseline`; reviewable commits per finding (frozen regression set committed *before* the SSRF fix) |
 | Final version | 1.3.2, declared consistently in 14 places (`scripts/release_preflight.py`) |
-| Final archive | `causalgate-enterprise-1.3.2-<commit>.zip`; name, size, SHA-256, file count and verification result in the delivery note and the adjacent `.sha256` (an archive cannot contain its own hash) |
+| Pass 1 | `causalgate-enterprise-1.3.2-0c31b1c.zip`, SHA-256 `7116dbf7493402bf30148bb8dc2281cf2a5fe83543b349dc671dcc8219eef6f1`, 775 files, VERIFIED; fully re-tested from a clean extraction (TEST_REPORT.md section 9) |
+| Final archive | pass 1 plus the two reports recording that re-test; name, size, SHA-256, file count, verification result and the file-by-file comparison with pass 1 in the delivery note and the adjacent `.sha256` (an archive cannot contain its own hash) |
 | Secret scan | detect-secrets over every changed file: placeholders, test fixtures, hashes and AWS's documentation example key only; `verify_release.py` forbidden-path check passes |
 
 ## C. Exact files changed (since `c1d9ff6`)
@@ -126,7 +127,8 @@ paths below relative to it. Environment: see TEST_REPORT.md.
 | actionlint + shellcheck | 1.7.12 | 0 | clean | `phase5/actionlint.log`, `shellcheck.log` | workflow and script correctness | that workflows succeed on GitHub |
 | kubernetes-validate --strict; compose config | - | 0 | 14 resources valid | `phase5/kubernetes_validate.log`, `compose_config.log` | schema validity | behaviour on a cluster |
 | `causalgate preflight` | - | 0 / 1 | READY for the Render settings; FAIL when Live is enabled | this report section H | configuration checks | that the platform applies them |
-| `scripts/release_preflight.py --archive` | - | 0 | TEST_REPORT section 9 | delivery note | release consistency | - |
+| `scripts/release_preflight.py --archive` | - | 0 | READY TO RELEASE on pass 1 | `phase7_pass1_release_preflight.log` | release consistency | - |
+| Clean-extraction re-test of pass 1 (all of the above that applies) | - | 0 | identical counts: 622+5 / 627 / 39 browser / 51 / 77+17 / 33 / 22 | `phase7/` | the archive alone reproduces the results | - |
 
 ## F. Performance
 

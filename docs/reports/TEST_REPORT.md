@@ -68,4 +68,26 @@ test reproduced it), and the evaluation runner's crash on a malformed port (F-10
 
 ## 9. Release re-verification from the extracted ZIP
 
-Filled in from the extracted pass-1 archive of 1.3.2 (see the delivery note).
+Archive `causalgate-enterprise-1.3.2-0c31b1c.zip` (pass 1, SHA-256 `7116dbf7493402bf30148bb8dc2281cf2a5fe83543b349dc671dcc8219eef6f1`,
+775 files) was extracted into an empty directory and checked there with a fresh virtual environment from
+`requirements.lock` and a fresh `npm ci`. Nothing from the working tree was used (PostgreSQL, Redis and Docker were the
+same local services).
+
+| Check | Exit | Result |
+|---|---|---|
+| `scripts/verify_release.py` | 0 | 9/9 PASS, `RESULT: VERIFIED` |
+| `scripts/release_preflight.py --archive` (in the repository at the archive's commit) | 0 | `RESULT: READY TO RELEASE`: 14 version declarations agree, clean tree, required files and release report present, no forbidden files, sidecar/CRC/manifest/version/commit/name match |
+| `scripts/dev.sh --skip-frontend --port 8132` | 0 | installed, seeded, served; `/health` reports 1.3.2 |
+| ruff, mypy | 0 | clean |
+| `pytest` (SQLite) | 0 | **622 passed, 5 skipped** |
+| `pytest --cov` (PostgreSQL 16 + Redis 7) | 0 | **627 passed, 0 skipped** |
+| Browser suites (fresh `npm ci`) | 0 | dashboard 23/23, cross-origin 4/4, public demo 3/3, static + accessibility 6/6, Pages 3/3 |
+| Attack Lab / SSRF set / GovernBench verify | 0 | 51/51 / 77/77 + 17/17 / ok |
+| `scripts/public_demo_abuse_test.py` | 0 | 6/6 expectations (2,816/3,000 refused, 4/10 streams) |
+| `causalgate preflight --profile public-demo` | 0 / 1 | READY with the Render settings; `FAIL live-plane` and exit 1 with the Live plane enabled |
+| `docker build` from the extracted tree + `test_container_profiles.sh` | 0 | image label 1.3.2, user 10001; **33/33** |
+| `test_nginx_proxy.sh` | 0 | **22/22** (first attempt 20/22 because the dashboard build had been deleted before the image build; rebuilt, then 22/22) |
+| detect-secrets over every file in the archive, compared with the 1.3.1 archive | 0 | 5 new (file, type) pairs, all known benign: a `user:password` URL template, SHA-256 hashes in the SSRF results and runner, a test keyword; the only Stripe-format value is the frozen heldout-v2 entry |
+
+The final archive differs from pass 1 only in this report and `RELEASE_1.3.2_REPORT.md`, which record these results
+(file-by-file comparison in the delivery note).
