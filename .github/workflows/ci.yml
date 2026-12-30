@@ -188,8 +188,9 @@ jobs:
         run: docker build -t causalgate-enterprise:scan .
       - name: OS package inventory
         run: docker run --rm --entrypoint dpkg-query causalgate-enterprise:scan -W -f '${Package}\t${Version}\n' > os-packages.tsv
-      - name: Trivy (fail on fixable CRITICAL vulnerabilities)
+      - name: Trivy (fail on fixable CRITICAL vulnerabilities and on any secret not in trivy-secret.yaml)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
+        env: { TRIVY_SECRET_CONFIG: trivy-secret.yaml }  # value-exact allow list for the synthetic bait values
         with:
           image-ref: causalgate-enterprise:scan
           severity: CRITICAL
@@ -199,6 +200,7 @@ jobs:
       - name: Trivy report (HIGH and CRITICAL, informational)
         if: always()
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
+        env: { TRIVY_SECRET_CONFIG: trivy-secret.yaml }
         with:
           image-ref: causalgate-enterprise:scan
           severity: HIGH,CRITICAL
