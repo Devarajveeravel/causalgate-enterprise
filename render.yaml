@@ -28,5 +28,9 @@ services:
       # header Cloudflare sets on every request (a client cannot override it on this path).
       - key: CG_RATE_LIMIT_CLIENT_IP_HEADER
         value: cf-connecting-ip
+      # The dashboard is served by the API itself (same origin), so no cross-origin access at all; without this the
+      # development origins (localhost:5173 ...) would stay allowed. `causalgate preflight` flags it.
+      - key: CG_CORS_ORIGINS
+        value: "[]"
       - key: CG_LOG_LEVEL
         value: INFO

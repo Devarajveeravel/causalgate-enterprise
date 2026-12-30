@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
@@ -105,3 +106,18 @@ def test_cli_exit_codes(monkeypatch, tmp_path) -> None:
     monkeypatch.setenv("CG_LIVE_ENVIRONMENT_ENABLED", "true")
     bad = runner.invoke(cli, ["preflight", "--profile", "public-demo"])
     assert bad.exit_code == 1 and "FAIL  live-plane" in bad.output and "NOT READY" in bad.output
+
+
+def test_render_blueprint_passes_the_public_demo_preflight_without_warnings() -> None:
+    """render.yaml is what Render deploys: its own settings, not hand-set ones, must pass (found 2026-12-30: the
+    blueprint did not set CG_CORS_ORIGINS, so the development origins stayed allowed)."""
+    import yaml
+
+    root = Path(__file__).resolve().parents[1]
+    service = yaml.safe_load((root / "render.yaml").read_text())["services"][0]
+    env = {e["key"]: str(e["value"]) for e in service["envVars"]}
+    assert service["plan"] == "free" and service["healthCheckPath"] == "/health"
+    kw = {k[3:].lower(): v for k, v in env.items() if k.startswith("CG_")}
+    kw["cors_origins"] = json.loads(kw["cors_origins"])
+    checks = preflight.run("public-demo", Settings(_env_file=None, data_dir="/srv/x", **kw), {"RENDER": "true"})
+    assert [c for c in checks if c.level in ("FAIL", "WARN")] == [], checks
