@@ -83,6 +83,15 @@ def test_public_demo_refuses_to_run_next_to_a_live_plane(tmp_path) -> None:
         create_app(make_settings(tmp_path, public_demo=True), background=False)
 
 
+def test_settings_report_the_deployment_profile_not_the_demo_planes(pub) -> None:
+    """The header badge must show the deployment's own profile: on Render the demo plane says "development" (it
+    runs with simulation settings) while the deployment itself is production."""
+    app, tc = pub
+    s = tc.get("/api/settings", headers=visitor(tc)).json()
+    assert s["deployment_env"] == app.state.environments.settings.env == "test"
+    assert s["env"] != s["deployment_env"]  # the demo plane's own settings differ - and are still reported as such
+
+
 def test_demo_administrator_is_neither_offered_nor_accepted(pub) -> None:
     _, tc = pub
     roles = {u["role"] for u in tc.get("/api/auth/demo-users").json()}

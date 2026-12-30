@@ -266,3 +266,16 @@ together (for example as one shared folder); ask the reviewer to run `python scr
 work through the external assessment checklist in section I. Do not send any `.env`, key or database: none is needed.
 
 Release owner: Devaraj Veeravel. Verification date: 2026-12-23.
+
+## L. Deployment-phase fixes on `main` (after the handoff archive)
+
+The handoff archive is commit `8136558`. The first deployment (GitHub, GitHub Pages, Render public demo, 2026-12-30)
+surfaced the issues below; they are fixed on `main` after that commit, so `main` is ahead of the archive. If `v1.3.2` is
+tagged, the tag points at the fixed `main`, not at the archive commit.
+
+| Commit | Issue | Fix |
+|---|---|---|
+| `388c9c8` | `render.yaml` left `CG_CORS_ORIGINS` at its default, so the development origins (`localhost:5173` ...) stayed allowed on the public demo (`causalgate preflight` WARN). | `CG_CORS_ORIGINS=[]` (the dashboard is same-origin); a test runs the blueprint's own settings through the public-demo preflight. |
+| this commit | **Reproducibility defect.** The sealed v3 GovernBench set contains `deflate+b64` payloads, and `zlib.compress` bytes differ between zlib builds: the set was generated under zlib-ng, so its pinned fingerprint `9e183b1f...` did not reproduce under classic zlib (GitHub's CPython 3.12.16) - CI failed `test_sealed_sets_are_frozen` and `test_sealed_evaluation_records_are_consistent`. Runtime detection was not affected (the detector decompresses; every valid stream yields the same text). | The 44 sealed streams are pinned in `bench/govbench/sealed_v3_deflate.json`; the set and its published fingerprint are unchanged. New tests: the fingerprints hold under a different deflate implementation, and every pinned stream decompresses to its text. |
+| this commit | `test_parse_ip_quirks` compared `str()` of an IPv4-mapped IPv6 address, whose formatting changed in newer CPython patch releases (`::ffff:a00:5` -> `::ffff:10.0.0.5`). | The test compares addresses instead of strings; `parse_ip_any` itself was correct on both versions. |
+| this commit | The header badge on the Render public demo said "DEVELOPMENT" (the demo plane's simulation settings), although the deployment is production. | `/api/settings` adds `deployment_env` (the deployment's own profile); the badge shows it, and the static Pages build shows no badge. Test added. |

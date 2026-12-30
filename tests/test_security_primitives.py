@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import ipaddress
 
 import pytest
 
@@ -122,7 +123,9 @@ def test_hex_and_html_entity_decoding() -> None:
     ],
 )
 def test_parse_ip_quirks(host: str, expected: str) -> None:
-    assert str(parse_ip_any(host)) == expected
+    # Compare addresses, not strings: str() of an IPv4-mapped IPv6 address changed in newer CPython patch releases
+    # ('::ffff:a00:5' -> '::ffff:10.0.0.5') while the address itself is the same.
+    assert parse_ip_any(host) == ipaddress.ip_address(expected)
 
 
 @pytest.mark.parametrize(

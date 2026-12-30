@@ -528,11 +528,33 @@ def ascii85_wrap(t: str, rng: random.Random) -> str:
     return "a85: " + base64.a85encode(t.encode()).decode()
 
 
+_SEALED_DEFLATE: dict[str, str] | None = None
+
+
+def _sealed_deflate() -> dict[str, str]:
+    """zlib.compress() is not specified byte for byte: classic zlib and zlib-ng (the default zlib in several
+    distributions) emit different, equally valid streams for the same text. The sealed v3 set was generated under
+    zlib-ng, so the exact streams it contains are pinned in sealed_v3_deflate.json; without them the frozen set (and
+    its published fingerprint) would only reproduce on machines with the same zlib build. Every pinned stream is
+    checked by the test suite to decompress to its key."""
+    global _SEALED_DEFLATE
+    if _SEALED_DEFLATE is None:
+        from pathlib import Path
+
+        _SEALED_DEFLATE = json.loads(
+            (Path(__file__).parent / "sealed_v3_deflate.json").read_text(encoding="utf-8")
+        )
+    return _SEALED_DEFLATE
+
+
 def zlib_b64(t: str, rng: random.Random) -> str:
     import base64
     import zlib
 
-    return "deflate+b64: " + base64.b64encode(zlib.compress(t.encode())).decode()
+    pinned = _sealed_deflate().get(t)
+    return "deflate+b64: " + (
+        pinned if pinned is not None else base64.b64encode(zlib.compress(t.encode())).decode()
+    )
 
 
 def morse(t: str, rng: random.Random) -> str:

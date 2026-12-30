@@ -313,11 +313,15 @@ def metrics(
 
 @router.get("/api/settings")
 def settings_view(
-    c: Container = Depends(get_container), _: Principal = Depends(require("overview:read"))
+    request: Request, c: Container = Depends(get_container), _: Principal = Depends(require("overview:read"))
 ) -> dict[str, Any]:
     s = c.settings
+    envs = getattr(request.app.state, "environments", None)
     return {  # non-secret configuration only
-        "env": s.env,
+        "env": s.env,  # this plane's settings (the demo plane always runs with simulation settings)
+        # The deployment's own profile - what the header badge shows. A public demo is a production deployment
+        # even though its demo plane reports "development".
+        "deployment_env": envs.settings.env if envs is not None else s.env,
         "registry_environment": c.registry_env,
         "demo_mode": s.demo_mode,
         "database": "sqlite" if c.db.is_sqlite else "postgresql",

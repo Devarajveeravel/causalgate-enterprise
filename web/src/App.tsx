@@ -74,7 +74,14 @@ export default function App() {
   const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
   useEffect(() => {
-    if (me) api<{ env: string }>("/api/settings").then((s) => setDeployEnv(s.env)).catch(() => setDeployEnv(""));
+    // The badge shows the deployment's own profile (a public demo is "production" even though its demo plane runs
+    // with simulation settings). The static GitHub Pages build has no deployment at all - the health slot already
+    // says "static snapshot" - so no badge there.
+    if (STATIC_DEMO) return;
+    if (me)
+      api<{ env: string; deployment_env?: string }>("/api/settings")
+        .then((s) => setDeployEnv(s.deployment_env ?? s.env))
+        .catch(() => setDeployEnv(""));
   }, [me]);
 
   if (loc.pathname === "/sso") return <Suspense fallback={<Loading />}><Sso /></Suspense>;
