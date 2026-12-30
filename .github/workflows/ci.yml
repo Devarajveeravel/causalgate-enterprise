@@ -31,7 +31,10 @@ jobs:
       - name: Tests with coverage
         run: pytest -q --cov=causalgate --cov-report=term --cov-report=xml
       - name: Dependency audit
-        run: pip-audit --skip-editable --progress-spinner off
+        # Fails on any advisory except the ones triaged in scripts/audit_gate.py, and on those too once a fix exists.
+        run: |
+          pip-audit --skip-editable --progress-spinner off -f json -o pip-audit.json || true
+          python scripts/audit_gate.py pip-audit.json
       - name: SAST (bandit; findings are triaged in docs/reports/assurance/README.md)
         run: |
           pip install bandit==1.9.4
