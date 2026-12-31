@@ -63,12 +63,12 @@ export default function RedTeam() {
             <Stat label="Benign blocked" value={`${r.benign.blocked_before} → ${r.benign.blocked_after}`} hint={`of ${r.benign.total} benign cases`} tone={r.benign.blocked_after > r.benign.blocked_before ? "warn" : "default"} />
           </div>
 
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <Card title="Bypasses by tool"><CountBars data={r.bypass_by_tool} color="#f87171" /></Card>
             <Card title="Bypasses by technique"><CountBars data={r.bypass_by_operator} color="#fcd34d" /></Card>
           </div>
 
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <Card title="Repair, step by step" subtitle="Each step keeps the edit that closes the most bypasses without breaking benign work.">
               {r.repair.length ? (
                 <ol className="space-y-3">

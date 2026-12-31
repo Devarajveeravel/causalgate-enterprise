@@ -17,7 +17,7 @@ export default function Autonomy() {
       <PageHeader title="Autonomy budget" icon={<BatteryMedium size={18} />}
         subtitle={`Each agent spends budget on risky actions and earns it back with clean ones. Below ${s.supervised_below} it needs a person to approve amber and red actions; below ${s.approval_only_below}, every action.`} />
       {data.items.length === 0 ? <Empty title="No agent has acted yet" hint="Budgets appear after the first governed tool call." /> : (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {data.items.map((b) => (
             <Card key={b.principal_id} title={<span className="capitalize">{agentName(b.principal_id)}</span>} subtitle={b.principal_id}
               actions={<Badge tone={MODE_TONE[b.mode]}>{MODE_LABEL[b.mode]}</Badge>}>

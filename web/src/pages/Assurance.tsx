@@ -55,7 +55,7 @@ export default function Assurance() {
         ))}
       </ol>
 
-      <div className="mt-6 grid gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <div className="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <Card title="Agent budgets" subtitle="Remaining autonomy per agent. Ticks mark 60 (supervised) and 25 (approval only)." actions={<Link className="text-xs text-accent hover:underline" to="/autonomy">All budgets</Link>}>
           {o.budgets.length ? (
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-2 2xl:grid-cols-4">

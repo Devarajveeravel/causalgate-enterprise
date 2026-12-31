@@ -100,7 +100,7 @@ export default function TimeMachine() {
             <Stat label="Removed reviews" value={report.removed_reviews} tone={report.removed_reviews ? "warn" : "good"} />
             <Stat label="New friction" value={report.new_friction} tone={report.new_friction ? "warn" : "default"} hint="clean actions now held" />
           </div>
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <Card title="What changes" subtitle="Recorded decision (rows) against the candidate (columns). Red cells got looser."><Matrix r={report} /></Card>
             <Card title="Policy changes" subtitle="Active policy compared with the candidate."><DiffList diff={report.policy_diff ?? []} empty="The candidate equals the active policy." /></Card>
           </div>

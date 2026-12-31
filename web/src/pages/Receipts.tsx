@@ -92,9 +92,9 @@ export default function Receipts() {
     <>
       <PageHeader title="Decision receipts" icon={<ReceiptText size={18} />}
         subtitle="Each governed decision gets a receipt, sealed into a signed Merkle batch. Check any receipt here in your browser, or offline with: causalgate receipts verify <file>." />
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
         <Card title="Receipts" subtitle={`${list.data.items.length} most recent`} pad={false}
-          actions={<div className="flex gap-1">{(["all", "ALLOW", "REQUIRE_APPROVAL", "BLOCK"] as const).map((f) => (
+          actions={<div className="flex flex-wrap gap-1">{(["all", "ALLOW", "REQUIRE_APPROVAL", "BLOCK"] as const).map((f) => (
             <LocalButton key={f} active={filter === f} onClick={() => setFilter(f)}>{f === "all" ? "All" : f === "REQUIRE_APPROVAL" ? "Approval" : f === "ALLOW" ? "Allowed" : "Blocked"}</LocalButton>))}</div>}>
           {rows.length ? (
             <Table head={["Receipt", "Agent and tool", "Decision", "When"]} label="Receipts">
