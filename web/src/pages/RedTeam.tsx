@@ -29,7 +29,7 @@ export default function RedTeam() {
 
   return (
     <>
-      <PageHeader title="Autonomous red team" icon={<Crosshair size={18} />}
+      <PageHeader title="Red team" icon={<Crosshair size={18} />}
         subtitle="Mutates development-split attacks and every risky decision recorded here, looks for policy bypasses, and drafts the smallest fix. It never uses the held-out benchmark sets, and it never deploys anything." />
       <Card title="Start a run" subtitle="Each run is deterministic for its seed and private to you on the public demo."
         actions={<Button variant="primary" busy={start.busy} onClick={() => void start.run()}>Attack the {target === "active" ? "active policy" : "legacy preset"}</Button>}>
@@ -64,8 +64,8 @@ export default function RedTeam() {
           </div>
 
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-            <Card title="Bypasses by tool"><CountBars data={r.bypass_by_tool} color="#f87171" /></Card>
-            <Card title="Bypasses by technique"><CountBars data={r.bypass_by_operator} color="#fcd34d" /></Card>
+            <Card title="Bypasses by tool"><CountBars data={r.bypass_by_tool} color="#8f9bff" /></Card>
+            <Card title="Bypasses by technique"><CountBars data={r.bypass_by_operator} color="#8f9bff" /></Card>
           </div>
 
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
@@ -74,7 +74,7 @@ export default function RedTeam() {
                 <ol className="space-y-3">
                   {r.repair.map((s, i) => (
                     <li key={i} className="flex gap-3">
-                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-[#22d3ee]/40 font-display text-xs font-semibold text-accent">{i + 1}</span>
+                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-accent/40 font-display text-xs font-semibold text-accent">{i + 1}</span>
                       <div>
                         <div className="text-sm font-medium text-ink">{s.edit}</div>
                         <div className="text-xs text-ink-3">Closed {s.closed}, broke {s.benign_broken} benign, {s.remaining} left</div>
@@ -88,8 +88,8 @@ export default function RedTeam() {
           </div>
 
           {r.replay && (
-            <Card title="Proof on recorded traffic" subtitle={`The Policy Time Machine replayed ${r.replay.replayed} recorded decisions under the draft.`}
-              actions={<Link to={`/time-machine?redteam=${r.id}`} className="text-xs text-accent hover:underline">Open in the time machine</Link>}>
+            <Card title="Proof on recorded traffic" subtitle={`Policy impact replayed ${r.replay.replayed} recorded decisions under the draft.`}
+              actions={<Link to={`/time-machine?redteam=${r.id}`} className="text-xs text-accent hover:underline">Open in Policy impact</Link>}>
               <div className="grid grid-cols-2 gap-3 text-sm md:grid-cols-5">
                 <div><div className="text-ink-3">Reproduced</div><div className="font-display text-lg">{r.replay.reproduced} / {r.replay.replayed}</div></div>
                 <div><div className="text-ink-3">Would change</div><div className="font-display text-lg">{r.replay.flips}</div></div>
@@ -102,7 +102,7 @@ export default function RedTeam() {
 
           {r.target === "active" && r.draft_policy && (
             <Card title="Send to governance" subtitle="The draft becomes a change proposal: two approvers, a golden evaluation, then promotion.">
-              {proposal ? <p className="text-sm text-[#86efac]">Proposal {proposal.id} created. <Link className="text-accent hover:underline" to="/governance">Open governance</Link></p>
+              {proposal ? <p className="text-sm text-good-ink">Proposal {proposal.id} created. <Link className="text-accent hover:underline" to="/governance">Open governance</Link></p>
                 : canPropose ? <Button variant="primary" busy={propose.busy} onClick={() => void propose.run()}>Create change proposal</Button>
                 : <p className="text-sm text-ink-3">Creating a proposal needs an operator security analyst session (not available to public-demo visitors).</p>}
               <ActionError error={propose.error} />

@@ -15,7 +15,7 @@ function Steps({ v }: { v: Verification }) {
     <ul className="space-y-1.5" aria-label="Verification checks">
       {v.checks.map((c) => (
         <li key={c.check} className="flex items-start gap-2 text-sm">
-          {c.ok ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-good" aria-label="passed" /> : <XCircle size={16} className="mt-0.5 shrink-0 text-[#f87171]" aria-label="failed" />}
+          {c.ok ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-good" aria-label="passed" /> : <XCircle size={16} className="mt-0.5 shrink-0 text-crit-ink" aria-label="failed" />}
           <span><span className="text-ink">{c.check}</span>{c.detail && <span className="ml-2 text-xs text-ink-3">{c.detail}</span>}</span>
         </li>
       ))}
@@ -31,13 +31,13 @@ function MerklePath({ v, root }: { v: Verification; root: string }) {
     <ol className="relative space-y-2 border-l border-line-strong pl-4" aria-label="Merkle path from the receipt to the signed root">
       {v.steps.map((h, i) => (
         <li key={i} className="relative">
-          <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full border border-[#22d3ee]/60 bg-[#060a13]" />
+          <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full border border-accent/60 bg-page" />
           <span className="text-xs text-ink-3">{i === 0 ? "Receipt leaf hash" : `Level ${i}`}</span>
           <div className="font-mono text-[11px] text-ink-2 break-all">{h}</div>
         </li>
       ))}
       <li className="relative">
-        <span className={`absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full ${last === root ? "bg-good glow-allow" : "bg-[#f87171] glow-stop"}`} />
+        <span className={`absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full ${last === root ? "bg-good glow-allow" : "bg-crit-ink glow-stop"}`} />
         <span className="text-xs text-ink-3">Signed batch root {last === root ? "(matches)" : "(does not match)"}</span>
         <div className="font-mono text-[11px] text-ink break-all">{root}</div>
       </li>
@@ -99,7 +99,7 @@ export default function Receipts() {
           {rows.length ? (
             <Table head={["Receipt", "Agent and tool", "Decision", "When"]} label="Receipts">
               {rows.map((r) => (
-                <tr key={r.id} className={r.id === selected ? "bg-[#22d3ee]/[0.06]" : undefined}>
+                <tr key={r.id} className={r.id === selected ? "bg-accent/[0.06]" : undefined}>
                   <Td><button className="font-mono text-xs text-accent hover:underline" aria-current={r.id === selected} onClick={() => setParams({ id: r.id })}>{r.id}</button>{!r.sealed && <div className="text-[11px] text-ink-3">waiting to be sealed</div>}</Td>
                   <Td><div className="capitalize">{agentName(r.principal_id)}</div><div className="font-mono text-xs text-ink-3">{r.tool}</div></Td>
                   <Td><DecisionBadge value={r.action} /></Td>
@@ -118,7 +118,7 @@ export default function Receipts() {
             </div>)}>
             {bundle.error ? <ErrorBox error={bundle.error} /> : !rec ? <Loading rows={3} /> : (
               <div className="space-y-4">
-                {b?.type === "pending" && <p className="text-sm text-[#fcd34d]">Waiting to be sealed into a batch (at most about a minute). It can be verified after that.</p>}
+                {b?.type === "pending" && <p className="text-sm text-warn-ink">Waiting to be sealed into a batch (at most about a minute). It can be verified after that.</p>}
                 <dl className="grid grid-cols-[8.5rem_1fr] gap-x-3 gap-y-1.5 text-sm">
                   <dt className="text-ink-3">Decision</dt><dd className="flex flex-wrap items-center gap-2"><DecisionBadge value={rec.decision.action} />{rec.decision.engine_action !== rec.decision.action && <span className="text-xs text-ink-3">engine said {rec.decision.engine_action}</span>}</dd>
                   <dt className="text-ink-3">Agent</dt><dd><span className="capitalize">{agentName(rec.principal.id)}</span> <span className="text-ink-3">({rec.principal.role})</span></dd>
@@ -131,7 +131,7 @@ export default function Receipts() {
                 </dl>
                 {result && (
                   <div className="space-y-4 border-t border-line pt-4" data-testid="receipt-verification">
-                    <div className={`flex items-center gap-2 font-display text-base font-semibold ${result.v.valid ? "text-[#86efac]" : "text-[#fca5a5]"}`}>
+                    <div className={`flex items-center gap-2 font-display text-base font-semibold ${result.v.valid ? "text-good-ink" : "text-crit-ink"}`}>
                       {result.v.valid ? <CheckCircle2 size={18} /> : <XCircle size={18} />}
                       {result.v.valid ? "Valid: unchanged since it was sealed" : result.tampered ? "Invalid: the edited receipt no longer matches its seal" : "Invalid"}
                     </div>
@@ -140,7 +140,7 @@ export default function Receipts() {
                   </div>
                 )}
                 {b && b.type !== "pending" && (
-                  <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-[#0a1122] px-3 py-2.5 text-sm">
+                  <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface-0 px-3 py-2.5 text-sm">
                     <FlaskConical size={15} className="text-accent" aria-hidden />
                     <span className="text-ink-2">Try tampering: flip this receipt's decision locally and verify it again.</span>
                     <Button staticOk variant="ghost" busy={busy} onClick={() => void verify(true)}>Flip the decision and verify</Button>

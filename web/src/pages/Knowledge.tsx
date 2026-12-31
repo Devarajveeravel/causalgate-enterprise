@@ -33,7 +33,7 @@ export default function Knowledge() {
   const [tab, setTab] = useState<Tab>("ask");
   return (
     <>
-      <PageHeader title="Knowledge & RAG" icon={<BookLock size={18} />}
+      <PageHeader title="Knowledge access" icon={<BookLock size={18} />}
         subtitle="Hybrid retrieval (BM25 + dense vectors, Reciprocal Rank Fusion) with authorization enforced inside the retrieval query - unauthorized or superseded chunks never enter model context. Answers must cite; low confidence returns INSUFFICIENT_EVIDENCE." />
       <Tabs value={tab} onChange={setTab} items={[{ id: "ask", label: "Ask as yourself" }, { id: "docs", label: "Documents & versions" }, { id: "matrix", label: "Access matrix" }]} />
       {tab === "ask" && <Ask />}

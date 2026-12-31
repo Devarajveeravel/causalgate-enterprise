@@ -33,7 +33,7 @@ export default function Login() {
     <div className="app-glow grid min-h-full place-items-center p-6">
       <div className="w-full max-w-2xl">
         <div className="mb-6 flex items-center gap-3">
-          <div className="grid h-11 w-11 place-items-center rounded-xl bg-gradient-to-br from-[#22d3ee] to-[#3b82f6] text-[#04121a]"><Activity size={22} strokeWidth={2.5} /></div>
+          <div className="grid h-11 w-11 place-items-center rounded-xl bg-gradient-to-br from-accent to-accent-2 text-on-accent"><Activity size={22} strokeWidth={2.5} /></div>
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">CausalGate Enterprise</h1>
             <p className="text-sm text-ink-2">Two controlled environments, one product. Every permission is enforced server-side.</p>
@@ -42,7 +42,7 @@ export default function Login() {
         <div className={cx("mb-4 grid gap-2", liveEnabled ? "grid-cols-2" : "grid-cols-1")} role="tablist" aria-label="Environment">
           {(liveEnabled ? (["demo", "live"] as const) : (["demo"] as const)).map((e) => (
             <button key={e} role="tab" aria-selected={tab === e} onClick={() => setTab(e)} data-testid={`login-tab-${e}`}
-              className={cx("card flex flex-col items-start gap-1 p-3 text-left", tab === e && (e === "live" ? "border-[#dc3c3d]/60" : "border-[#fbb315]/50"))}>
+              className={cx("card flex flex-col items-start gap-1 p-3 text-left", tab === e && (e === "live" ? "border-crit/60" : "border-warn/50"))}>
               <EnvBadge env={e} />
               <span className="text-xs text-ink-2">{e === "demo" ? (liveEnabled ? "Synthetic identities, data and tools. Safe to explore." : "Synthetic identities, data and tools. This deployment has no Live plane.") : "This deployment's real control plane. Operator token required."}</span>
             </button>
@@ -56,7 +56,7 @@ export default function Login() {
             <div className="grid gap-2 sm:grid-cols-2">
               {users.data?.map((u) => (
                 <button key={u.username} onClick={() => go(u.username)} disabled={!!busy} data-testid={`login-${u.username}`}
-                  className="card flex items-center justify-between p-4 text-left transition-colors hover:border-[#22d3ee]/50 disabled:opacity-60">
+                  className="card flex items-center justify-between p-4 text-left transition-colors hover:border-accent/50 disabled:opacity-60">
                   <div>
                     <div className="font-medium">{u.display_name}</div>
                     <div className="mt-1 flex flex-wrap gap-1"><Badge tone="accent">{u.role}</Badge><Badge>{u.department}</Badge><Badge>clearance {u.clearance}</Badge></div>
@@ -70,7 +70,7 @@ export default function Login() {
         )}
         {tab === "live" && (
           <div className="card space-y-3 p-5">
-            <div className="flex items-start gap-2 text-sm text-[#fca5a5]"><ShieldAlert size={16} className="mt-0.5 shrink-0" />
+            <div className="flex items-start gap-2 text-sm text-crit-ink"><ShieldAlert size={16} className="mt-0.5 shrink-0" />
               <span>Live sessions are issued by an operator (demo identities are rejected cryptographically): <code className="text-ink">causalgate auth issue-token &lt;user&gt; --env live</code></span></div>
             {!liveEnabled && <ErrorBox error="The live environment is disabled on this deployment." />}
             {sso.data?.enabled && sso.data.login_path && liveEnabled && (

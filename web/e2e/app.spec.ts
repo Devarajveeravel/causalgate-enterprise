@@ -1,11 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 
 const PAGES: [string, string][] = [
-  ["/", "Overview"], ["/gateway", "LLM Gateway"], ["/mcp", "MCP Security Runtime"], ["/agents", "Agent Monitor"],
-  ["/attack-lab", "Security Attack Simulation Lab"], ["/knowledge", "Knowledge & RAG"], ["/replay", "Time-Travel Replay Debugger"],
-  ["/governance", "Enterprise Governance Center"], ["/benchmarks", "Benchmark & Evaluation Center"], ["/resolveops", "ResolveOps - governed support agent"],
-  ["/settings", "Settings"], ["/scenarios", "Scenario Library"], ["/playground", "Policy Playground"],
-  ["/live", "Live Decisions"], ["/evaluation", "Evaluation Explorer"],
+  ["/", "Overview"], ["/gateway", "LLM gateway"], ["/mcp", "MCP security"], ["/agents", "Agent runs"],
+  ["/attack-lab", "Attack lab"], ["/knowledge", "Knowledge access"], ["/replay", "Run replay"],
+  ["/governance", "Governance"], ["/benchmarks", "Benchmarks"], ["/resolveops", "Support agent"],
+  ["/settings", "Settings"], ["/scenarios", "Scenario library"], ["/playground", "Policy playground"],
+  ["/live", "Live decisions"], ["/evaluation", "Evaluations"],
 ];
 
 async function loginAs(page: Page, username: string) {

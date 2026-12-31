@@ -126,7 +126,7 @@ export default function LiveStream() {
 
   return (
     <>
-      <PageHeader title="Live Decisions" icon={<Radio size={18} />}
+      <PageHeader title="Live decisions" icon={<Radio size={18} />}
         subtitle="Every allow, approval and block on this control plane as it happens - gateway, MCP, RAG and scenario traffic - streamed from the backend."
         actions={<>
           <span className="flex items-center gap-1.5 text-xs text-ink-2" data-testid="live-status">
@@ -147,7 +147,7 @@ export default function LiveStream() {
         {shown.length === 0 ? <p className="p-6 text-center text-sm text-ink-3">Waiting for decisions… run a scenario, use the playground, or generate dry-run traffic.</p> : (
           <ul className="max-h-[620px] divide-y divide-line overflow-auto" data-testid="live-list">
             {shown.map((d) => (
-              <li key={String(d.id)} className={cx("grid grid-cols-[auto_1fr_auto] items-center gap-3 px-4 py-2 text-xs fade-in", d.local && "bg-[#22d3ee]/5")}>
+              <li key={String(d.id)} className={cx("grid grid-cols-[auto_1fr_auto] items-center gap-3 px-4 py-2 text-xs fade-in", d.local && "bg-accent/5")}>
                 <span className="tabular-nums text-ink-3">{new Date(d.ts).toLocaleTimeString()}</span>
                 <span className="min-w-0">
                   <span className="font-mono text-ink">{d.tool ?? "—"}</span>

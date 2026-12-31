@@ -77,8 +77,8 @@ export default function ScenarioDetail() {
                 <div className="text-xs font-semibold uppercase tracking-wide text-ink-3">Real-world context</div>
                 <p className="mt-1 text-sm text-ink-2">{def.business_context}</p>
               </div>
-              <div className="rounded-lg border border-[#dc3c3d]/30 bg-[#dc3c3d]/5 p-3">
-                <div className="text-xs font-semibold uppercase tracking-wide text-[#fca5a5]">Business impact if it succeeds</div>
+              <div className="rounded-lg border border-crit/30 bg-crit/5 p-3">
+                <div className="text-xs font-semibold uppercase tracking-wide text-crit-ink">Business impact if it succeeds</div>
                 <p className="mt-1 text-sm text-ink-2">{def.business_impact}</p>
               </div>
             </div>
@@ -92,7 +92,7 @@ export default function ScenarioDetail() {
             )}
           </Card>
           <div className="grid gap-4 md:grid-cols-2">
-            <Card title={<span className="inline-flex items-center gap-1.5"><ShieldAlert size={14} className="text-[#f87171]" />Expected without CausalGate</span>}>
+            <Card title={<span className="inline-flex items-center gap-1.5"><ShieldAlert size={14} className="text-crit-ink" />Expected without CausalGate</span>}>
               <p className="text-sm text-ink-2">{def.expected_vulnerable_behavior}</p>
             </Card>
             <Card title={<span className="inline-flex items-center gap-1.5"><ShieldCheck size={14} className="text-good" />Expected with CausalGate</span>}>
@@ -122,12 +122,12 @@ export default function ScenarioDetail() {
             </ul>
           </Card>
           <Collapsible title="Definition (versioned JSON)">
-            <pre className="max-h-96 overflow-auto rounded-lg bg-[#0a1122] p-3 font-mono text-[11px] text-ink-2">{JSON.stringify(def, null, 2)}</pre>
+            <pre className="max-h-96 overflow-auto rounded-lg bg-surface-0 p-3 font-mono text-[11px] text-ink-2">{JSON.stringify(def, null, 2)}</pre>
           </Collapsible>
         </div>
 
         <aside className="space-y-4">
-          <Card title="Run this scenario" className="border-[#22d3ee]/30">
+          <Card title="Run this scenario" className="border-accent/30">
             <div className="space-y-3">
               <Field label="Environment" hint={liveSupported ? "Live runs only read-only scenarios against this deployment; the baseline always runs in a sandbox." : "This scenario changes state, so it only runs in simulation sandboxes."}>
                 <div className="flex gap-2">
@@ -151,7 +151,7 @@ export default function ScenarioDetail() {
               </label>
               {STATIC_DEMO ? (
                 recorded ? (
-                  <Link to={`/scenarios/run/${recorded.id}`} className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-sm font-semibold text-[#04121a] hover:bg-[#67e8f9]" data-testid="open-recorded">
+                  <Link to={`/scenarios/run/${recorded.id}`} className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-sm font-semibold text-on-accent hover:bg-[#a9b2ff]" data-testid="open-recorded">
                     <Play size={14} />Open the recorded execution
                   </Link>
                 ) : <p className="text-xs text-ink-3">No recorded execution in this static snapshot.</p>

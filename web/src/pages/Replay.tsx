@@ -52,7 +52,7 @@ export default function Replay() {
   });
   return (
     <>
-      <PageHeader title="Time-Travel Replay Debugger" icon={<GitCompareArrows size={18} />}
+      <PageHeader title="Run replay" icon={<GitCompareArrows size={18} />}
         subtitle="Re-execute a recorded run offline from its tool cassettes, optionally under a different policy or prompt version, and see exactly which decisions change and why." />
       <div className="grid gap-4 xl:grid-cols-[300px_1fr]">
         <Card title="Recorded runs" pad={false}>
@@ -63,7 +63,7 @@ export default function Replay() {
             <ul className="max-h-[70vh] divide-y divide-line overflow-y-auto">
               {runs.data.map((r) => (
                 <li key={r.id}><button onClick={() => { setRunId(r.id); setCmp(null); setReeval(null); setStep(null); }} data-testid="replay-run"
-                  className={`w-full px-3 py-2 text-left hover:bg-surface-2 ${runId === r.id ? "bg-[#22d3ee]/5" : ""}`}>
+                  className={`w-full px-3 py-2 text-left hover:bg-surface-2 ${runId === r.id ? "bg-accent/5" : ""}`}>
                   <div className="flex items-center justify-between"><span className="font-mono text-xs">{r.id}</span><DecisionBadge value={r.status} /></div>
                   <div className="text-[11px] text-ink-3">policy v{r.policy_version} · {ago(r.created_at)}{r.replay_of ? ` · replay of ${r.replay_of.slice(0, 12)}` : ""}</div>
                 </button></li>
@@ -102,7 +102,7 @@ export default function Replay() {
                   <p className="mb-3 text-xs text-ink-3">Tool layer: {cmp.summary.tool_layer}. LLM layer: {cmp.summary.llm_layer}.</p>
                   <Table head={["Step", "Original", "Replay", "Why it changed"]}>
                     {cmp.steps.map((r) => (
-                      <tr key={r.key} className={r.changed ? "bg-[#fbb315]/5" : ""}>
+                      <tr key={r.key} className={r.changed ? "bg-warn/5" : ""}>
                         <Td mono>{r.key}</Td>
                         <Td>{r.original ? (r.original.decision ? <DecisionBadge value={r.original.decision} /> : "ok") : "—"}</Td>
                         <Td>{r.replay ? (r.replay.decision ? <DecisionBadge value={r.replay.decision} /> : "ok") : "—"}</Td>

@@ -32,7 +32,7 @@ export default function Gateway() {
   const [tab, setTab] = useState<Tab>("status");
   return (
     <>
-      <PageHeader title="LLM Gateway" icon={<Cpu size={18} />}
+      <PageHeader title="LLM gateway" icon={<Cpu size={18} />}
         subtitle="OpenAI-compatible endpoint (/v1/chat/completions) with complexity routing, retries, fallback, circuit breaking, tenant-scoped caching with PII bypass, budgets and cost attribution." />
       <Tabs value={tab} onChange={setTab} items={[
         { id: "status", label: "Routing & resilience" }, { id: "playground", label: "Playground" }, { id: "keys", label: "Virtual keys" }, { id: "usage", label: "Usage & cost" },
@@ -149,7 +149,7 @@ function PlaygroundTab() {
             {keys.data?.filter((k) => !k.revoked).map((k) => <option key={k.id} value={k.id}>{k.team} / {k.name}</option>)}</select></Field>
           <Field label="Model"><select className={inputCls} value={model} onChange={(e) => setModel(e.target.value)}>
             <option value="auto">auto (complexity routing)</option>{status.data?.models.map((m) => <option key={m.id}>{m.id}</option>)}</select></Field>
-          <Field label={`Temperature: ${temp}`}><input type="range" min={0} max={1.5} step={0.1} value={temp} onChange={(e) => setTemp(Number(e.target.value))} className="w-full accent-[#22d3ee]" /></Field>
+          <Field label={`Temperature: ${temp}`}><input type="range" min={0} max={1.5} step={0.1} value={temp} onChange={(e) => setTemp(Number(e.target.value))} className="w-full accent-accent" /></Field>
           <Field label="Cache mode"><select className={inputCls} value={cacheMode} onChange={(e) => setCacheMode(e.target.value)}>
             <option value="auto">auto</option><option value="force">force</option><option value="bypass">bypass</option></select></Field>
         </div>
@@ -160,7 +160,7 @@ function PlaygroundTab() {
       <Card title="Response">
         {!resp ? <Empty title="No request sent yet" /> : (
           <div className="space-y-3" data-testid="gw-response">
-            <div className="rounded-lg border border-line bg-[#0a1122] p-3 text-sm text-ink">{resp.choices?.[0]?.message?.content}</div>
+            <div className="rounded-lg border border-line bg-surface-0 p-3 text-sm text-ink">{resp.choices?.[0]?.message?.content}</div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <Mini label="Model used" value={meta.model_used} /><Mini label="Cache" value={meta.cache} />
               <Mini label="Gateway latency" value={fmtMs(meta.latency_ms)} /><Mini label="Cost (demo prices)" value={fmtUsd(meta.cost_usd)} />

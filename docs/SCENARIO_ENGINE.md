@@ -1,6 +1,6 @@
 # Interactive Scenario Demonstration Engine
 
-The Scenario Center lets a user pick a failure or attack, run it, and watch two lanes side by side: an **unprotected baseline** and the **same input through the real CausalGate services**. Every timeline entry is an event that the backend produced and persisted while the execution ran. Nothing is animated with frontend timers.
+The Scenario library lets a user pick a failure or attack, run it, and watch two lanes side by side: an **unprotected baseline** and the **same input through the real CausalGate services**. Every timeline entry is an event that the backend produced and persisted while the execution ran. Nothing is animated with frontend timers.
 
 This document covers the design. Run instructions are in the [README](../README.md#scenario-center-and-interview-mode), and the per-feature delivery status is in [reports/SCENARIO_ENGINE_DELIVERY_REPORT.md](reports/SCENARIO_ENGINE_DELIVERY_REPORT.md).
 
@@ -189,11 +189,11 @@ OWNER_LOST). Events are persisted, so `GET .../events?after=` is always consiste
 
 ### Interactive surfaces beyond scenarios
 
-- **Policy Playground** (`/playground`): 14 templates or a free-form tool call; shows the decision, every stage, which
+- **Policy playground** (`/playground`): 14 templates or a free-form tool call; shows the decision, every stage, which
   of the 7 layers decided it and what the decision would be with each layer removed (`POST /api/playground/evaluate`).
   Off the Live plane it can simulate roles; on Live it evaluates as the signed-in user.
 - **Live decisions** (`/live`): an SSE stream of real policy decisions as they happen (`GET /api/events/stream`).
-- **Evaluation Explorer** (`/evaluation`): the committed evaluation program, the 1.2.0-vs-1.3.0 comparison, the
+- **Evaluations** (`/evaluation`): the committed evaluation program, the 1.2.0-vs-1.3.0 comparison, the
   GovernBench leaderboard and sealed rotation history, and a per-case browser.
 
 ## 4. Benchmark integration
@@ -231,6 +231,6 @@ Migration `0003_scenario_engine` adds `scenario_definitions`, `scenario_executio
 | D. Before/after | tab | Every value tagged measured / simulated / estimated / n/a |
 | E. Fix explanation | tab | What went wrong, why, which control, which policy, which step, what was blocked/allowed, what would happen without CausalGate, how to investigate, the evidence |
 | F. Replay | tab | Re-run, what-if policy, re-evaluate from step N, cassette time-travel, list of replays |
-| Interview Mode | `/interview` | Full-screen, curated list, interviewer/technical explanations, guided step-by-step execution (real backend pauses), reset & next, architecture diagram |
+| Guided demo | `/interview` | Full-screen, curated list, plain-language or technical explanations, guided step-by-step execution (real backend pauses), reset & next, architecture diagram |
 
 In the static Vercel demo the same screens render recorded executions of all 19 scenarios, read-only.

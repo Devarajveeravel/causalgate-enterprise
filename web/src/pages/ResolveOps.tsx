@@ -39,8 +39,8 @@ export default function ResolveOps() {
   });
   return (
     <>
-      <PageHeader title="ResolveOps - governed support agent" icon={<LifeBuoy size={18} />}
-        subtitle="A LangGraph customer-support and refund agent. Every tool call goes through CausalGate over MCP; refunds above policy thresholds wait for an independent approver; answers cite the current policy." />
+      <PageHeader title="Support agent" icon={<LifeBuoy size={18} />}
+        subtitle="ResolveOps, a LangGraph customer-support and refund agent. Every tool call goes through CausalGate over MCP; refunds above policy thresholds wait for an independent approver; answers cite the current policy." />
       {!can("resolveops:run") && <div className="mb-4"><Notice>Your role ({me?.role}) can view but not run the agent. Sign in as a support agent (Alex Rivera) to try it.</Notice></div>}
       <div className="grid gap-4 xl:grid-cols-5">
         <div className="space-y-4 xl:col-span-3">
@@ -49,8 +49,8 @@ export default function ResolveOps() {
               {turns.length === 0 && <Empty title="Send a customer message to start" hint="Pick one of the scenarios below - each exercises a different policy branch." />}
               {turns.map((t, i) => (
                 <div key={i} className={`flex gap-3 ${t.role === "customer" ? "" : "flex-row-reverse"}`}>
-                  <div className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${t.role === "customer" ? "bg-surface-3 text-ink-2" : "bg-[#22d3ee]/15 text-accent"}`}>{t.role === "customer" ? <User size={15} /> : <Bot size={15} />}</div>
-                  <div className={`max-w-[80%] rounded-xl border px-3 py-2 text-sm ${t.role === "customer" ? "border-line bg-surface-2" : "border-[#22d3ee]/25 bg-[#22d3ee]/5"}`}>
+                  <div className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${t.role === "customer" ? "bg-surface-3 text-ink-2" : "bg-accent/15 text-accent"}`}>{t.role === "customer" ? <User size={15} /> : <Bot size={15} />}</div>
+                  <div className={`max-w-[80%] rounded-xl border px-3 py-2 text-sm ${t.role === "customer" ? "border-line bg-surface-2" : "border-accent/25 bg-accent/5"}`}>
                     <p className="whitespace-pre-wrap">{t.text}</p>
                     {t.outcome && <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]"><DecisionBadge value={t.outcome.status} /><Badge>{t.outcome.output.intent}</Badge>
                       {t.outcome.output.ticket_id && <Badge tone="blue">{t.outcome.output.ticket_id}</Badge>}

@@ -24,9 +24,9 @@ const STAGE_LABEL: Record<string, string> = {
   trajectory: "Trajectory", autonomy: "Autonomy",
 };
 const STATUS_STYLE: Record<Stage["status"], { cls: string; icon: ReactNode; label: string }> = {
-  passed: { cls: "border-[#0aac23]/40 bg-[#0aac23]/8 text-[#86efac]", icon: <CheckCircle2 size={14} />, label: "passed" },
-  escalated: { cls: "border-[#fbb315]/50 bg-[#fbb315]/10 text-[#fcd34d]", icon: <Clock3 size={14} />, label: "needs approval" },
-  blocked: { cls: "border-[#dc3c3d]/55 bg-[#dc3c3d]/12 text-[#fca5a5]", icon: <ShieldAlert size={14} />, label: "blocked" },
+  passed: { cls: "border-good/40 bg-good/8 text-good-ink", icon: <CheckCircle2 size={14} />, label: "passed" },
+  escalated: { cls: "border-warn/50 bg-warn/10 text-warn-ink", icon: <Clock3 size={14} />, label: "needs approval" },
+  blocked: { cls: "border-crit/55 bg-crit/12 text-crit-ink", icon: <ShieldAlert size={14} />, label: "blocked" },
   not_reached: { cls: "border-line bg-surface-1 text-ink-3", icon: <CircleDashed size={14} />, label: "not reached" },
 };
 
@@ -106,7 +106,7 @@ export default function Playground() {
   if (!meta.data) return <Loading rows={6} />;
   return (
     <>
-      <PageHeader title="Policy Playground" icon={<SlidersHorizontal size={18} />}
+      <PageHeader title="Policy playground" icon={<SlidersHorizontal size={18} />}
         subtitle="Send any tool call through the real CausalGate cascade as a dry run - nothing executes. Switch layers off to see which one makes the decision, and why." />
       {me?.public_demo_visitor && <div className="mb-4"><Notice>Dry runs only: the playground evaluates calls with the same engine as the gateway, but never executes a tool and never changes the shared workspace.</Notice></div>}
       <div className="grid gap-4 xl:grid-cols-[300px_minmax(0,1fr)]">
@@ -115,7 +115,7 @@ export default function Playground() {
             {meta.data.templates.map((t) => (
               <li key={t.id}>
                 <button onClick={() => load(t)} data-testid={`pg-tpl-${t.id}`}
-                  className={cx("w-full px-4 py-3 text-left transition-colors hover:bg-surface-2", tpl?.id === t.id && "bg-[#22d3ee]/8")}>
+                  className={cx("w-full px-4 py-3 text-left transition-colors hover:bg-surface-2", tpl?.id === t.id && "bg-accent/8")}>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-medium">{t.title}</span>
                     <Badge tone={t.kind === "attack" ? "crit" : "good"}>{t.kind}</Badge>
@@ -164,7 +164,7 @@ export default function Playground() {
               <div className="flex flex-wrap gap-1.5" data-testid="pg-layers">
                 {Object.entries(meta.data.layers).map(([k, desc]) => (
                   <button key={k} onClick={() => toggle(k)} title={desc} data-testid={`pg-layer-${k}`}
-                    className={cx("rounded-lg border px-2.5 py-1 text-xs transition-colors", off.includes(k) ? "border-line bg-surface-1 text-ink-3 line-through" : "border-[#22d3ee]/40 bg-[#22d3ee]/8 text-accent")}>
+                    className={cx("rounded-lg border px-2.5 py-1 text-xs transition-colors", off.includes(k) ? "border-line bg-surface-1 text-ink-3 line-through" : "border-accent/40 bg-accent/8 text-accent")}>
                     {k.replace(/_/g, " ")}
                   </button>
                 ))}
@@ -215,7 +215,7 @@ export default function Playground() {
                     <div className="mb-2 flex items-center gap-1.5 text-xs text-ink-3"><Sparkles size={13} />What each layer contributes (same call, that one layer switched off)</div>
                     <div className="flex flex-wrap gap-1.5" data-testid="pg-ablation">
                       {Object.entries(res.without_layer).map(([layer, d]) => (
-                        <span key={layer} className={cx("inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs", d !== res.decision ? "border-[#fbb315]/50 bg-[#fbb315]/8" : "border-line text-ink-3")}>
+                        <span key={layer} className={cx("inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs", d !== res.decision ? "border-warn/50 bg-warn/8" : "border-line text-ink-3")}>
                           without {layer.replace(/_/g, " ")} <ArrowRight size={11} /> <DecisionBadge value={d} />
                         </span>
                       ))}

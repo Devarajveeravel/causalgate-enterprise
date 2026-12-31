@@ -18,7 +18,7 @@ interface InterviewScenario extends ScenarioCard {
 interface InterviewData { environment: string; scenarios: InterviewScenario[] }
 
 /**
- * Interview Mode: curated demonstrations in a full-screen layout without administration menus. Guided mode makes
+ * Guided demo: curated demonstrations in a full-screen layout without administration menus. Guided mode makes
  * the backend pause after every real step (it does not replay a recording); the explanations come from the
  * scenario definition, the events from the engine.
  */
@@ -69,16 +69,16 @@ export default function Interview() {
 
   return (
     <div className="app-glow min-h-full" data-testid="interview">
-      <header className="sticky top-0 z-30 flex flex-wrap items-center gap-3 border-b border-line bg-[#070c18]/90 px-5 py-3 backdrop-blur">
-        <div className="flex items-center gap-2"><Theater size={18} className="text-accent" /><span className="font-semibold">CausalGate · Interview Mode</span></div>
+      <header className="sticky top-0 z-30 flex flex-wrap items-center gap-3 border-b border-line bg-[#0b1122]/90 px-5 py-3 backdrop-blur">
+        <div className="flex items-center gap-2"><Theater size={18} className="text-accent" /><span className="font-semibold">CausalGate · Guided demo</span></div>
         <EnvBadge env={env} />
         <span className="text-xs text-ink-3">{me?.display_name}</span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <LocalButton active={explain === "simple"} onClick={() => setExplain("simple")}>Explain like I'm an interviewer</LocalButton>
-          <LocalButton active={explain === "technical"} onClick={() => setExplain("technical")}>Deep technical inspection</LocalButton>
+          <LocalButton active={explain === "simple"} onClick={() => setExplain("simple")}>Plain language</LocalButton>
+          <LocalButton active={explain === "technical"} onClick={() => setExplain("technical")}>Technical detail</LocalButton>
           <label className="flex items-center gap-1.5 text-xs text-ink-2"><input type="checkbox" checked={guided} onChange={(e) => setGuided(e.target.checked)} data-testid="guided" />Guided (pause each step)</label>
           <button onClick={toggleFull} className="rounded-md p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink" aria-label="Toggle full screen">{full ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
-          <Link to="/scenarios" className="rounded-md p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink" aria-label="Exit interview mode"><X size={16} /></Link>
+          <Link to="/scenarios" className="rounded-md p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink" aria-label="Exit the guided demo"><X size={16} /></Link>
         </div>
       </header>
       {data.error && <div className="p-6"><ErrorBox error={data.error} onRetry={data.reload} /></div>}
@@ -89,8 +89,8 @@ export default function Interview() {
             {data.data.scenarios.map((x, i) => (
               <button key={x.scenario_id} onClick={() => { setIdx(i); setExecId(null); }} data-testid={`iv-${x.scenario_id}`}
                 className={cx("flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors",
-                  i === idx ? "border-[#22d3ee]/60 bg-[#22d3ee]/10" : "border-line bg-surface-1 hover:border-[#2b3a5e]")}>
-                <span className={cx("grid h-7 w-7 shrink-0 place-items-center rounded-full text-sm font-semibold", i === idx ? "bg-accent text-[#04121a]" : "bg-surface-3 text-ink-2")}>{x.interview_order}</span>
+                  i === idx ? "border-accent/60 bg-accent/10" : "border-line bg-surface-1 hover:border-line-strong")}>
+                <span className={cx("grid h-7 w-7 shrink-0 place-items-center rounded-full text-sm font-semibold", i === idx ? "bg-accent text-on-accent" : "bg-surface-3 text-ink-2")}>{x.interview_order}</span>
                 <span className="min-w-0">
                   <span className="block font-medium leading-snug">{x.title}</span>
                   <span className="mt-1 flex items-center gap-1.5">{x.last_result ? <OutcomeBadge value={x.last_result.verdict ?? x.last_result.state} /> : <span className="text-[11px] text-ink-3">not run yet</span>}</span>
@@ -106,8 +106,8 @@ export default function Interview() {
                 <div className="space-y-3">
                   <p className="text-[15px] leading-relaxed">{explain === "simple" ? s.description.simple : s.description.technical}</p>
                   <div className="grid gap-3 md:grid-cols-2">
-                    <div className="rounded-lg border border-[#e76624]/35 bg-[#e76624]/[0.06] p-3"><div className="text-xs font-semibold uppercase tracking-wide text-[#fdba8c]">Without CausalGate</div><p className="mt-1 text-sm text-ink-2">{s.expected_vulnerable_behavior}</p></div>
-                    <div className="rounded-lg border border-[#338ced]/35 bg-[#338ced]/[0.06] p-3"><div className="text-xs font-semibold uppercase tracking-wide text-[#93c5fd]">With CausalGate</div><p className="mt-1 text-sm text-ink-2">{s.expected_protected_behavior}</p></div>
+                    <div className="rounded-lg border border-s2/35 bg-s2/[0.06] p-3"><div className="text-xs font-semibold uppercase tracking-wide text-serious-ink">Without CausalGate</div><p className="mt-1 text-sm text-ink-2">{s.expected_vulnerable_behavior}</p></div>
+                    <div className="rounded-lg border border-s1/35 bg-s1/[0.06] p-3"><div className="text-xs font-semibold uppercase tracking-wide text-[#93c5fd]">With CausalGate</div><p className="mt-1 text-sm text-ink-2">{s.expected_protected_behavior}</p></div>
                   </div>
                   <p className="text-xs text-ink-3"><b className="text-ink-2">Threat:</b> {explain === "simple" ? s.threat.simple : s.threat.technical}</p>
                   <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -117,7 +117,7 @@ export default function Interview() {
                   </div>
                   <ActionError error={run.error || resetNext.error} />
                 </div>
-                <div className="rounded-xl border border-line bg-[#0a1122]/60 p-3"><div className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-3">Where this happens</div><ArchitectureDiagram components={s.components} /></div>
+                <div className="rounded-xl border border-line bg-surface-0/60 p-3"><div className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-3">Where this happens</div><ArchitectureDiagram components={s.components} /></div>
               </div>
             </section>
             {execId && <ExecutionPanel key={execId} executionId={execId} compact explain={explain} guided={guided} onNewExecution={setExecId} />}

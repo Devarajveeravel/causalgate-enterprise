@@ -24,7 +24,7 @@ export default function AttackLab() {
   const rows = (data?.results ?? []).filter((r) => (!cat || r.category === cat) && (!kind || r.kind === kind) && (!onlyFail || !r.passed));
   return (
     <>
-      <PageHeader title="Security Attack Simulation Lab" icon={<Swords size={18} />}
+      <PageHeader title="Attack lab" icon={<Swords size={18} />}
         subtitle="Every scenario executes against the real components - security engine, MCP registry over the official SDK, trajectory guard, permission-aware RAG, gateway cache, approval service and audit chain. Benign controls expose false positives."
         actions={can("attacklab:run") ? <Button variant="primary" onClick={() => runAll.run()} busy={runAll.busy} data-testid="run-lab"><Play size={14} />Run all {catalog.data?.length ?? ""} scenarios</Button> : undefined} />
       {!can("attacklab:run") && <div className="mb-4"><Notice>Your role can view results. Running the lab requires attacklab:run (security analyst or admin).</Notice></div>}

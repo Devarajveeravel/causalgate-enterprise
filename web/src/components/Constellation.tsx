@@ -32,9 +32,9 @@ function Flat({ agents, tools, events }: { agents: GraphAgent[]; tools: string[]
           <path d={`M150 ${ay(i)} C 250 ${ay(i)} 260 ${h / 2} 320 ${h / 2}`} /><path d={`M320 ${h / 2} C 380 ${h / 2} 390 ${ty(j)} 490 ${ty(j)}`} />
         </g>;
       }))}
-      <circle cx={320} cy={h / 2} r={22} fill="#0e3a4a" stroke="#22d3ee" />
-      {agents.map((a, i) => <g key={a.id}><circle cx={140} cy={ay(i)} r={9} fill={MODE_COLOR[a.mode]} /><text x={124} y={ay(i) + 4} textAnchor="end" fill="#a3b1c9" fontSize={12}>{agentName(a.id)}</text></g>)}
-      {tools.map((t, j) => <g key={t}><rect x={492} y={ty(j) - 6} width={12} height={12} fill="#a3b1c9" transform={`rotate(45 498 ${ty(j)})`} /><text x={514} y={ty(j) + 4} fill="#a3b1c9" fontSize={12}>{t}</text></g>)}
+      <circle cx={320} cy={h / 2} r={22} fill="#1d2357" stroke="#8f9bff" />
+      {agents.map((a, i) => <g key={a.id}><circle cx={140} cy={ay(i)} r={9} fill={MODE_COLOR[a.mode]} /><text x={124} y={ay(i) + 4} textAnchor="end" fill="#aab5cd" fontSize={12}>{agentName(a.id)}</text></g>)}
+      {tools.map((t, j) => <g key={t}><rect x={492} y={ty(j) - 6} width={12} height={12} fill="#aab5cd" transform={`rotate(45 498 ${ty(j)})`} /><text x={514} y={ty(j) + 4} fill="#aab5cd" fontSize={12}>{t}</text></g>)}
     </svg>
   );
 }
@@ -64,7 +64,7 @@ export function Constellation({ receipts, budgets, height = 440 }: { receipts: R
           <Constellation3D agents={agents} tools={tools} events={events} animate={!reduced} onEvent={setNow} />
         </Suspense>
       ) : <Flat agents={agents} tools={tools} events={events} />}
-      <figcaption className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-3 bg-gradient-to-t from-[#060a13] via-[#060a13]/70 to-transparent px-5 pb-4 pt-10 text-xs text-ink-2">
+      <figcaption className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-3 bg-gradient-to-t from-page via-page/70 to-transparent px-5 pb-4 pt-10 text-xs text-ink-2">
         <div className="min-h-[1.25rem]" data-testid="constellation-now">
           {now ? <><span className="font-medium text-ink">{agentName(now.agent)}</span> called <span className="font-mono text-ink">{now.tool}</span>: <span style={{ color: ACTION_COLOR[now.action] }}>{ACTION_WORD[now.action]}</span></>
             : reduced ? "Motion is reduced: showing the gate without replay." : can3d ? "" : "3D is not available in this browser: showing a flat map."}

@@ -24,7 +24,7 @@ export default function Assurance() {
   const steps = [
     { n: 1, to: "/red-team", icon: <Crosshair size={16} />, name: "Red team", what: "Attacks the policy with mutated development cases and every risky decision recorded here, then drafts the smallest fix.",
       now: last ? `Last run: ${last.bypasses} bypasses, ${last.remaining} left after ${last.edits} edit${last.edits === 1 ? "" : "s"}` : "Not run yet" },
-    { n: 2, to: "/time-machine", icon: <History size={16} />, name: "Time machine", what: "Replays recorded decisions under the drafted policy, after checking each one reproduces under the policy that made it.",
+    { n: 2, to: "/time-machine", icon: <History size={16} />, name: "Policy impact", what: "Replays recorded decisions under the drafted policy, after checking each one reproduces under the policy that made it.",
       now: `${o.receipts.decisions} decisions recorded` },
     { n: 3, to: "/governance", icon: <Landmark size={16} />, name: "Approval", what: "The fix becomes a change proposal: two approvers, a golden evaluation, then promotion. Nothing ships on its own.",
       now: "Two approvers required" },
@@ -42,9 +42,9 @@ export default function Assurance() {
       <ol className="mt-6 grid gap-3 md:grid-cols-2 xl:grid-cols-4" aria-label="The assurance loop">
         {steps.map((s) => (
           <li key={s.n}>
-            <Link to={s.to} className="card group flex h-full flex-col gap-2 p-4 transition-colors hover:border-[#22d3ee]/40">
+            <Link to={s.to} className="card group flex h-full flex-col gap-2 p-4 transition-colors hover:border-accent/40">
               <div className="flex items-center gap-2.5 text-ink">
-                <span className="grid h-7 w-7 place-items-center rounded-full border border-[#22d3ee]/40 font-display text-xs font-semibold text-accent">{s.n}</span>
+                <span className="grid h-7 w-7 place-items-center rounded-full border border-accent/40 font-display text-xs font-semibold text-accent">{s.n}</span>
                 <span className="text-accent">{s.icon}</span>
                 <span className="font-display text-sm font-semibold">{s.name}</span>
               </div>
@@ -60,7 +60,7 @@ export default function Assurance() {
           {o.budgets.length ? (
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-2 2xl:grid-cols-4">
               {o.budgets.map((b) => (
-                <li key={b.principal_id} className="flex flex-col items-center gap-1 rounded-xl border border-line bg-[#0a1122]/60 p-3 text-center">
+                <li key={b.principal_id} className="flex flex-col items-center gap-1 rounded-xl border border-line bg-surface-0/60 p-3 text-center">
                   <BudgetGauge percent={b.percent} mode={b.mode} size={84} />
                   <span className="text-sm font-medium capitalize text-ink">{agentName(b.principal_id)}</span>
                   <span className="text-xs text-ink-3">{MODE_LABEL[b.mode]}</span>

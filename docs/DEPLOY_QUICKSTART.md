@@ -82,7 +82,7 @@ shellcheck; the jobs themselves have not run on GitHub from this environment.
 After *Settings -> Pages -> Source: GitHub Actions*, every push to `main` that touches `web/` or the leaderboard
 publishes:
 
-- `https://<you>.github.io/causalgate-enterprise/` - the dashboard with recorded data (Evaluation Explorer included)
+- `https://<you>.github.io/causalgate-enterprise/` - the dashboard with recorded data (Evaluations page included)
 - `https://<you>.github.io/causalgate-enterprise/governbench/` - the standalone GovernBench leaderboard
 
 Locally, exactly as the workflow does it:
@@ -167,7 +167,7 @@ for i in $(seq 8); do curl -s -o /dev/null -w '%{http_code} ' -X POST https://<h
      -H 'content-type: application/json' -d '{"username":"sam.security"}'; done; echo   # ends in 429
 ```
 
-Then open the site, sign in as a visitor, run "MCP rug pull" in the Scenario Center and confirm the verdict CONTAINED.
+Then open the site, sign in as a visitor, run "MCP rug pull" in the Scenario library and confirm the verdict CONTAINED.
 DEPLOYMENT_CHECKLIST.md lists every check with its expected result.
 
 **Rollback:** Render - "Rollback" on the previous deploy; Pages - re-run the `pages` workflow on the previous commit;

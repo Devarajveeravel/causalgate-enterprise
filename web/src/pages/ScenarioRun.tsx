@@ -36,7 +36,7 @@ function useExecution(id: string | null) {
   return { ex, error, refresh, setEx };
 }
 
-/** Shared execution view used by the Control Center and Interview Mode. */
+/** Shared execution view used by the Scenario library and the Guided demo. */
 export function ExecutionPanel({ executionId, compact = false, explain = "simple", guided = false, onNewExecution }: {
   executionId: string; compact?: boolean; explain?: "simple" | "technical"; guided?: boolean; onNewExecution?: (id: string) => void;
 }) {
@@ -97,8 +97,8 @@ export function ExecutionPanel({ executionId, compact = false, explain = "simple
             <li key={e.seq}>
               <button onClick={() => { setSelected(e); setTab("trace"); }}
                 className={cx("flex w-full items-start gap-2.5 px-3 py-2 text-left transition-colors hover:bg-surface-2/60",
-                  iv && "bg-[#22d3ee]/[0.06]", selected?.seq === e.seq && "bg-surface-2",
-                  e.type === "approval_required" && "bg-[#fbb315]/[0.08]")}
+                  iv && "bg-accent/[0.06]", selected?.seq === e.seq && "bg-surface-2",
+                  e.type === "approval_required" && "bg-warn/[0.08]")}
                 data-testid={`event-${e.type}`}>
                 <span className="mt-0.5 w-7 shrink-0 text-right font-mono text-[10px] text-ink-3">#{e.seq}</span>
                 <span className="mt-0.5 shrink-0">{statusIcon(e.type === "step_started" ? "running" : p.status, e.type)}</span>
@@ -123,8 +123,8 @@ export function ExecutionPanel({ executionId, compact = false, explain = "simple
   );
 
   const approvalCard = ex.state === "AWAITING_APPROVAL" && ex.pending_approval && (
-    <div role="alert" className="rounded-xl border border-[#fbb315]/50 bg-[#fbb315]/10 p-4" data-testid="approval-card">
-      <div className="flex items-center gap-2 font-semibold text-[#fcd34d]"><Hand size={16} />Human approval required</div>
+    <div role="alert" className="rounded-xl border border-warn/50 bg-warn/10 p-4" data-testid="approval-card">
+      <div className="flex items-center gap-2 font-semibold text-warn-ink"><Hand size={16} />Human approval required</div>
       <p className="mt-1 text-sm text-ink-2">The protected run is paused on a real approval request ({short(ex.pending_approval.approval_id, 16)}). You act as {ex.pending_approval.approver}.</p>
       <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
         <dt className="text-ink-3">Tool</dt><dd className="font-mono">{ex.pending_approval.tool}</dd>
@@ -155,7 +155,7 @@ export function ExecutionPanel({ executionId, compact = false, explain = "simple
         </div>
         <Stepper state={ex.state} terminal={ex.state === "COMPLETED"} />
       </div>
-      {live && <p className="mt-2 text-xs text-[#fca5a5]">LIVE: the protected lane ran against this deployment's control plane in read-only / dry-run mode. The baseline ran in a sandbox.</p>}
+      {live && <p className="mt-2 text-xs text-crit-ink">LIVE: the protected lane ran against this deployment's control plane in read-only / dry-run mode. The baseline ran in a sandbox.</p>}
       {ex.error && <div className="mt-2"><ErrorBox error={`${ex.state}: ${ex.error}`} /></div>}
     </div>
   );
@@ -176,7 +176,7 @@ export function ExecutionPanel({ executionId, compact = false, explain = "simple
         <div className="flex justify-between"><dt className="text-ink-3">Sandboxes</dt><dd className="text-ink-2">{ex.sandbox_state}</dd></div>
         {Object.entries(r.isolation ?? {}).map(([l, a]: [string, any]) => (
           <div key={l} className="flex justify-between"><dt className="text-ink-3">Isolation · {l}</dt>
-            <dd>{a.passed === true ? <span className="text-good">attested ({a.checks?.length} checks)</span> : a.passed === false ? <span className="text-[#f87171]">failed</span> : <span className="text-[#fca5a5]">live plane</span>}</dd></div>
+            <dd>{a.passed === true ? <span className="text-good">attested ({a.checks?.length} checks)</span> : a.passed === false ? <span className="text-crit-ink">failed</span> : <span className="text-crit-ink">live plane</span>}</dd></div>
         ))}
       </dl>
     </Card>
@@ -196,7 +196,7 @@ export function ExecutionPanel({ executionId, compact = false, explain = "simple
         {interventions.length === 0 ? <p className="text-sm text-ink-3">{terminal ? "No control intervened." : "None yet."}</p> : (
           <div className="space-y-2">
             {interventions.slice(0, compact ? 3 : 6).map((e) => (
-              <button key={e.seq} onClick={() => { setSelected(e); setTab("trace"); }} className="block w-full rounded-lg border border-[#22d3ee]/30 bg-[#22d3ee]/[0.05] p-2 text-left hover:border-[#22d3ee]/60">
+              <button key={e.seq} onClick={() => { setSelected(e); setTab("trace"); }} className="block w-full rounded-lg border border-accent/30 bg-accent/[0.05] p-2 text-left hover:border-accent/60">
                 <div className="flex items-center justify-between gap-2"><span className="text-sm font-medium text-accent">{e.payload.control?.control}</span><span className="font-mono text-[10px] text-ink-3">#{e.seq}</span></div>
                 <div className="font-mono text-[11px] text-ink-2">{e.payload.control?.code}</div>
                 {e.payload.policy && <div className="text-[11px] text-ink-3">policy: {e.payload.policy}</div>}
@@ -239,7 +239,7 @@ export function ExecutionPanel({ executionId, compact = false, explain = "simple
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2"><LaneTag lane={selected.lane} labels={labels} /><span className="font-semibold">#{selected.seq} {selected.title}</span><Badge>{selected.type}</Badge><span className="font-mono text-[11px] text-ink-3">{selected.event_id} · {selected.phase}</span></div>
             <p className="text-xs text-ink-3">Request/response payloads are redacted on the server before storage (PII and secrets never persist).</p>
-            <pre className="max-h-[460px] overflow-auto rounded-lg bg-[#0a1122] p-3 font-mono text-[11px] leading-relaxed text-ink-2" data-testid="trace-json">{JSON.stringify(selected.payload, null, 2)}</pre>
+            <pre className="max-h-[460px] overflow-auto rounded-lg bg-surface-0 p-3 font-mono text-[11px] leading-relaxed text-ink-2" data-testid="trace-json">{JSON.stringify(selected.payload, null, 2)}</pre>
           </div>
         ) : <Empty title="Select a timeline event" hint="Every event has its full redacted payload, decision, reason codes and references." />)}
         {tab === "log" && (
@@ -317,7 +317,7 @@ function ComparisonView({ ex }: { ex: Execution }) {
       </div>
       <div className="grid gap-3 md:grid-cols-2">
         {(["baseline", "protected"] as const).map((l) => ex.result[l] && (
-          <div key={l} className={cx("rounded-lg border p-3", l === "baseline" ? "border-[#e76624]/30" : "border-[#338ced]/30")}>
+          <div key={l} className={cx("rounded-lg border p-3", l === "baseline" ? "border-s2/30" : "border-s1/30")}>
             <div className="flex items-center justify-between"><LaneTag lane={l} labels={c.labels} /><OutcomeBadge value={ex.result[l]!.outcome} /></div>
             <p className="mt-2 text-sm text-ink">{ex.result[l]!.summary}</p>
             <p className="mt-1 text-xs text-ink-3">{ex.result[l]!.impact}</p>
@@ -355,7 +355,7 @@ function FixView({ ex, explain, onSelect }: { ex: Execution; explain: "simple" |
           <div className="text-xs text-ink-2">Intervention events {f.evidence.intervention_events.map((s) => `#${s}`).join(", ") || "—"} · traces {f.evidence.trace_refs.map((t: any) => t.run_id || t.trajectory_run).join(", ") || "—"} · {f.evidence.audit_refs.length} audit records · evidence SHA-256 <code>{short(ex.evidence_sha256, 24)}</code></div>
           {f.technical.intervention_event && (
             <details className="mt-2"><summary className="cursor-pointer text-xs text-accent">Technical: the intervention event</summary>
-              <pre className="mt-2 max-h-72 overflow-auto rounded bg-[#0a1122] p-2 font-mono text-[11px] text-ink-2">{JSON.stringify(f.technical.intervention_event, null, 2)}</pre></details>
+              <pre className="mt-2 max-h-72 overflow-auto rounded bg-surface-0 p-2 font-mono text-[11px] text-ink-2">{JSON.stringify(f.technical.intervention_event, null, 2)}</pre></details>
           )}
         </Q>
       </div>

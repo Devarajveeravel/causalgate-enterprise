@@ -40,7 +40,7 @@ export default function Constellation3D({ agents, tools, events, animate, onEven
     renderer.domElement.setAttribute("aria-hidden", "true");
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x060a13, 0.026);
+    scene.fog = new THREE.FogExp2(0x0a0f1f, 0.026);
     const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
     camera.position.set(0, 4.2, 12.5);
     camera.lookAt(0, 0, 0);
@@ -59,20 +59,20 @@ export default function Constellation3D({ agents, tools, events, animate, onEven
     }
     const starGeo = keep(new THREE.BufferGeometry());
     starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
-    scene.add(new THREE.Points(starGeo, keep(new THREE.PointsMaterial({ color: 0x8794ae, size: 0.05, transparent: true, opacity: 0.55 }))));
+    scene.add(new THREE.Points(starGeo, keep(new THREE.PointsMaterial({ color: 0x8995b2, size: 0.05, transparent: true, opacity: 0.55 }))));
 
     // the gate
     const gate = new THREE.Mesh(keep(new THREE.IcosahedronGeometry(1.05, 1)),
-      keep(new THREE.MeshBasicMaterial({ color: 0x22d3ee, wireframe: true, transparent: true, opacity: 0.55 })));
-    const core = new THREE.Mesh(keep(new THREE.IcosahedronGeometry(0.55, 0)), keep(new THREE.MeshBasicMaterial({ color: 0x0e3a4a })));
-    const gateHalo = new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: glow, color: 0x22d3ee, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false })));
+      keep(new THREE.MeshBasicMaterial({ color: 0x8f9bff, wireframe: true, transparent: true, opacity: 0.55 })));
+    const core = new THREE.Mesh(keep(new THREE.IcosahedronGeometry(0.55, 0)), keep(new THREE.MeshBasicMaterial({ color: 0x1d2357 })));
+    const gateHalo = new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: glow, color: 0x8f9bff, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false })));
     gateHalo.scale.setScalar(4.2);
     world.add(gate, core, gateHalo);
 
     // rings for agents and tools
     const agentPos = new Map<string, THREE.Vector3>(), toolPos = new Map<string, THREE.Vector3>();
     const labelEls: { el: HTMLDivElement; pos: THREE.Vector3 }[] = [];
-    const lineMat = keep(new THREE.LineBasicMaterial({ color: 0x5b6b8c, transparent: true, opacity: 0.16 }));
+    const lineMat = keep(new THREE.LineBasicMaterial({ color: 0x5c6a90, transparent: true, opacity: 0.16 }));
     const addLabel = (text: string, pos: THREE.Vector3, cls: string) => {
       const d = document.createElement("div");
       d.className = cls;
@@ -94,7 +94,7 @@ export default function Constellation3D({ agents, tools, events, animate, onEven
       const ring = new THREE.Mesh(keep(new THREE.TorusGeometry(0.58, 0.035, 8, 64, arc)), keep(new THREE.MeshBasicMaterial({ color: col })));
       ring.position.copy(p);
       ring.lookAt(camera.position);
-      const track = new THREE.Mesh(keep(new THREE.TorusGeometry(0.58, 0.018, 8, 64)), keep(new THREE.MeshBasicMaterial({ color: 0x2b3a5e })));
+      const track = new THREE.Mesh(keep(new THREE.TorusGeometry(0.58, 0.018, 8, 64)), keep(new THREE.MeshBasicMaterial({ color: 0x2e3d63 })));
       track.position.copy(p);
       track.lookAt(camera.position);
       world.add(node, halo, ring, track,
@@ -105,7 +105,7 @@ export default function Constellation3D({ agents, tools, events, animate, onEven
       const ang = (i / Math.max(tools.length, 1)) * Math.PI * 2;
       const p = new THREE.Vector3(Math.cos(ang) * 7.2, -0.7, Math.sin(ang) * 7.2);
       toolPos.set(t, p);
-      const node = new THREE.Mesh(keep(new THREE.OctahedronGeometry(0.2)), keep(new THREE.MeshBasicMaterial({ color: 0xc3cee0 })));
+      const node = new THREE.Mesh(keep(new THREE.OctahedronGeometry(0.2)), keep(new THREE.MeshBasicMaterial({ color: 0xc6cfe2 })));
       node.position.copy(p);
       world.add(node, new THREE.Line(keep(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), p])), lineMat));
       addLabel(t, p.clone().add(new THREE.Vector3(0, -0.5, 0)), "cg-label cg-label-tool");

@@ -52,7 +52,7 @@ export function RunView({ run, onSelectStep, selectedStep }: { run: Run; onSelec
         <Card title={`Execution trace (${run.steps.length} steps, ${run.cassette_count} cassettes)`} className="xl:col-span-3" pad={false}>
           <Table head={["#", "Kind", "Step", "Decision", "Reasons", "Latency"]}>
             {run.steps.map((s) => (
-              <tr key={s.id} onClick={() => pick(s)} className={`cursor-pointer hover:bg-surface-2 ${sel === s.id ? "bg-[#22d3ee]/5" : ""}`} data-testid="trace-row">
+              <tr key={s.id} onClick={() => pick(s)} className={`cursor-pointer hover:bg-surface-2 ${sel === s.id ? "bg-accent/5" : ""}`} data-testid="trace-row">
                 <Td className="tabular-nums">{s.seq}</Td>
                 <Td><Badge tone={s.kind === "tool" ? "blue" : s.kind === "llm" ? "accent" : "neutral"}>{s.kind}</Badge></Td>
                 <Td mono>{s.name}{s.plan_step_id ? <span className="text-ink-3"> · {s.plan_step_id}</span> : null}</Td>
@@ -68,7 +68,7 @@ export function RunView({ run, onSelectStep, selectedStep }: { run: Run; onSelec
             <div className="space-y-3 text-xs">
               <div className="flex flex-wrap gap-2"><Badge>{chosen.kind}</Badge><span className="font-mono">{chosen.name}</span>{chosen.decision && <DecisionBadge value={chosen.decision} />}</div>
               <div className="text-ink-3">{fmtTime(chosen.ts)} · input hash <span className="font-mono">{chosen.input_hash?.slice(0, 16) ?? "—"}</span> · policy v{chosen.policy_version ?? "—"}</div>
-              {chosen.error && <div className="rounded border border-[#dc3c3d]/40 p-2 text-[#fca5a5]">{chosen.error}</div>}
+              {chosen.error && <div className="rounded border border-crit/40 p-2 text-crit-ink">{chosen.error}</div>}
               {chosen.reasons.length > 0 && <div className="space-y-1">{chosen.reasons.map((r, i) => <div key={i}><span className="font-mono text-ink">{r.code}</span> <span className="text-ink-3">{r.detail}</span></div>)}</div>}
               <div><div className="mb-1 text-ink-3">Input (redacted)</div><Json value={chosen.input} max={180} /></div>
               <div><div className="mb-1 text-ink-3">Output (redacted)</div><Json value={chosen.output} max={240} /></div>

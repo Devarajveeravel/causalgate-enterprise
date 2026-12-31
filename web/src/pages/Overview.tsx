@@ -50,7 +50,7 @@ export default function Overview() {
         <Card title="Security decisions (last 24 h, hourly)" className="xl:col-span-2">
           {tl.length ? <Timeline data={tl} keys={["ALLOW", "BLOCK", "REQUIRE_APPROVAL"]} colors={["#338ced", "#e76624", "#00a888"]}
             labels={{ ALLOW: "Allowed", BLOCK: "Blocked", REQUIRE_APPROVAL: "Approval required" }} />
-            : <Empty title="No decisions yet" hint="Run ResolveOps or the Attack Lab to generate traffic." />}
+            : <Empty title="No decisions yet" hint="Run the Support agent or the Attack lab to generate traffic." />}
         </Card>
         <Card title="Decision mix (all time)">
           <StatusBars data={dec} />
@@ -74,7 +74,7 @@ export default function Overview() {
             ))}
           </div>
         </Card>
-        <Card title="Recent executions" actions={<Link to="/agents" className="text-xs text-accent">Agent Monitor →</Link>}>
+        <Card title="Recent executions" actions={<Link to="/agents" className="text-xs text-accent hover:underline">Agent runs</Link>}>
           {data.recent_runs.length ? (
             <ul className="divide-y divide-line">
               {data.recent_runs.map((r) => (
@@ -89,7 +89,7 @@ export default function Overview() {
             </ul>
           ) : <Empty title="No runs yet" />}
         </Card>
-        <Card title="Security events" actions={<Link to="/attack-lab" className="text-xs text-accent">Attack Lab →</Link>}>
+        <Card title="Security events" actions={<Link to="/attack-lab" className="text-xs text-accent hover:underline">Attack lab</Link>}>
           {data.security_events.length ? (
             <Table head={["When", "Tool", "Decision", "Reason"]}>
               {data.security_events.map((e) => (

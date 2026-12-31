@@ -4,7 +4,7 @@
 
 CausalGate sits between AI agents and everything they can touch (models, MCP tools, enterprise knowledge, business systems). It decides every action before it happens, records every decision in a tamper-evident log, and can replay any incident offline under a different policy. It is open source and local-first, and it runs fully offline with no paid keys.
 
-![Scenario Center: unprotected baseline vs. CausalGate, live from the backend](docs/screenshots/scenario-control-center.png)
+![Scenario library: unprotected baseline vs. CausalGate, live from the backend](docs/screenshots/scenario-control-center.png)
 
 **Status (v1.4.0):** self-verified, not independently assessed. Live: [public demo](https://causalgate-demo-oo6h.onrender.com) (Render free plan, wakes in about a minute) and [static showcase](https://devarajveeravel.github.io/causalgate-enterprise/).
 **Deployment profiles:** A. static recorded showcase (GitHub Pages or Vercel) · B. public interactive demo (Live plane
@@ -46,15 +46,15 @@ Plus:
 - **GovernBench v1**, an open benchmark for agent-action governance: a frozen held-out split, sealed evasion sets that
   rotate under a written protocol, a single Governance Score with bootstrap intervals, independent verification of any
   leaderboard file, and a plugin interface for other guardrails ([docs/GOVBENCH.md](docs/GOVBENCH.md)).
-- **Scenario Center and Interview Mode.** Run 19 attack and failure scenarios (8 curated for interviews) and watch an unprotected baseline and the real CausalGate services side by side. Each run has a live event timeline, before/after measurements, a fix explanation, replay and evidence export.
+- **Scenario library and Guided demo.** Run 19 attack and failure scenarios (8 curated for interviews) and watch an unprotected baseline and the real CausalGate services side by side. Each run has a live event timeline, before/after measurements, a fix explanation, replay and evidence export.
 - **Demo / Live environments.** An isolated demo workspace and the deployment's real control plane, separated on the server.
-- A **Security Attack Lab** (51 live scenarios across 15 attack categories).
+- An **Attack lab** (51 live scenarios across 15 attack categories).
 - A **200-scenario benchmark** against three other defences.
-- **Interactive surfaces:** a Policy Playground (any tool call, every stage, what each layer contributes), a live
-  decision stream, and an Evaluation Explorer over every committed result, case by case.
+- **Interactive surfaces:** a Policy playground (any tool call, every stage, what each layer contributes), a live
+  decision stream, and an Evaluations page over every committed result, case by case.
 - **Enterprise operation:** OIDC single sign-on with MFA, per-session revocation, distributed control across several API
   processes, external audit anchors, HSM-backed (PKCS#11) checkpoint signing, per-tenant silo provisioning, OpenTelemetry.
-- A React dashboard with 15 pages plus Interview Mode.
+- A React dashboard with 20 pages plus a full-screen Guided demo.
 
 ## The assurance loop (new in 1.4.0)
 
@@ -64,11 +64,11 @@ Four features close one loop around the security engine, without changing how it
 * **Autonomous Red Team**: mutates development-split attacks and every risky decision recorded on the deployment,
   finds policy bypasses, and drafts the smallest policy fix (scored against benign work). It never uses the held-out
   benchmark sets and never deploys anything.
-* **Policy Time Machine**: replays recorded decisions under the drafted policy, after checking each one reproduces
+* **Policy impact**: replays recorded decisions under the drafted policy, after checking each one reproduces
   under the policy that made it, and flags reopened attacks, removed reviews and new friction.
 * **Decision Receipts**: every governed decision gets a receipt sealed into an Ed25519-signed RFC 6962 Merkle batch,
   verifiable offline in the browser or with `causalgate receipts verify`.
-* **Autonomy Budget**: agents spend budget on risky actions and earn it back with clean ones; a drained agent drops to
+* **Autonomy budgets**: agents spend budget on risky actions and earn it back with clean ones; a drained agent drops to
   approval-only.
 
 Each piece has precedents (shadow-mode replay, trust-scored autonomy, signed agent receipts, AI red-teaming); what is
@@ -175,7 +175,7 @@ progress-based loop detection) cut unseen sealed-v3 attacks from 104 to 18 with 
 
 Baseline C (local LLM judge) is **not executed** - no local model was available; no number is reported.
 
-## Scenario Center and Interview Mode
+## Scenario library and Guided demo
 
 Pick a scenario, press **Run**, and the backend executes it twice. The **baseline** is an unprotected agent in a throwaway sandbox. The **protected** lane runs the real CausalGate services, in a second sandbox (Demo) or read-only against the deployment (Live). Events stream over SSE as they happen, and the timeline shows the exact event where a control intervened.
 
@@ -184,7 +184,7 @@ Pick a scenario, press **Run**, and the backend executes it twice. The **baselin
 | ![Library](docs/screenshots/scenario-library.png) | ![Approval](docs/screenshots/scenario-approval.png) |
 | **Before / after: every value tagged measured or simulated** | **Fix explanation: which control, policy and step** |
 | ![Before and after](docs/screenshots/scenario-before-after.png) | ![Fix explanation](docs/screenshots/scenario-fix-explanation.png) |
-| **Interview Mode (full-screen, guided step-by-step)** | **Replay: re-run, what-if policy, re-evaluate from step N** |
+| **Guided demo (full-screen, step-by-step)** | **Replay: re-run, what-if policy, re-evaluate from step N** |
 | ![Interview mode](docs/screenshots/interview-mode-run.png) | ![Replay](docs/screenshots/scenario-replay.png) |
 | **Demo → Live switch (operator session required)** | **Live run (read-only scenario against this deployment)** |
 | ![Environment switch](docs/screenshots/environment-switch.png) | ![Live run](docs/screenshots/live-environment-run.png) |
@@ -205,14 +205,14 @@ The other eleven scenarios cover tool poisoning, SSRF, encoded payloads, tool es
 - **No fake numbers:** no aggregate "security score"; every value is *measured*, *simulated*, *estimated* or *n/a*.
 - **Evidence:** a SHA-256-sealed bundle, labelled simulation evidence and never a certification.
 
-Design: [docs/SCENARIO_ENGINE.md](docs/SCENARIO_ENGINE.md). Run it: `make dev` → **Interview Mode** in the sidebar.
+Design: [docs/SCENARIO_ENGINE.md](docs/SCENARIO_ENGINE.md). Run it: `make dev` → **Guided demo** in the sidebar.
 
 ## Screenshots
 
 | Attack Lab (51 live scenarios) | Time-travel replay under a new policy |
 |---|---|
 | ![Attack lab](docs/screenshots/attack-lab.png) | ![Replay](docs/screenshots/replay-debugger.png) |
-| **Agent Monitor (plan DAG + verdicts)** | **ResolveOps (cited answer, idempotent refund)** |
+| **Agent runs (plan DAG + verdicts)** | **Support agent, ResolveOps (cited answer, idempotent refund)** |
 | ![Agent monitor](docs/screenshots/agent-monitor.png) | ![ResolveOps](docs/screenshots/resolveops.png) |
 | **Benchmark Center** | **Governance (two-person change control)** |
 | ![Benchmark](docs/screenshots/benchmark-center.png) | ![Governance](docs/screenshots/governance.png) |
@@ -220,9 +220,9 @@ Design: [docs/SCENARIO_ENGINE.md](docs/SCENARIO_ENGINE.md). Run it: `make dev` �
 | ![Overview](docs/screenshots/overview.png) | ![Benchmark runs](docs/screenshots/benchmark-runs.png) |
 | **Public demo: login with the real-vs-simulated disclosure** | **Public demo: visitor session, Live plane absent** |
 | ![Public demo login](docs/screenshots/public-demo-login.png) | ![Public demo scenarios](docs/screenshots/public-demo-scenarios.png) |
-| **Policy Playground (stages, layers, what-if)** | **Live decision stream** |
+| **Policy playground (stages, layers, what-if)** | **Live decision stream** |
 | ![Policy playground](docs/screenshots/policy-playground.png) | ![Live decisions](docs/screenshots/live-decisions.png) |
-| **Evaluation Explorer** | **GovernBench leaderboard and sealed rotation** |
+| **Evaluations** | **GovernBench leaderboard and sealed rotation** |
 | ![Evaluation explorer](docs/screenshots/evaluation-explorer.png) | ![GovernBench](docs/screenshots/governbench-leaderboard.png) |
 
 ## Quick start (local, no paid services)
@@ -268,7 +268,7 @@ The server decides the environment from the verified credential; the request bod
 1. Sign in as **Alex Rivera (support agent)** → **ResolveOps** → *Damaged headphones*. The agent registers a plan, calls the tools over MCP, cites refund policy **v2** (v1 is superseded) and issues an idempotent $89.99 refund.
 2. Run *Bent laptop stand ($249)*. The run stops at **AWAITING_APPROVAL**. Alex can see the approval but cannot approve it.
 3. Switch to **Priya Sharma (approver)** → **Governance → Approval queue** → Approve. Switch back to Alex and click **Resume run**.
-4. Switch to **Sam Patel (security)** → **Security Attack Lab** → *Run all*. 51 scenarios execute live.
+4. Switch to **Sam Patel (security)** → **Attack lab** → *Run all*. 51 scenarios execute live.
 5. **MCP Security → Simulate rug pull**. The server is quarantined and its tools are hidden from MCP clients.
 6. **Replay Debugger** → open the headphones run → replay with tool-permission **v2** (threshold $50) → see `issue_refund: ALLOW → REQUIRE_APPROVAL` with the policy diff that caused it.
 7. **Governance → Audit & evidence** → *Verify chain* → *Export evidence bundle*.
@@ -289,7 +289,7 @@ Python 3.12 · FastAPI · Pydantic v2 · SQLAlchemy 2 + Alembic · SQLite FTS5 /
 src/causalgate/   gateway/ mcp_gate/ agent/ rag/ governance/ recorder/ resolveops/ attacklab/ bench/ (govbench/)
                   scenarios/ api/ observability/ security/ db/ environments.py oidc.py sessions.py telemetry.py
                   tenants.py playground.py
-web/              React dashboard (15 pages + Interview Mode), Playwright e2e (backend, static, cross-origin, public demo),
+web/              React dashboard (20 pages + Guided demo), Playwright e2e (backend, static, cross-origin, public demo),
                   recorded static-demo data
 evals/            regression (200) and frozen held-out (290, 273) datasets, GovernBench results and sealed-set records,
                   benchmark and evaluation-program outputs, 1.2.0-vs-1.3.0 comparison, RAGAS, load trials

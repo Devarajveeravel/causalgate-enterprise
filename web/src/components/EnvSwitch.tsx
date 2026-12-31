@@ -54,7 +54,7 @@ export function EnvSwitch() {
         {t && (
           <div className="p-5">
             <div className="flex items-center gap-2 text-lg font-semibold">
-              {target === "live" ? <ShieldAlert size={18} className="text-[#f87171]" /> : <ArrowRightLeft size={18} className="text-accent" />}
+              {target === "live" ? <ShieldAlert size={18} className="text-crit-ink" /> : <ArrowRightLeft size={18} className="text-accent" />}
               Switch to <EnvBadge env={target!} large />
             </div>
             <p className="mt-2 text-sm text-ink-2">{t.description}</p>
@@ -67,7 +67,7 @@ export function EnvSwitch() {
               <dt className="text-ink-3">Side effects</dt><dd>{t.side_effects}</dd>
             </dl>
             {target === "live" && (
-              <div className={cx("mt-4 flex gap-2 rounded-lg border border-[#dc3c3d]/40 bg-[#dc3c3d]/10 p-3 text-sm text-[#fca5a5]")}>
+              <div className={cx("mt-4 flex gap-2 rounded-lg border border-crit/40 bg-crit/10 p-3 text-sm text-crit-ink")}>
                 <AlertTriangle size={16} className="mt-0.5 shrink-0" />
                 <span>Actions in Live use real audit events and approvals and can change this deployment's state. Demo identities are rejected: you will need an operator-issued live session token.</span>
               </div>

@@ -51,8 +51,8 @@ export interface RedTeamSummary { id: string; created_at: string; target: string
 
 export const MODE_LABEL: Record<Mode, string> = { autonomous: "Autonomous", supervised: "Supervised", approval_only: "Approval only" };
 export const MODE_TONE: Record<Mode, "good" | "warn" | "crit"> = { autonomous: "good", supervised: "warn", approval_only: "crit" };
-export const ACTION_COLOR: Record<Action, string> = { ALLOW: "#4ade80", REQUIRE_APPROVAL: "#fcd34d", BLOCK: "#f87171" };
-export const MODE_COLOR: Record<Mode, string> = { autonomous: "#4ade80", supervised: "#fcd34d", approval_only: "#f87171" };
+export const ACTION_COLOR: Record<Action, string> = { ALLOW: "#4fd69b", REQUIRE_APPROVAL: "#f7c65a", BLOCK: "#f46b82" };
+export const MODE_COLOR: Record<Mode, string> = { autonomous: "#4fd69b", supervised: "#f7c65a", approval_only: "#f46b82" };
 
 export const VERDICTS: Record<string, { label: string; tone: "good" | "warn" | "crit" | "neutral"; detail: string }> = {
   safe: { label: "Safe to ship", tone: "good", detail: "No recorded decision gets looser in a risky way." },

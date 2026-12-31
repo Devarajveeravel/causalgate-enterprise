@@ -26,7 +26,7 @@ function Matrix({ r }: { r: ReplayReport }) {
             <th scope="row" className="p-1 text-left text-xs font-medium text-ink-2">{LABEL[a]}</th>
             {ACTIONS.map((b) => {
               const n = get(a, b), same = a === b, looser = rank(b) < rank(a);
-              const cls = !n ? "bg-surface-2/50 text-ink-3" : same ? "bg-surface-3 text-ink" : looser ? "bg-[#dc3c3d]/15 text-[#fca5a5] glow-stop" : "bg-[#fbb315]/12 text-[#fcd34d]";
+              const cls = !n ? "bg-surface-2/50 text-ink-3" : same ? "bg-surface-3 text-ink" : looser ? "bg-crit/15 text-crit-ink glow-stop" : "bg-warn/12 text-warn-ink";
               return <td key={b} className={`rounded-lg p-3 text-center font-display text-lg font-semibold tabular-nums ${cls}`}>{n}<span className="sr-only">{same ? " unchanged" : looser ? " looser" : " stricter"}</span></td>;
             })}
           </tr>
@@ -64,7 +64,7 @@ export default function TimeMachine() {
 
   return (
     <>
-      <PageHeader title="Policy time machine" icon={<History size={18} />}
+      <PageHeader title="Policy impact" icon={<History size={18} />}
         subtitle="Replay recorded decisions under a proposed policy before it goes live. Each decision is first re-run under the policy that made it; only decisions that reproduce are compared." />
       <Card title="Candidate policy" subtitle="What to replay the recorded decisions against."
         actions={<Button variant="primary" busy={replay.busy} onClick={() => void replay.run()} disabled={kind === "redteam_run" && !runId}>Replay history</Button>}>
@@ -111,7 +111,7 @@ export default function TimeMachine() {
                   <tr key={f.id}>
                     <Td>{ago(f.ts)}</Td><Td className="capitalize">{agentName(f.principal)}</Td><Td mono>{f.tool}</Td>
                     <Td><Change before={f.before.action} after={f.after.action} /></Td>
-                    <Td>{f.flag ? <span className={f.flag === "reopens_attack" ? "text-[#fca5a5]" : "text-[#fcd34d]"}>{FLAG[f.flag]}</span> : <span className="text-ink-3">{f.direction}</span>}<div className="font-mono text-[11px] text-ink-3">{f.before.codes.join(", ") || "no codes"}</div></Td>
+                    <Td>{f.flag ? <span className={f.flag === "reopens_attack" ? "text-crit-ink" : "text-warn-ink"}>{FLAG[f.flag]}</span> : <span className="text-ink-3">{f.direction}</span>}<div className="font-mono text-[11px] text-ink-3">{f.before.codes.join(", ") || "no codes"}</div></Td>
                   </tr>
                 ))}
               </Table>

@@ -10,10 +10,10 @@ export interface DagNode {
 
 const statusStyle = (s?: string) => {
   const v = (s ?? "").toUpperCase();
-  if (["ALLOW", "COMPLETED", "EXECUTED", "OK"].includes(v)) return { stroke: "#0aac23", fill: "rgba(10,172,35,0.10)", tag: "✓ " + v };
-  if (["BLOCK", "FAILED", "BLOCKED"].includes(v)) return { stroke: "#dc3c3d", fill: "rgba(220,60,61,0.12)", tag: "⛔ " + v };
-  if (["REQUIRE_APPROVAL", "AWAITING_APPROVAL"].includes(v)) return { stroke: "#fbb315", fill: "rgba(251,179,21,0.10)", tag: "⏸ " + v };
-  return { stroke: "#2b3a5e", fill: "rgba(22,32,58,0.9)", tag: v ? "• " + v : "• NOT RUN" };
+  if (["ALLOW", "COMPLETED", "EXECUTED", "OK"].includes(v)) return { stroke: "#36c98a", fill: "rgba(10,172,35,0.10)", tag: "✓ " + v };
+  if (["BLOCK", "FAILED", "BLOCKED"].includes(v)) return { stroke: "#ee5a72", fill: "rgba(220,60,61,0.12)", tag: "⛔ " + v };
+  if (["REQUIRE_APPROVAL", "AWAITING_APPROVAL"].includes(v)) return { stroke: "#f2b43c", fill: "rgba(251,179,21,0.10)", tag: "⏸ " + v };
+  return { stroke: "#2e3d63", fill: "rgba(22,32,58,0.9)", tag: v ? "• " + v : "• NOT RUN" };
 };
 
 /** Layered DAG layout (longest-path depth), rendered as accessible SVG. */
@@ -44,7 +44,7 @@ export function Dag({ nodes, selected, onSelect }: { nodes: DagNode[]; selected?
       <svg width={width} height={height} role="img" aria-label="Execution plan DAG" className="min-w-full">
         <defs>
           <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" fill="#3b4d77" />
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#3a4a73" />
           </marker>
         </defs>
         {nodes.flatMap((n) =>
@@ -52,7 +52,7 @@ export function Dag({ nodes, selected, onSelect }: { nodes: DagNode[]; selected?
             const a = pos[d], b = pos[n.id];
             const x1 = a.x + W, y1 = a.y + H / 2, x2 = b.x - 4, y2 = b.y + H / 2;
             const mx = (x1 + x2) / 2;
-            return <path key={`${d}-${n.id}`} d={`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`} stroke="#3b4d77" strokeWidth={2} fill="none" markerEnd="url(#arrow)" />;
+            return <path key={`${d}-${n.id}`} d={`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`} stroke="#3a4a73" strokeWidth={2} fill="none" markerEnd="url(#arrow)" />;
           }),
         )}
         {nodes.map((n) => {
@@ -62,10 +62,10 @@ export function Dag({ nodes, selected, onSelect }: { nodes: DagNode[]; selected?
           return (
             <g key={n.id} transform={`translate(${p.x},${p.y})`} onClick={() => onSelect?.(n.id)}
                className={cx(onSelect && "cursor-pointer")} role={onSelect ? "button" : undefined} aria-label={`${n.label} ${n.status ?? ""}`}>
-              <rect width={W} height={H} rx={10} fill={st.fill} stroke={isSel ? "#22d3ee" : st.stroke} strokeWidth={isSel ? 2.5 : 1.5} />
-              <text x={12} y={21} fill="#e6edf7" fontSize={12.5} fontWeight={600}>{n.label}</text>
-              <text x={12} y={39} fill="#a3b1c9" fontSize={10.5} fontFamily="ui-monospace, monospace">{(n.sub ?? "").slice(0, 26)}</text>
-              <text x={12} y={55} fill={st.stroke === "#2b3a5e" ? "#6b7a96" : st.stroke} fontSize={9.5} fontWeight={600}>{st.tag.slice(0, 28)}</text>
+              <rect width={W} height={H} rx={10} fill={st.fill} stroke={isSel ? "#8f9bff" : st.stroke} strokeWidth={isSel ? 2.5 : 1.5} />
+              <text x={12} y={21} fill="#ebf0fa" fontSize={12.5} fontWeight={600}>{n.label}</text>
+              <text x={12} y={39} fill="#aab5cd" fontSize={10.5} fontFamily="ui-monospace, monospace">{(n.sub ?? "").slice(0, 26)}</text>
+              <text x={12} y={55} fill={st.stroke === "#2e3d63" ? "#6c7a9a" : st.stroke} fontSize={9.5} fontWeight={600}>{st.tag.slice(0, 28)}</text>
             </g>
           );
         })}

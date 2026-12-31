@@ -20,7 +20,7 @@ export default function Governance() {
   const [tab, setTab] = useState<Tab>("approvals");
   return (
     <>
-      <PageHeader title="Enterprise Governance Center" icon={<Landmark size={18} />}
+      <PageHeader title="Governance" icon={<Landmark size={18} />}
         subtitle="Runtime approvals, versioned registries per environment, two-person change control with a golden-evaluation gate, and a tamper-evident (HMAC-chained, Ed25519-checkpointed) audit log." />
       <Tabs value={tab} onChange={setTab} items={[
         { id: "approvals", label: "Approval queue" }, { id: "changes", label: "Change proposals" }, { id: "registry", label: "Registries" },
@@ -101,14 +101,14 @@ function Changes() {
             <p className="text-sm text-ink-2">{p.rationale}</p>
             <div className="mt-3 grid gap-3 md:grid-cols-2">
               <div><div className="mb-1 text-xs text-ink-3">Diff vs v{p.base_version}</div>
-                {p.diff.length ? p.diff.slice(0, 8).map((d) => <div key={d.path} className="font-mono text-[11px]"><span className="text-ink">{d.path}</span>: <span className="text-[#fca5a5]">{JSON.stringify(d.old)}</span> → <span className="text-good">{JSON.stringify(d.new)}</span></div>) : <span className="text-xs text-ink-3">no changes</span>}</div>
+                {p.diff.length ? p.diff.slice(0, 8).map((d) => <div key={d.path} className="font-mono text-[11px]"><span className="text-ink">{d.path}</span>: <span className="text-crit-ink">{JSON.stringify(d.old)}</span> → <span className="text-good">{JSON.stringify(d.new)}</span></div>) : <span className="text-xs text-ink-3">no changes</span>}</div>
               <div className="text-xs">
                 <div className="mb-1 text-ink-3">Approvals {p.approvals.filter((a) => a.decision === "approve").length}/{p.approvals_required}</div>
                 {p.approvals.map((a) => <div key={a.approver}><span className="font-mono">{a.approver}</span> {a.decision}</div>)}
                 <div className="mt-2">{p.golden_eval ? <span className="flex items-center gap-1">Golden eval: <DecisionBadge value={p.golden_eval.passed ? "PASS" : "FAILED"} /> {(p.golden_eval.pass_rate * 100).toFixed(0)}% of {p.golden_eval.total}</span> : <span className="text-ink-3">Golden eval not run{p.target_env === "production" ? " (required for production)" : ""}</span>}</div>
               </div>
             </div>
-            {p.golden_eval && <div className="mt-2"><Collapsible title="Golden evaluation cases">{p.golden_eval.details.map((d) => <div key={d.case} className="text-[11px]"><span className={d.passed ? "text-good" : "text-[#fca5a5]"}>{d.passed ? "✓" : "✕"}</span> <span className="font-mono">{d.case}</span> expected {JSON.stringify(d.expected)} got {JSON.stringify(d.actual)}</div>)}</Collapsible></div>}
+            {p.golden_eval && <div className="mt-2"><Collapsible title="Golden evaluation cases">{p.golden_eval.details.map((d) => <div key={d.case} className="text-[11px]"><span className={d.passed ? "text-good" : "text-crit-ink"}>{d.passed ? "✓" : "✕"}</span> <span className="font-mono">{d.case}</span> expected {JSON.stringify(d.expected)} got {JSON.stringify(d.actual)}</div>)}</Collapsible></div>}
             <div className="mt-3 flex flex-wrap gap-2">
               {p.status === "pending" && can("governance:approve") && p.author !== me?.id && <>
                 <Button variant="primary" onClick={() => act.run(`/api/governance/proposals/${p.id}/decide`, { approve: true, comment: "reviewed" })}><ThumbsUp size={13} />Approve</Button>
@@ -194,7 +194,7 @@ function Audit() {
             <DecisionBadge value={rep.ok ? "CHAIN_VALID" : "TAMPER_DETECTED"} />
             <div className="text-xs text-ink-2">{rep.records_checked} records · head seq {rep.head_seq} · {rep.checkpoints.length} checkpoints · {rep.error_count} errors</div>
             <div className="font-mono text-[11px] text-ink-3">head {rep.head_mac.slice(0, 32)}… · audit key {rep.audit_key_id} · signing key {rep.checkpoint_key_id}</div>
-            {rep.errors.slice(0, 8).map((e, i) => <div key={i} className="text-xs text-[#fca5a5]">seq {e.seq}: {e.type} - {e.detail}</div>)}
+            {rep.errors.slice(0, 8).map((e, i) => <div key={i} className="text-xs text-crit-ink">seq {e.seq}: {e.type} - {e.detail}</div>)}
             {rep.checkpoints.slice(-4).map((c) => <div key={c.id} className="text-xs">checkpoint #{c.id} @seq {c.seq}: signature {c.signature_valid ? "valid" : "INVALID"}, chain {c.matches_chain ? "matches" : "MISMATCH"}</div>)}
           </div>
         )}

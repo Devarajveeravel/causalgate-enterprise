@@ -11,15 +11,15 @@ The engine's decisions are unchanged; benchmarks and dry runs never enter the lo
 | Feature | Summary |
 |---|---|
 | Decision Receipts | Receipt per governed decision (policy version + SHA-256, reason codes, salted input commitment); RFC 6962 Merkle batches with Ed25519-signed tree heads, each seal an HMAC audit-chain record; offline verification in the browser, the CLI (`causalgate receipts verify`) or the API. |
-| Autonomy Budget | Per-principal risk budget; documented cost model; supervised below 60, approval-only below 25; overlay only tightens; settings in the policy. |
-| Policy Time Machine | Fidelity-checked replay of recorded decisions under a candidate policy; flags reopened attacks, removed reviews, new friction. |
+| Autonomy budgets | Per-principal risk budget; documented cost model; supervised below 60, approval-only below 25; overlay only tightens; settings in the policy. |
+| Policy impact | Fidelity-checked replay of recorded decisions under a candidate policy; flags reopened attacks, removed reviews, new friction. |
 | Autonomous Red Team | Development-split hijack cases + development mutation families + recorded risky decisions as regression attacks; greedy policy repair scored against benign breakage; draft re-attacked and replayed; can become a governance proposal. |
 
 **Interface: mission-control redesign.** Archivo (width axis for headings) and JetBrains Mono self-hosted; glass
 panels over a faint instrument grid; verdict colours as the only lit elements; a lazily loaded three.js view of the
 gate (agents with budget rings, tools, recorded decisions replayed as pulses: allow passes, approval holds, block
-bursts) with a 2D fallback and a still frame under reduced motion. Five new pages: Loop overview, Red Team, Time
-Machine, Receipts (in-browser verification, Merkle path, one-click tamper test, bundle download), Autonomy Budget.
+bursts) with a 2D fallback and a still frame under reduced motion. Five new pages: Loop overview, Red team, Policy
+impact, Decision receipts (in-browser verification, Merkle path, one-click tamper test, bundle download), Autonomy budgets.
 
 **Also**: migration 0005 (`decision_journal`, `receipt_batches`, `autonomy_budgets`); receipts sealed every 64
 decisions and at least once a minute; synthetic `demo_traffic` on public-demo boot; new settings
@@ -31,7 +31,7 @@ allowlist (and to its route-guard test).
 
 | Check | Result |
 |---|---|
-| Time Machine fidelity on recorded demo traffic | 30 / 30 decisions reproduce under their own policy |
+| Policy impact fidelity on recorded demo traffic | 30 / 30 decisions reproduce under their own policy |
 | Replay of the legacy preset | verdict `unsafe_reopens_attacks` (re-allows the denylisted data export) |
 | Red team on the legacy preset | 156 attacks (150 variants + 6 recorded), 34 bypasses; 2 edits ("medium findings require approval", "deny export_customer_data"); 0 left after re-attack; benign blocked 0 -> 0 of 50; draft replay: 0 reopened attacks |
 | Red team on the active policy | 156 attacks, 0 bypasses |

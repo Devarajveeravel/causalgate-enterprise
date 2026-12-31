@@ -65,7 +65,7 @@ export default function Evaluation() {
   const rows = data.scorecard?.rows ?? [];
   return (
     <>
-      <PageHeader title="Evaluation Explorer" icon={<BarChart3 size={18} />}
+      <PageHeader title="Evaluations" icon={<BarChart3 size={18} />}
         subtitle="The committed evaluation program, case by case: frozen held-out sets, baselines, ablations and every remaining failure. Nothing here is recomputed in the browser." />
       {s.data.run && <p className="-mt-4 mb-4 text-xs text-ink-3">Run <span className="font-mono">{s.data.run.run_id}</span> · {new Date(s.data.run.generated_at).toLocaleString()} · {s.data.run.program_version}</p>}
 

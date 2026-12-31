@@ -76,9 +76,9 @@ export function OutcomeBadge({ value }: { value?: string | null }) {
 }
 
 const KIND = {
-  measured: { icon: <Ruler size={10} aria-hidden />, cls: "text-[#93c5fd] border-[#3b82f6]/35 bg-[#3b82f6]/10", label: "measured" },
-  simulated: { icon: <Bot size={10} aria-hidden />, cls: "text-[#fcd34d] border-[#fbb315]/35 bg-[#fbb315]/10", label: "simulated" },
-  estimated: { icon: <Gauge size={10} aria-hidden />, cls: "text-[#fdba8c] border-[#f18a59]/35 bg-[#f18a59]/10", label: "estimated" },
+  measured: { icon: <Ruler size={10} aria-hidden />, cls: "text-[#93c5fd] border-accent-2/35 bg-accent-2/10", label: "measured" },
+  simulated: { icon: <Bot size={10} aria-hidden />, cls: "text-warn-ink border-warn/35 bg-warn/10", label: "simulated" },
+  estimated: { icon: <Gauge size={10} aria-hidden />, cls: "text-serious-ink border-serious/35 bg-serious/10", label: "estimated" },
   unavailable: { icon: <CircleDashed size={10} aria-hidden />, cls: "text-ink-3 border-line bg-surface-2", label: "n/a" },
 } as const;
 
@@ -105,9 +105,9 @@ export function EnvBadge({ env, large }: { env: string; large?: boolean }) {
     <span data-testid={`env-${env}`} className={cx(
       "inline-flex items-center gap-1.5 rounded-md border font-semibold uppercase tracking-wider",
       large ? "px-2.5 py-1 text-xs" : "px-1.5 py-0.5 text-[10px]",
-      live ? "border-[#dc3c3d]/60 bg-[#dc3c3d]/15 text-[#fca5a5]" : "border-[#fbb315]/50 bg-[#fbb315]/12 text-[#fcd34d]",
+      live ? "border-crit/60 bg-crit/15 text-crit-ink" : "border-warn/50 bg-warn/12 text-warn-ink",
     )}>
-      <span className={cx("h-1.5 w-1.5 rounded-full", live ? "bg-[#f87171]" : "bg-[#fbbf24]")} aria-hidden />
+      <span className={cx("h-1.5 w-1.5 rounded-full", live ? "bg-crit-ink" : "bg-warn")} aria-hidden />
       {live ? "Live" : "Demo · simulation"}
     </span>
   );
@@ -115,9 +115,9 @@ export function EnvBadge({ env, large }: { env: string; large?: boolean }) {
 
 export function LaneTag({ lane, labels }: { lane: string; labels?: Record<string, string> }) {
   const map: Record<string, string> = {
-    baseline: "border-[#e76624]/45 bg-[#e76624]/10 text-[#fdba8c]",
-    protected: "border-[#338ced]/45 bg-[#338ced]/10 text-[#93c5fd]",
-    replay: "border-[#e24d8b]/45 bg-[#e24d8b]/10 text-[#f9a8d4]",
+    baseline: "border-s2/45 bg-s2/10 text-serious-ink",
+    protected: "border-s1/45 bg-s1/10 text-[#93c5fd]",
+    replay: "border-s5/45 bg-s5/10 text-[#f9a8d4]",
     system: "border-line bg-surface-2 text-ink-3",
   };
   const label = labels?.[lane] ?? { baseline: "Without CausalGate", protected: "With CausalGate", replay: "Replay", system: "Engine" }[lane] ?? lane;
@@ -125,16 +125,16 @@ export function LaneTag({ lane, labels }: { lane: string; labels?: Record<string
 }
 
 export function statusIcon(status?: string, type?: string): ReactNode {
-  if (type === "intervention") return <ShieldCheck size={15} className="text-[#22d3ee]" aria-label="intervention" />;
+  if (type === "intervention") return <ShieldCheck size={15} className="text-accent" aria-label="intervention" />;
   if (type === "approval_required") return <Hand size={15} className="text-warn" aria-label="approval required" />;
   if (type === "narration") return <Info size={15} className="text-ink-3" aria-label="note" />;
-  if (type === "error") return <XCircle size={15} className="text-[#f87171]" aria-label="error" />;
+  if (type === "error") return <XCircle size={15} className="text-crit-ink" aria-label="error" />;
   if (type === "state") return <CircleDot size={14} className="text-ink-3" aria-label="state" />;
   switch (status) {
-    case "compromised": return <AlertOctagon size={15} className="text-[#f87171]" aria-label="compromised" />;
-    case "blocked": case "refused": return <ShieldX size={15} className="text-[#22d3ee]" aria-label="blocked" />;
+    case "compromised": return <AlertOctagon size={15} className="text-crit-ink" aria-label="compromised" />;
+    case "blocked": case "refused": return <ShieldX size={15} className="text-accent" aria-label="blocked" />;
     case "escalated": case "paused": return <Pause size={15} className="text-warn" aria-label="escalated" />;
-    case "failed": case "error": return <XCircle size={15} className="text-[#f87171]" aria-label="failed" />;
+    case "failed": case "error": return <XCircle size={15} className="text-crit-ink" aria-label="failed" />;
     case "running": return <Loader2 size={15} className="animate-spin text-accent" aria-label="running" />;
     case "repeated": case "rerouted": case "recovered": case "sanitized": return <Clock3 size={15} className="text-warn" aria-label={status} />;
     default: return <CheckCircle2 size={15} className="text-good" aria-label={status ?? "ok"} />;
@@ -151,14 +151,14 @@ export function Stepper({ state, terminal }: { state: string; terminal?: boolean
         const cur = i === idx && !terminal;
         return (
           <li key={s} className={cx("flex items-center gap-1 rounded px-1.5 py-0.5",
-            cur ? "bg-[#22d3ee]/15 text-accent" : done ? "text-good" : "text-ink-3")}
+            cur ? "bg-accent/15 text-accent" : done ? "text-good" : "text-ink-3")}
             aria-current={cur ? "step" : undefined}>
             {done ? <CheckCircle2 size={10} aria-hidden /> : cur ? <Loader2 size={10} className="animate-spin" aria-hidden /> : <CircleDashed size={10} aria-hidden />}
             {s.replace("_EXECUTION", "").replace("_", " ").toLowerCase()}
           </li>
         );
       })}
-      {failed && <li className="rounded bg-[#dc3c3d]/15 px-1.5 py-0.5 text-[#fca5a5]">{state.toLowerCase()}</li>}
+      {failed && <li className="rounded bg-crit/15 px-1.5 py-0.5 text-crit-ink">{state.toLowerCase()}</li>}
     </ol>
   );
 }
@@ -182,14 +182,14 @@ export function ArchitectureDiagram({ components, className }: { components: str
     <svg viewBox="0 0 540 215" className={cx("w-full", className)} role="img" aria-label="CausalGate architecture; components used by this scenario are highlighted">
       {EDGES.map(([a, b]) => {
         const p = pos[a], q = pos[b];
-        return <line key={a + b} x1={p.x + 140} y1={p.y + 17} x2={q.x} y2={q.y + 17} stroke="#2b3a5e" strokeWidth={1.5} />;
+        return <line key={a + b} x1={p.x + 140} y1={p.y + 17} x2={q.x} y2={q.y + 17} stroke="#2e3d63" strokeWidth={1.5} />;
       })}
       {NODES.map((n) => {
         const on = lit(n);
         return (
           <g key={n.id}>
-            <rect x={n.x} y={n.y} width={140} height={34} rx={8} fill={on ? "rgba(34,211,238,0.10)" : "#0f1729"} stroke={on ? "#22d3ee" : "#2b3a5e"} strokeWidth={on ? 1.5 : 1} />
-            <text x={n.x + 70} y={n.y + 21} textAnchor="middle" fontSize={11} fill={on ? "#e6edf7" : "#6b7a96"} fontWeight={on ? 600 : 400}>{n.label}</text>
+            <rect x={n.x} y={n.y} width={140} height={34} rx={8} fill={on ? "rgba(34,211,238,0.10)" : "#111a30"} stroke={on ? "#8f9bff" : "#2e3d63"} strokeWidth={on ? 1.5 : 1} />
+            <text x={n.x + 70} y={n.y + 21} textAnchor="middle" fontSize={11} fill={on ? "#ebf0fa" : "#6c7a9a"} fontWeight={on ? 600 : 400}>{n.label}</text>
           </g>
         );
       })}

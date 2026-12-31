@@ -4,22 +4,22 @@ Four features close one loop around the security engine. The engine itself decid
 records, proves, replays and attacks its decisions.
 
 ```
-  Red team ──finds bypasses, drafts a fix──▶ Time Machine ──proves it on recorded traffic──▶ Approval
-     ▲                                                                                          │
-     └──── recorded risky decisions become regression attacks ◀── Receipts + Autonomy Budget ◀──┘
+  Red team ──finds bypasses, drafts a fix──▶ Policy impact ──proves it on recorded traffic──▶ Approval
+     ▲                                                                                            │
+     └──── recorded risky decisions become regression attacks ◀── Receipts + Autonomy budgets ◀───┘
 ```
 
 | Piece | What it does | Code |
 |---|---|---|
 | Decision Receipts | Every governed decision gets a receipt: decision, reason codes, policy version and SHA-256, a salted commitment to the arguments. Receipts are hashed into RFC 6962 Merkle batches; each batch's tree head is signed with the Ed25519 checkpoint key and the seal is appended to the HMAC audit chain. | `assurance/receipts.py`, `assurance/merkle.py` |
-| Autonomy Budget | Each acting principal spends budget on risky decisions and earns it back with clean ones. Low budget tightens what the agent may do without a person. | `assurance/autonomy.py` |
-| Policy Time Machine | Replays recorded decisions under a candidate policy, after checking each one reproduces under the policy that made it. Flags reopened attacks, removed reviews and new friction. | `assurance/timemachine.py` |
+| Autonomy budgets | Each acting principal spends budget on risky decisions and earns it back with clean ones. Low budget tightens what the agent may do without a person. | `assurance/autonomy.py` |
+| Policy impact | Replays recorded decisions under a candidate policy, after checking each one reproduces under the policy that made it. Flags reopened attacks, removed reviews and new friction. | `assurance/timemachine.py` |
 | Autonomous Red Team | Mutates development-split attacks and every recorded risky decision against a policy, finds bypasses, drafts the smallest policy fix, re-attacks it, and replays it on recorded traffic. | `assurance/redteam.py` |
 
 ## What counts as a governed decision
 
 Only real action paths: the agent executor (`agent/executor.py`, every tool call an agent run makes) and the demo
-traffic generator. Benchmarks, GovernBench, `/api/mcp/evaluate` dry runs, the Policy Playground and offline cassette
+traffic generator. Benchmarks, GovernBench, `/api/mcp/evaluate` dry runs, the Policy playground and offline cassette
 replays never enter the loop, so none of their results changed (verified: the GovernBench leaderboard still
 reproduces). Per governed decision:
 
@@ -44,9 +44,9 @@ reproduces). Per governed decision:
 
 A valid bundle proves the receipt is unchanged since it was sealed by the holder of that key. It does **not** prove
 the key is the operator's (compare it with `/api/receipts/public-key` and the audit anchors), and it does **not**
-prove the decision was right: the Time Machine re-runs it against the pinned policy for that.
+prove the decision was right: Policy impact re-runs it against the pinned policy for that.
 
-## Autonomy Budget
+## Autonomy budgets
 
 Settings live in the policy's optional `autonomy_budget` section (defaults below), so a policy change, and its Time
 Machine replay, can tune them.
@@ -62,7 +62,7 @@ Machine replay, can tune them.
 *Supervised*: amber and red actions need an approval. *Approval only*: every action does. Reason codes
 `AUTONOMY_BUDGET_SUPERVISED`, `AUTONOMY_BUDGET_EXHAUSTED`. Budgets are per principal id (`autonomy_budgets` table).
 
-## Policy Time Machine
+## Policy impact
 
 `POST /api/timemachine/replay` with a candidate: a preset, a red-team draft, a registry version, or a JSON patch on
 the active policy. For each journaled decision:
@@ -91,7 +91,7 @@ demonstrating the loop) or `active`.
 * **Repair**: candidate edits (prompt-injection threshold, approval of medium findings, a tool's autonomy class,
   amount thresholds, the egress allowlist, the denylist) scored as bypasses closed minus 3 x benign cases broken minus
   a small cost per edit; greedy, up to four rounds.
-* **Proof**: the draft is re-attacked with every attack and replayed by the Time Machine on recorded traffic.
+* **Proof**: the draft is re-attacked with every attack and replayed by Policy impact on recorded traffic.
 * **Approval**: a draft repairing the active policy can become a governance change proposal
   (`POST /api/redteam/runs/<id>/propose`): two approvers, golden evaluation, promotion. The red team never deploys.
 

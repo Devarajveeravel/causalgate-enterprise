@@ -25,7 +25,7 @@ test("GitHub Pages: Evaluation Explorer and GovernBench load from recorded snaps
   await page.goto(BASE + "evaluation");
   await expect(page.getByTestId("govbench")).toContainText("GovernBench v1");
   await expect(page.getByTestId("ba-causalgate-heldout-v2")).toContainText("0/148");
-  await page.getByRole("link", { name: "Scenario Center", exact: true }).click();  // client-side route under the base
+  await page.getByRole("link", { name: "Scenario library", exact: true }).click();  // client-side route under the base
   await expect(page).toHaveURL(new RegExp(`${BASE}scenarios$`));
   expect(errors).toEqual([]);
 });

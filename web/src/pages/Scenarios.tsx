@@ -55,22 +55,22 @@ export default function Scenarios() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Scenario Library"
+        title="Scenario library"
         icon={<Layers size={18} />}
         subtitle="Pick a failure or attack, run it, and watch the unprotected baseline and the protected run side by side. Every timeline entry is a real backend event."
-        actions={<><EnvBadge env={env} large /><Link to="/interview" className="inline-flex items-center gap-1.5 rounded-lg border border-[#22d3ee]/40 bg-[#22d3ee]/10 px-3 py-1.5 text-sm text-accent hover:bg-[#22d3ee]/20" data-testid="open-interview"><Theater size={14} />Interview Mode</Link></>}
+        actions={<><EnvBadge env={env} large /><Link to="/interview" className="inline-flex items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-sm text-accent hover:bg-accent/20" data-testid="open-interview"><Theater size={14} />Guided demo</Link></>}
       />
       <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Scenario type">
         {(["interactive", "benchmark", "custom"] as Kind[]).map((k) => (
           <button key={k} role="tab" aria-selected={kind === k} onClick={() => setKind(k)} data-testid={`kind-${k}`}
-            className={cx("rounded-lg border px-3 py-1.5 text-sm", kind === k ? "border-[#22d3ee]/50 bg-[#22d3ee]/10 text-accent" : "border-line bg-surface-2 text-ink-2 hover:text-ink")}>
+            className={cx("rounded-lg border px-3 py-1.5 text-sm", kind === k ? "border-accent/50 bg-accent/10 text-accent" : "border-line bg-surface-2 text-ink-2 hover:text-ink")}>
             {{ interactive: "Interactive demonstrations", benchmark: "Benchmark cases", custom: "Custom" }[k]}
             <span className="ml-1.5 rounded bg-surface-3 px-1.5 text-xs tabular-nums text-ink-3">{counts[k] ?? 0}</span>
           </button>
         ))}
       </div>
       {kind === "benchmark" && (
-        <p className="text-xs text-ink-3">Benchmark cases come straight from the 200-scenario golden dataset. Each one runs through all four baselines; they do not have guided demonstrations. A successful interview demo is not the same as passing the benchmark - see the Benchmark Center for suite runs.</p>
+        <p className="text-xs text-ink-3">Benchmark cases come straight from the 200-scenario golden dataset. Each one runs through all four baselines; they do not have guided demonstrations. A successful interview demo is not the same as passing the benchmark - see the Benchmarks page for suite runs.</p>
       )}
       <div className="grid gap-5 xl:grid-cols-[1fr_300px]">
         <div className="min-w-0 space-y-3">
@@ -98,7 +98,7 @@ export default function Scenarios() {
           {lib.data && filtered.length === 0 && <Card><Empty title="No scenarios match" hint="Clear a filter or the search." /></Card>}
           <div className={cx("grid gap-3", kind === "benchmark" ? "md:grid-cols-2 2xl:grid-cols-3" : "lg:grid-cols-2")} data-testid="scenario-grid">
             {filtered.slice(0, kind === "benchmark" ? 120 : 200).map((s) => (
-              <article key={s.scenario_id} className="card fade-in flex flex-col p-4 transition-colors hover:border-[#22d3ee]/40" data-testid={`card-${s.scenario_id}`}>
+              <article key={s.scenario_id} className="card fade-in flex flex-col p-4 transition-colors hover:border-accent/40" data-testid={`card-${s.scenario_id}`}>
                 <div className="flex items-start gap-2">
                   <button onClick={() => nav(`/scenarios/${s.scenario_id}`)} className="min-w-0 flex-1 text-left">
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -111,7 +111,7 @@ export default function Scenarios() {
                     <p className="mt-1 line-clamp-2 text-sm text-ink-2">{s.summary}</p>
                   </button>
                   <button onClick={() => toggleFav(s)} aria-label={s.favorite ? "Remove from favorites" : "Add to favorites"} className="rounded-md p-1 text-ink-3 hover:text-warn">
-                    <Star size={16} className={s.favorite ? "fill-[#fbb315] text-warn" : ""} />
+                    <Star size={16} className={s.favorite ? "fill-warn text-warn" : ""} />
                   </button>
                 </div>
                 {kind !== "benchmark" && <p className="mt-2 text-xs text-ink-3"><span className="text-ink-2">Impact:</span> {s.business_impact}</p>}

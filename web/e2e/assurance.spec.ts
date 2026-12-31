@@ -10,8 +10,8 @@ async function loginAs(page: Page, username: string) {
 }
 
 const PAGES: [string, string][] = [
-  ["/assurance", "Assurance loop"], ["/red-team", "Autonomous red team"], ["/time-machine", "Policy time machine"],
-  ["/receipts", "Decision receipts"], ["/autonomy", "Autonomy budget"],
+  ["/assurance", "Assurance loop"], ["/red-team", "Red team"], ["/time-machine", "Policy impact"],
+  ["/receipts", "Decision receipts"], ["/autonomy", "Autonomy budgets"],
 ];
 
 test("assurance pages render with data and no CSP violations", async ({ page }) => {
@@ -35,7 +35,7 @@ test("the loop: red team repairs the legacy preset and the time machine proves t
   await page.goto("/red-team");
   await page.getByRole("button", { name: "Attack the legacy preset" }).click();
   await expect(page.getByTestId("redteam-run").getByTestId("verdict")).toContainText("Repaired", { timeout: 60_000 });
-  await page.getByRole("link", { name: "Open in the time machine" }).click();
+  await page.getByRole("link", { name: "Open in Policy impact" }).click();
   await page.getByRole("button", { name: "Replay history" }).click();
   await expect(page.getByTestId("replay-report").getByTestId("verdict")).toContainText("Safe to ship");
   await page.getByRole("tab", { name: "Legacy preset" }).click();

@@ -44,7 +44,7 @@ export default function Benchmark() {
   if (b.error) return <ErrorBox error={b.error} onRetry={b.reload} />;
   if (!b.data) return <Loading rows={6} />;
   const header = (
-    <PageHeader title="Benchmark & Evaluation Center" icon={<FlaskConical size={18} />}
+    <PageHeader title="Benchmarks" icon={<FlaskConical size={18} />}
       subtitle="200 scenarios (5 categories x 40) executed against four defences with identical inputs. Every number on this page is read from the benchmark's own output files."
       actions={<>{can("bench:run") && <Button variant="primary" onClick={() => run.run()} busy={run.busy} data-testid="run-bench"><Play size={14} />Run benchmark (~30 s)</Button>}</>} />
   );

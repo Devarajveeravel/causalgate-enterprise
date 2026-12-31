@@ -29,7 +29,7 @@ export default function Sso() {
         <div className="flex items-center gap-2"><Activity size={18} className="text-accent" /><span className="font-semibold">Single sign-on</span></div>
         {!error ? <><p className="text-sm text-ink-2">Completing sign-in…</p><Loading rows={2} /></> : (
           <>
-            <div className="flex items-start gap-2 text-sm text-[#fca5a5]"><ShieldAlert size={16} className="mt-0.5 shrink-0" /><span data-testid="sso-error">{error}</span></div>
+            <div className="flex items-start gap-2 text-sm text-crit-ink"><ShieldAlert size={16} className="mt-0.5 shrink-0" /><span data-testid="sso-error">{error}</span></div>
             <Button onClick={() => window.location.replace("/")}>Back to sign-in</Button>
           </>
         )}

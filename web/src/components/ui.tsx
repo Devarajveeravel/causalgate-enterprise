@@ -43,7 +43,7 @@ export function Card({ title, subtitle, actions, children, className, pad = true
 export function Stat({ label, value, hint, icon, tone = "default" }: {
   label: string; value: ReactNode; hint?: ReactNode; icon?: ReactNode; tone?: "default" | "good" | "warn" | "crit" | "accent";
 }) {
-  const toneCls = { default: "text-ink", good: "text-good", warn: "text-warn", crit: "text-[#f87171]", accent: "text-accent" }[tone];
+  const toneCls = { default: "text-ink", good: "text-good", warn: "text-warn", crit: "text-crit-ink", accent: "text-accent" }[tone];
   return (
     <div className="card fade-in p-4">
       <div className="flex items-center justify-between text-xs font-medium text-ink-3">
@@ -59,12 +59,12 @@ export function Stat({ label, value, hint, icon, tone = "default" }: {
 type Tone = "neutral" | "good" | "warn" | "crit" | "accent" | "blue" | "serious";
 const toneMap: Record<Tone, string> = {
   neutral: "bg-surface-3 text-ink-2 border-line-strong",
-  good: "bg-[#0aac23]/12 text-[#4ade80] border-[#0aac23]/35",
-  warn: "bg-[#fbb315]/12 text-[#fcd34d] border-[#fbb315]/35",
-  crit: "bg-[#dc3c3d]/14 text-[#fca5a5] border-[#dc3c3d]/40",
-  serious: "bg-[#f18a59]/14 text-[#fdba8c] border-[#f18a59]/40",
-  accent: "bg-[#22d3ee]/10 text-accent border-[#22d3ee]/35",
-  blue: "bg-[#3b82f6]/12 text-[#93c5fd] border-[#3b82f6]/35",
+  good: "bg-good/12 text-good-ink border-good/35",
+  warn: "bg-warn/12 text-warn-ink border-warn/35",
+  crit: "bg-crit/14 text-crit-ink border-crit/40",
+  serious: "bg-serious/14 text-serious-ink border-serious/40",
+  accent: "bg-accent/10 text-accent border-accent/35",
+  blue: "bg-accent-2/12 text-[#93c5fd] border-accent-2/35",
 };
 
 export function Badge({ children, tone = "neutral", className }: { children: ReactNode; tone?: Tone; className?: string }) {
@@ -91,10 +91,10 @@ export function Button({ children, variant = "secondary", busy, className, disab
   variant?: "primary" | "secondary" | "ghost" | "danger"; busy?: boolean; /** usable in the read-only static demo */ staticOk?: boolean;
 }) {
   const v = {
-    primary: "bg-accent text-[#04121a] hover:bg-[#67e8f9] border-transparent font-semibold",
-    secondary: "bg-surface-2 text-ink border-line-strong hover:border-[#3b4d77] hover:bg-surface-3",
+    primary: "bg-accent text-on-accent hover:bg-[#a9b2ff] border-transparent font-semibold",
+    secondary: "bg-surface-2 text-ink border-line-strong hover:border-[#3a4a73] hover:bg-surface-3",
     ghost: "bg-transparent text-ink-2 border-transparent hover:bg-surface-2 hover:text-ink",
-    danger: "bg-[#dc3c3d]/15 text-[#fca5a5] border-[#dc3c3d]/40 hover:bg-[#dc3c3d]/25",
+    danger: "bg-crit/15 text-crit-ink border-crit/40 hover:bg-crit/25",
   }[variant];
   const blocked = disabled || busy || (STATIC_DEMO && !staticOk);
   return (
@@ -115,7 +115,7 @@ export function LocalButton({ active, children, onClick, className }: { active?:
   return (
     <button
       onClick={onClick}
-      className={cx("rounded-lg border px-2.5 py-1 text-xs transition-colors", active ? "border-[#22d3ee]/50 bg-[#22d3ee]/10 text-accent" : "border-line bg-surface-2 text-ink-2 hover:text-ink", className)}
+      className={cx("rounded-lg border px-2.5 py-1 text-xs transition-colors", active ? "border-accent/50 bg-accent/10 text-accent" : "border-line bg-surface-2 text-ink-2 hover:text-ink", className)}
     >
       {children}
     </button>
@@ -132,7 +132,7 @@ export function Loading({ rows = 3 }: { rows?: number }) {
 
 export function ErrorBox({ error, onRetry }: { error: string; onRetry?: () => void }) {
   return (
-    <div role="alert" className="flex items-start gap-3 rounded-lg border border-[#dc3c3d]/40 bg-[#dc3c3d]/10 p-3 text-sm text-[#fca5a5]">
+    <div role="alert" className="flex items-start gap-3 rounded-lg border border-crit/40 bg-crit/10 p-3 text-sm text-crit-ink">
       <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />
       <div className="flex-1">{error}</div>
       {onRetry && <button onClick={onRetry} className="text-xs underline">Retry</button>}
@@ -155,7 +155,7 @@ export function Table({ head, children, className, label }: { head: ReactNode[];
     <div className={cx("overflow-x-auto", className)} tabIndex={0} role="region" aria-label={label ?? "Table (scrolls horizontally)"}>
       <table className="w-full border-collapse text-left text-sm">
         <thead>
-          <tr className="border-b border-line text-[11px] uppercase tracking-wide text-ink-3">
+          <tr className="border-b border-line text-xs font-medium text-ink-3">
             {head.map((h, i) => <th key={i} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>)}
           </tr>
         </thead>
@@ -171,7 +171,7 @@ export function Td({ children, className, mono }: { children: ReactNode; classNa
 
 export function Json({ value, max = 320 }: { value: unknown; max?: number }) {
   return (
-    <pre tabIndex={0} aria-label="JSON" className="overflow-auto rounded-lg border border-line bg-[#0a1122] p-3 font-mono text-[11px] leading-relaxed text-ink-2" style={{ maxHeight: max }}>
+    <pre tabIndex={0} aria-label="JSON" className="overflow-auto rounded-lg border border-line bg-surface-0 p-3 font-mono text-[11px] leading-relaxed text-ink-2" style={{ maxHeight: max }}>
       {JSON.stringify(value, null, 2)}
     </pre>
   );
@@ -187,7 +187,7 @@ export function Field({ label, children, hint }: { label: string; children: Reac
   );
 }
 
-export const inputCls = "w-full rounded-lg border border-line-strong bg-[#0a1122] px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
+export const inputCls = "w-full rounded-lg border border-line-strong bg-surface-0 px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
 
 export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { id: T; label: ReactNode }[] }) {
   return (
@@ -204,7 +204,7 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
 
 export function Notice({ children, tone = "accent" }: { children: ReactNode; tone?: "accent" | "warn" }) {
   return (
-    <div className={cx("flex items-start gap-2 rounded-lg border p-3 text-xs", tone === "warn" ? "border-[#fbb315]/35 bg-[#fbb315]/8 text-[#fcd34d]" : "border-[#22d3ee]/30 bg-[#22d3ee]/6 text-[#a5f3fc]")}>
+    <div className={cx("flex items-start gap-2 rounded-lg border p-3 text-xs", tone === "warn" ? "border-warn/35 bg-warn/8 text-warn-ink" : "border-accent/30 bg-accent/6 text-accent-ink")}>
       {tone === "warn" ? <AlertTriangle size={14} className="mt-0.5 shrink-0" /> : <ShieldCheck size={14} className="mt-0.5 shrink-0" />}
       <div>{children}</div>
     </div>
@@ -213,7 +213,7 @@ export function Notice({ children, tone = "accent" }: { children: ReactNode; ton
 
 export function ActionError({ error }: { error: string | null }) {
   if (!error) return null;
-  return <p role="alert" className="mt-2 flex items-center gap-1.5 text-xs text-[#fca5a5]"><CircleSlash size={12} />{error}</p>;
+  return <p role="alert" className="mt-2 flex items-center gap-1.5 text-xs text-crit-ink"><CircleSlash size={12} />{error}</p>;
 }
 
 export function Collapsible({ title, children, defaultOpen = false }: { title: ReactNode; children: ReactNode; defaultOpen?: boolean }) {

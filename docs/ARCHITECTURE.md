@@ -75,7 +75,7 @@ Original run → its tool cassettes (redacted responses keyed by an HMAC of the 
 
 ```mermaid
 sequenceDiagram
-  participant UI as Scenario Center
+  participant UI as Scenario library
   participant API as /api/scenarios
   participant Svc as ScenarioService (plane of the credential)
   participant SB as SandboxFactory
@@ -98,8 +98,8 @@ Planes are separate `Container`s with their own database, keys, MCP servers and 
 `AssuranceService` (`assurance/service.py`) wraps the agent executor's decision: autonomy overlay before human
 approval, then journal + receipt + budget charge after it. `TimeMachine` replays journal entries through a private
 `SecurityEngine` with frozen inputs (`FrozenTrajectory`, recorded integrity status). `RedTeam` evaluates
-development-split hijack cases exactly as GovernBench's CausalGate defence does and recorded decisions through the
-Time Machine. Tables: `decision_journal`, `receipt_batches`, `autonomy_budgets` (migration 0005). The web app adds
+development-split hijack cases exactly as GovernBench's CausalGate defence does and recorded decisions through
+Policy impact. Tables: `decision_journal`, `receipt_batches`, `autonomy_budgets` (migration 0005). The web app adds
 five pages and a lazily loaded three.js view. See [ASSURANCE_LOOP.md](ASSURANCE_LOOP.md).
 
 ## Data model (main tables)

@@ -30,7 +30,7 @@ export default function McpSecurity() {
   const [tab, setTab] = useState<Tab>("servers");
   return (
     <>
-      <PageHeader title="MCP Security Runtime" icon={<ShieldHalf size={18} />}
+      <PageHeader title="MCP security" icon={<ShieldHalf size={18} />}
         subtitle="Official MCP Python SDK upstreams (protocol 2026-07-28 stateless envelope + legacy handshake). Tool definitions are pinned by canonical SHA-256; unauthorized drift quarantines the server. Every call passes the cascade." />
       <Tabs value={tab} onChange={setTab} items={[
         { id: "servers", label: "Servers & drift" }, { id: "evaluate", label: "Tool-call evaluator" }, { id: "inspect", label: "Definition inspector" }, { id: "policy", label: "Tool policy" },
@@ -89,7 +89,7 @@ function Servers() {
                 <tr key={t.name}>
                   <Td><div className="font-mono text-xs text-ink">{t.name}</div><div className="max-w-[220px] truncate text-[11px] text-ink-3" title={t.description}>{t.description}</div></Td>
                   <Td mono><span className="inline-flex items-center gap-1"><Fingerprint size={11} />{t.fingerprint.slice(0, 12)}</span></Td>
-                  <Td mono>{t.live_fingerprint ? (t.live_fingerprint === t.fingerprint ? <span className="text-good">match</span> : <span className="text-[#fca5a5]">{t.live_fingerprint.slice(0, 12)}</span>) : "—"}</Td>
+                  <Td mono>{t.live_fingerprint ? (t.live_fingerprint === t.fingerprint ? <span className="text-good">match</span> : <span className="text-crit-ink">{t.live_fingerprint.slice(0, 12)}</span>) : "—"}</Td>
                   <Td><DecisionBadge value={t.status} />{t.rejection_reason && <div className="mt-1 text-[10px] text-ink-3">{t.rejection_reason}</div>}</Td>
                 </tr>
               ))}
@@ -107,7 +107,7 @@ function Servers() {
                 <Td><Badge tone={d.change_type === "removed" ? "neutral" : "crit"}>{d.change_type}</Badge></Td>
                 <Td mono>{d.old_fingerprint?.slice(0, 8) ?? "∅"} → {d.new_fingerprint?.slice(0, 8) ?? "∅"}</Td>
                 <Td className="max-w-[320px] text-xs">{d.diff.changes.map((c) => <div key={c.path}><span className="font-mono text-ink">{c.path}</span> {c.change}</div>)}
-                  {d.diff.poisoning.length > 0 && <div className="mt-1 text-[#fca5a5]">poisoning: {d.diff.poisoning.map((p) => p.code).join(", ")}</div>}</Td>
+                  {d.diff.poisoning.length > 0 && <div className="mt-1 text-crit-ink">poisoning: {d.diff.poisoning.map((p) => p.code).join(", ")}</div>}</Td>
                 <Td><Badge tone="warn">{d.action}</Badge></Td><Td className="text-xs">{d.resolved_by ?? "open"}</Td>
               </tr>
             ))}

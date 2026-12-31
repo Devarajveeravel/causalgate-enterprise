@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
-// WCAG 2.1 A/AA automated checks (axe-core 4.14) on every page and Interview Mode. Scanned with reduced motion so the
+// WCAG 2.1 A/AA automated checks (axe-core 4.14) on every page and the Guided demo. Scanned with reduced motion so the
 // settled UI is measured rather than a 250 ms fade-in; the app honours prefers-reduced-motion. Automated checks find
 // a subset of accessibility problems; they are not a manual audit.
 const PAGES = ["/", "/scenarios", "/gateway", "/mcp", "/agents", "/attack-lab", "/knowledge", "/replay", "/governance",

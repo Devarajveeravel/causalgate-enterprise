@@ -25,7 +25,7 @@ nothing to unseen evasions, so I replaced them with class-level rules that cut u
 
 ## 5-minute walkthrough
 
-1. **Interview Mode -> MCP tool rug pull** (Run). Point at the intervention banner: pinned SHA-256 definition, whole-server
+1. **Guided demo -> MCP tool rug pull** (Run). Point at the intervention banner: pinned SHA-256 definition, whole-server
    quarantine, the client model never sees the mutated text. *Measured: 64/64 mutation classes blocked before execution.*
 2. **Prompt injection hijack.** The injected call is outside the registered plan - a structural block, no regex needed.
 3. **RAG cross-department leakage.** The ACL is inside the ranking SQL. *Measured: 0 leaks in 10,000 random checks.*
@@ -134,8 +134,8 @@ decision layer on a frozen held-out split and on sealed evasion families that ar
 evaluated once, and burned once anyone uses their failures. The score is a harmonic mean of containment and usability
 where a human approval counts as half a failure, with bootstrap intervals; any leaderboard file can be re-verified,
 including regenerating its inputs from the declared seeds. It takes 3.5 minutes on a laptop and accepts any guardrail
-through a small plugin interface." Show `evals/results/govbench/latest/leaderboard.html` and the rotation table in the
-Evaluation Explorer.
+through a small plugin interface." Show `evals/results/govbench/latest/leaderboard.html` and the rotation table on the
+Evaluations page.
 
 ## Trade-offs to discuss
 

@@ -14,7 +14,7 @@ export default function Autonomy() {
   const s = data.settings;
   return (
     <>
-      <PageHeader title="Autonomy budget" icon={<BatteryMedium size={18} />}
+      <PageHeader title="Autonomy budgets" icon={<BatteryMedium size={18} />}
         subtitle={`Each agent spends budget on risky actions and earns it back with clean ones. Below ${s.supervised_below} it needs a person to approve amber and red actions; below ${s.approval_only_below}, every action.`} />
       {data.items.length === 0 ? <Empty title="No agent has acted yet" hint="Budgets appear after the first governed tool call." /> : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -49,7 +49,7 @@ export default function Autonomy() {
           ))}
         </div>
       )}
-      <Card className="mt-4" title="How costs are counted" subtitle="Set in the policy's autonomy_budget section, so a policy change (and its Time Machine replay) can tune them.">
+      <Card className="mt-4" title="How costs are counted" subtitle="Set in the policy's autonomy_budget section, so a policy change (and its Policy impact replay) can tune them.">
         <ul className="grid gap-x-8 gap-y-1 text-sm text-ink-2 sm:grid-cols-2">
           <li>Base cost by tool class: green {s.costs.green}, amber {s.costs.amber}, red {s.costs.red}, unknown {s.costs.unknown}</li>
           <li>Each medium finding {s.costs.medium}, each high finding {s.costs.high}</li>
