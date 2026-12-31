@@ -114,18 +114,23 @@ class SecureToolExecutor:
             await self.c.mcp_registry.ensure_fresh(server_id)
         traj = self.c.trajectories.get(run_id)
         pol = policy or self.c.tool_policy()
-        decision = self.c.engine.evaluate(
-            ToolCallContext(
-                tool_name=tool,
-                arguments=args,
-                server_id=server_id,
-                principal_id=principal.id,
-                principal_role=principal.role,
-                run_id=run_id,
-                plan_step_id=plan_step_id,
-                trajectory=traj,
-            ),
-            policy=pol,
+        ctx = ToolCallContext(
+            tool_name=tool,
+            arguments=args,
+            server_id=server_id,
+            principal_id=principal.id,
+            principal_role=principal.role,
+            run_id=run_id,
+            plan_step_id=plan_step_id,
+            trajectory=traj,
+        )
+        decision = self.c.engine.evaluate(ctx, policy=pol)
+        # Governed traffic (a real call, not an offline cassette replay): the acting principal's autonomy budget can
+        # tighten the decision before human approval; the journal, receipt and budget charge follow the final one.
+        governed = (
+            self.c.assurance.govern(ctx, decision, pol)
+            if record and not isinstance(backend, CassetteBackend)
+            else None
         )
         tool_cfg = (pol[1].get("tools") or {}).get(tool) or {}
         approved_by = None
@@ -147,6 +152,8 @@ class SecureToolExecutor:
                     {"code": "APPROVAL_INVALID", "detector": "approval", "severity": "high", "detail": who}
                 )
                 decision.action = BLOCK
+        if governed is not None:
+            self.c.assurance.record(ctx, decision, pol, governed, source)
         self.c.metrics.observe("policy.decision", decision.latency_ms)
         self.c.metrics.inc(f"decisions.{decision.action}")
         self.c.events.submit(

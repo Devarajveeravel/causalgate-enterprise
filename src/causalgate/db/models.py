@@ -627,3 +627,63 @@ class ScenarioControl(Base):
     issued_by: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     processed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True, index=True)
+
+
+# --------------------------------------------------------------------------- assurance loop (1.4.0)
+class DecisionJournalEntry(Base):
+    """One governed tool-call decision with everything needed to replay it (Policy Time Machine) and its receipt.
+
+    ``arguments`` are the arguments the engine saw (needed for faithful replay); only roles with
+    ``assurance:replay`` can read them. Receipts carry a salted commitment to them instead (``input_salt`` stays
+    here, so the operator can later open the commitment to a party holding the arguments)."""
+
+    __tablename__ = "decision_journal"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)  # dr_<16 hex>
+    ts: Mapped[str] = mapped_column(String(40), index=True)
+    source: Mapped[str] = mapped_column(String(32), index=True)
+    run_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    principal_id: Mapped[str] = mapped_column(String(64), index=True)
+    principal_role: Mapped[str] = mapped_column(String(32))
+    tool_name: Mapped[str] = mapped_column(String(128), index=True)
+    server_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    plan_step_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    arguments: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    observed: Mapped[dict[str, Any]] = mapped_column(
+        JSON, default=dict
+    )  # integrity / trajectory / budget snapshot
+    policy_version: Mapped[int] = mapped_column(Integer)
+    policy_hash: Mapped[str] = mapped_column(String(64))
+    base_action: Mapped[str] = mapped_column(String(32))  # engine decision before overlays and human approval
+    action: Mapped[str] = mapped_column(String(32), index=True)  # final decision
+    codes: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    engine_version: Mapped[str] = mapped_column(String(32))
+    input_salt: Mapped[str] = mapped_column(String(64))
+    receipt: Mapped[str] = mapped_column(Text)  # canonical JSON bytes of the receipt (exactly what is hashed)
+    leaf_hash: Mapped[str] = mapped_column(String(64))
+    batch_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    leaf_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class ReceiptBatch(Base):
+    """A sealed Merkle tree over a run of receipts: the signed tree head (Ed25519, the checkpoint key)."""
+
+    __tablename__ = "receipt_batches"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    root: Mapped[str] = mapped_column(String(64))
+    size: Mapped[int] = mapped_column(Integer)
+    head: Mapped[str] = mapped_column(Text)  # canonical JSON of the signed tree head body
+    signature: Mapped[str] = mapped_column(String(128))
+    public_key_id: Mapped[str] = mapped_column(String(32))
+    audit_seq: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[str] = mapped_column(String(40))
+
+
+class AutonomyBudgetState(Base):
+    __tablename__ = "autonomy_budgets"
+    principal_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    balance: Mapped[float] = mapped_column(Float)
+    spent_total: Mapped[float] = mapped_column(Float, default=0.0)
+    earned_total: Mapped[float] = mapped_column(Float, default=0.0)
+    decisions: Mapped[int] = mapped_column(Integer, default=0)
+    history: Mapped[list[Any]] = mapped_column(JSON, default=list)  # last N charges (bounded)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)

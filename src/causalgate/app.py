@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from causalgate import __version__, telemetry
+from causalgate.api import assurance as assurance_api
 from causalgate.api import core, environment, gateway, knowledge, scenarios, security
 from causalgate.api import interactive as interactive_api
 from causalgate.api import oidc as oidc_api
@@ -259,6 +260,7 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
         sessions_api.router,
         oidc_api.router,
         interactive_api.router,
+        assurance_api.router,
     ):
         app.include_router(r)
     app.mount("/mcp", EnvironmentMcpDispatcher(envs))

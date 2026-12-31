@@ -31,6 +31,9 @@ VISITOR_ACTIONS = {
     "/api/mcp/scan-response",
     "/api/plans/validate",
     "/api/playground/evaluate",
+    "/api/timemachine/replay",  # pure computation over the shared journal; nothing is written
+    "/api/redteam/runs",  # pure computation; the run is private to the visitor and rate-limited
+    "/api/receipts/verify",  # pure verification of a bundle the visitor supplies
 }
 EXECUTION_CONTROLS = {
     "/api/scenario-executions/{execution_id}/approval",

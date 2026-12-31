@@ -20,7 +20,9 @@ db_app = typer.Typer(help="Database backup and restore")
 keys_app = typer.Typer(help="Signing-key management")
 tenant_app = typer.Typer(help="Silo tenant provisioning (one isolated deployment per tenant)")
 govbench_app = typer.Typer(help="GovernBench: open agent-action governance benchmark (docs/GOVBENCH.md)")
+receipts_app = typer.Typer(help="Decision Receipts: verify a receipt bundle offline (docs/ASSURANCE_LOOP.md)")
 app.add_typer(audit_app, name="audit")
+app.add_typer(receipts_app, name="receipts")
 app.add_typer(auth_app, name="auth")
 app.add_typer(demo_app, name="demo")
 app.add_typer(db_app, name="db")
@@ -722,3 +724,26 @@ def db_restore(
         )
         raise typer.Exit(0 if rep["ok"] else 1)
     typer.echo(json.dumps({"restored": True}))
+
+
+@receipts_app.command("verify")
+def receipts_verify(
+    bundle: Path = typer.Argument(..., help="Receipt bundle JSON (GET /api/receipts/<id>)"),
+    trusted_key: str | None = typer.Option(
+        None, help="Ed25519 public key (hex) you trust; omitted: key not pinned"
+    ),
+    json_out: bool = typer.Option(False, "--json", help="Print the full result as JSON"),
+) -> None:
+    """Check a Decision Receipt offline: canonical bytes, Merkle inclusion, Ed25519 tree-head signature."""
+    from causalgate.assurance.receipts import verify_bundle
+
+    res = verify_bundle(json.loads(bundle.read_text(encoding="utf-8")), trusted_key)
+    if json_out:
+        typer.echo(json.dumps(res, indent=2, default=str))
+    else:
+        for c in res["checks"]:
+            typer.echo(f"{'PASS' if c['ok'] else 'FAIL'}  {c['check']:<24} {c['detail']}")
+        typer.echo("VALID" if res["valid"] else "INVALID")
+        if res["valid"] and trusted_key is None:
+            typer.echo("note: the signing key was not pinned - compare it with the deployment's published key")
+    raise typer.Exit(0 if res["valid"] else 1)

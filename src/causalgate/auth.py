@@ -33,6 +33,7 @@ _READ_ALL = {
     "resolveops:read",
     "rag:query",
     "scenarios:read",
+    "assurance:read",
 }
 ROLE_PERMISSIONS: dict[str, set[str]] = {
     "admin": {"*"},
@@ -44,6 +45,7 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "audit:verify",
         "evidence:export",
         "scenarios:run",
+        "assurance:replay",
     },
     "support_agent": _READ_ALL | {"resolveops:run", "gateway:use", "scenarios:run"},
     "hr_manager": _READ_ALL | {"rag:ingest"},
@@ -59,6 +61,8 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "bench:run",
         "scenarios:run",
         "scenarios:run_live",
+        "assurance:replay",
+        "assurance:redteam",
     },
     "viewer": set(_READ_ALL),
 }
@@ -296,6 +300,9 @@ _VISITOR_WRITES = tuple(
         r"^/api/plans/validate$",
         r"^/api/auth/logout$",
         r"^/api/playground/evaluate$",
+        r"^/api/timemachine/replay$",
+        r"^/api/redteam/runs$",
+        r"^/api/receipts/verify$",
     )
 )
 

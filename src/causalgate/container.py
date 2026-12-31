@@ -12,6 +12,7 @@ from sqlalchemy import select
 from causalgate.agent.approvals import ApprovalService
 from causalgate.agent.executor import SecureToolExecutor
 from causalgate.agent.trajectory import TrajectoryStore
+from causalgate.assurance.service import AssuranceService
 from causalgate.attacklab.lab import AttackLab
 from causalgate.auth import Principal, TokenService
 from causalgate.config import Settings
@@ -83,6 +84,8 @@ class Container:
         self.recorder = TraceRecorder(self)
         self.approvals = ApprovalService(self)
         self.executor = SecureToolExecutor(self)
+        self.assurance = AssuranceService(self)
+        self._redteam: Any = None
         self.rag = RagService(self)
         self.governance = GovernanceService(self)
         self.connectors: dict[str, TicketConnector] = {}
@@ -96,6 +99,15 @@ class Container:
         self.scenarios: Any = None  # ScenarioService, attached lazily (see causalgate.scenarios)
         self._bg: list[asyncio.Task[Any]] = []
         self.seed_result: dict[str, Any] = {}
+
+    @property
+    def redteam(self) -> Any:
+        if self._redteam is None:
+            from causalgate.api.interactive import evals_dir
+            from causalgate.assurance.redteam import RedTeam
+
+            self._redteam = RedTeam(self, evals_dir())
+        return self._redteam
 
     # ------------------------------------------------------------------ registries
     def tool_policy(self) -> tuple[int, dict[str, Any]]:
@@ -124,6 +136,10 @@ class Container:
             from causalgate.seed import seed as run_seed
 
             self.seed_result = run_seed(self)
+            if self.environment == "demo" and (self.settings.public_demo or self.settings.demo_traffic):
+                from causalgate.assurance.demo_traffic import generate as demo_traffic
+
+                self.seed_result["demo_traffic"] = demo_traffic(self)
         return self.seed_result
 
     def build_upstreams(self) -> None:

@@ -297,6 +297,10 @@ def simulation_settings(base: Settings, data_dir: Path, database_url: str = "") 
         public_demo_executions_per_hour=base.public_demo_executions_per_hour,
         public_demo_benchmark_runs_per_hour=base.public_demo_benchmark_runs_per_hour,
         public_demo_concurrent_per_visitor=base.public_demo_concurrent_per_visitor,
+        public_demo_redteam_runs_per_hour=base.public_demo_redteam_runs_per_hour,
+        decision_journal=base.decision_journal,
+        decision_journal_max=base.decision_journal_max,
+        demo_traffic=base.demo_traffic,
         max_request_bytes=base.max_request_bytes,
         # Simulation planes always anchor into their own workspace, so the demo shows external anchoring end to end.
         audit_anchor_dir=data_dir / "anchors",

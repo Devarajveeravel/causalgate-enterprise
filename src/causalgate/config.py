@@ -31,6 +31,15 @@ class Settings(BaseSettings):
     # The same PEM as one base64 line, for hosts that deliver secrets only as environment variables (PaaS, CI).
     checkpoint_private_key_b64: SecretStr | None = None
     checkpoint_interval: int = 200
+    # Assurance loop (1.4.0): journal governed decisions (Policy Time Machine), issue Decision Receipts and charge
+    # autonomy budgets. The journal keeps the tool arguments needed for replay; oldest sealed batches are pruned
+    # beyond decision_journal_max entries (bundles already handed out stay verifiable offline).
+    decision_journal: bool = True
+    decision_journal_max: int = 20000
+    public_demo_redteam_runs_per_hour: int = 6
+    demo_traffic: bool = (
+        False  # synthetic governed traffic on the demo plane at boot (always on for a public demo)
+    )
 
     cors_origins: list[str] = Field(
         default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:4173"]
