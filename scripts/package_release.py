@@ -157,6 +157,26 @@ REQUIRED = [
     "tests/test_release_preflight.py",
     "tests/test_ssrf_hostforms.py",
     "tests/test_public_demo_routes.py",
+    # 1.4.0 assurance loop
+    "docs/ASSURANCE_LOOP.md",
+    "docs/reports/RELEASE_1.4.0_REPORT.md",
+    "src/causalgate/assurance/service.py",
+    "src/causalgate/assurance/receipts.py",
+    "src/causalgate/assurance/merkle.py",
+    "src/causalgate/assurance/autonomy.py",
+    "src/causalgate/assurance/timemachine.py",
+    "src/causalgate/assurance/redteam.py",
+    "src/causalgate/assurance/demo_traffic.py",
+    "src/causalgate/assurance/__init__.py",
+    "src/causalgate/bench/govbench/sealed_v3_deflate.json",
+    "src/causalgate/api/assurance.py",
+    "src/causalgate/db/migrations/versions/0005_assurance_loop.py",
+    "tests/test_assurance.py",
+    "trivy-secret.yaml",
+    "scripts/audit_gate.py",
+    "web/src/lib/receipts.ts",
+    "web/src/components/Constellation3D.tsx",
+    "web/e2e/assurance.spec.ts",
 ]
 FORBIDDEN_PARTS = {".venv", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "dist"}
 FORBIDDEN_SUFFIXES = {".pyc", ".db", ".db-wal", ".db-shm", ".key", ".pem", ".sqlite"}

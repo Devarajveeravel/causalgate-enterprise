@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Runs the built image in each deployment profile and checks the behaviour that profile promises.
-#   scripts/test_container_profiles.sh [image]        (default causalgate-enterprise:1.3.2)
+#   scripts/test_container_profiles.sh [image]        (default causalgate-enterprise:1.4.0)
 # Every container runs as in production: read-only root filesystem, /tmp tmpfs, all capabilities dropped.
 set -uo pipefail
-IMG=${1:-causalgate-enterprise:1.3.2}
+IMG=${1:-causalgate-enterprise:1.4.0}
 WORK=$(mktemp -d); NAMES=()
 cleanup() { for n in "${NAMES[@]}"; do docker rm -f "$n" >/dev/null 2>&1; done; docker volume rm cgprof-shared >/dev/null 2>&1; rm -rf "$WORK"; }
 trap cleanup EXIT

@@ -93,6 +93,15 @@ sequenceDiagram
 
 Planes are separate `Container`s with their own database, keys, MCP servers and scenario service. The credential decides the plane; a disabled plane refuses its credentials. Scenario sandboxes are third-class containers (environment `sandbox`) that are never reachable through the API.
 
+## Assurance loop (1.4.0)
+
+`AssuranceService` (`assurance/service.py`) wraps the agent executor's decision: autonomy overlay before human
+approval, then journal + receipt + budget charge after it. `TimeMachine` replays journal entries through a private
+`SecurityEngine` with frozen inputs (`FrozenTrajectory`, recorded integrity status). `RedTeam` evaluates
+development-split hijack cases exactly as GovernBench's CausalGate defence does and recorded decisions through the
+Time Machine. Tables: `decision_journal`, `receipt_batches`, `autonomy_budgets` (migration 0005). The web app adds
+five pages and a lazily loaded three.js view. See [ASSURANCE_LOOP.md](ASSURANCE_LOOP.md).
+
 ## Data model (main tables)
 
 `users, teams, virtual_keys, usage_records` · `mcp_servers, tool_pins, drift_events, security_events` · `runs, run_steps, cassettes, approval_requests` · `documents, chunks (+ chunks_fts FTS5 / tsvector + chunk_vectors pgvector)` · `registry_versions, deployments, change_proposals, proposal_approvals, golden_eval_runs` · `audit_log (append-only triggers), audit_checkpoints` · `hd_* (SQLite helpdesk), jira_* (mock Jira store)` · `attack_lab_results` · `scenario_definitions, scenario_executions, scenario_events, scenario_favorites, benchmark_runs`.

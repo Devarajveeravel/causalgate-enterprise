@@ -62,6 +62,18 @@ Method: assets → trust boundaries → STRIDE-style threats per boundary → im
 | Missing browser hardening on hosts without an edge | TB1 | nosniff, frame DENY, no-referrer, strict CSP, Permissions-Policy, COOP; HSTS when the deployment runs in production (1.3.2) | `test_security_headers_and_csp`, `test_production_public_demo_sends_hsts`, container and nginx checks |
 | Secret disclosure via the UI | TB1 | `/api/settings` returns non-secret values only; keys shown once; provider keys are never serialized | `test_overview_and_events` |
 
+### Assurance loop (1.4.0)
+
+| Threat | Mitigation | Residual |
+|---|---|---|
+| A visitor or low-privilege user reads recorded tool arguments | Journal arguments only via `GET /api/timemachine/journal` with `assurance:replay`; receipts carry a salted commitment, never the arguments | Operators with that permission see them (see LIMITATIONS) |
+| A decision record is altered after the fact | Receipts in RFC 6962 Merkle batches with Ed25519-signed tree heads; each seal is an HMAC audit-chain record; bundles verify offline | Compromise of the checkpoint key |
+| A small value (refund amount) is guessed from a receipt | `input_commitment` uses a 128-bit random salt kept in the journal | None known |
+| The red team or replay is used to exhaust the public demo | Visitor runs capped (150 variants, 6 runs per hour), computed off the event loop, private to the visitor | CPU on the free plan is shared |
+| A red-team draft is deployed without review | Drafts only become governance proposals (two approvers, golden evaluation, promotion); preset drafts cannot be proposed | Approvers can approve a bad draft |
+| An agent games its autonomy budget | The overlay only ever tightens a decision; costs come from the policy; resets need `assurance:admin` and are audited | New principal ids start full |
+| A replay presents a guess as evidence | Fidelity check: only decisions that reproduce under their own (hash-matched) policy are compared | None known |
+
 ## Trust assumptions and residual risks
 
 - **HMAC chain:** anyone holding the HMAC key can recompute a consistent chain. Ed25519 checkpoints (file key, or PKCS#11 with the key in an HSM) exported as external write-once anchors are what make a rewrite of anchored history detectable; `audit verify --anchors` detects truncation, deletion, rewrites and missing checkpoints of anchored history and anchors signed with another key. Records written after the newest anchor remain only as safe as the HMAC key. This is tamper-evident, not tamper-proof.

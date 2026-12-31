@@ -1,4 +1,4 @@
-# Known limitations (v1.3.2)
+# Known limitations (v1.4.0)
 
 This list is meant to be complete. Each item states the impact and what would remove it. Numbers come from
 `evals/results/` (program run, before/after comparison, GovernBench) and docs/reports/TEST_REPORT.md.
@@ -129,6 +129,27 @@ request, which the load test turns off; expect somewhat lower throughput in prod
 - Cooperative control: pause/step/cancel act at step boundaries.
 - Sandbox approvals may be decided by the demonstrator (real approvals keep separation of duties).
 - The Policy Playground simulates roles off the Live plane only; on the Live plane it evaluates as the signed-in user.
+
+## Assurance loop (1.4.0)
+
+* **The decision journal stores tool arguments** (needed for faithful replay), including any personal data an agent
+  passed. Only `assurance:replay` roles can read them; retention is bounded by `CG_DECISION_JOURNAL_MAX`; set
+  `CG_DECISION_JOURNAL=false` to turn the loop off. Removing it needs field-level encryption of the journal.
+* **A valid receipt proves integrity, not correctness or key ownership.** It shows the receipt is unchanged since the
+  holder of the checkpoint key sealed it. Trusting that key is up to the verifier (compare it with the published key
+  and the audit anchors). The receipt key is the checkpoint key; a dedicated receipt key would reduce blast radius.
+* **Receipts of the newest decisions are pending for up to about a minute** until their batch is sealed.
+* **Replay depends on what was recorded.** Trajectory findings are recorded for every governed call; calls outside an
+  agent run have no trajectory to replay (as in production). A policy version whose registry content changed is not
+  replayed (reported as not reproducible) rather than guessed.
+* **The red team repairs policy, not detectors.** It searches a fixed set of policy edits; bypasses that only a detector
+  change closes are reported, not fixed. Its attacks come from one small development set (40 hijack cases and their
+  development-family variants) plus recorded decisions; passing it is not evidence of robustness to other attacks.
+* **Autonomy budgets are per principal id** with a fixed, documented cost model; an attacker who can mint new principal
+  ids starts each with a full budget. Costs are not calibrated against real incident data.
+* **Public-demo data is synthetic**: the shared plane is filled at boot by a fixed script (`demo_traffic`), and red-team
+  runs and drafts live in memory (last 50) until the service restarts.
+* **The 3D view needs WebGL**; without it the page shows a flat map, and with reduced motion it shows a still frame.
 
 ## Dependencies
 

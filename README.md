@@ -6,7 +6,7 @@ CausalGate sits between AI agents and everything they can touch (models, MCP too
 
 ![Scenario Center: unprotected baseline vs. CausalGate, live from the backend](docs/screenshots/scenario-control-center.png)
 
-**Status (v1.3.2, pre-deployment release candidate):** self-verified, not independently assessed.
+**Status (v1.4.0):** self-verified, not independently assessed. Live: [public demo](https://causalgate-demo-oo6h.onrender.com) (Render free plan, wakes in about a minute) and [static showcase](https://devarajveeravel.github.io/causalgate-enterprise/).
 **Deployment profiles:** A. static recorded showcase (GitHub Pages or Vercel) · B. public interactive demo (Live plane
 disabled, visitor-isolated, read-only shared workspace; Render blueprint included) · C. private operator deployment
 behind SSO. Multi-tenant enterprise SaaS is **not** supported. Check a configuration before deploying with
@@ -55,6 +55,26 @@ Plus:
 - **Enterprise operation:** OIDC single sign-on with MFA, per-session revocation, distributed control across several API
   processes, external audit anchors, HSM-backed (PKCS#11) checkpoint signing, per-tenant silo provisioning, OpenTelemetry.
 - A React dashboard with 15 pages plus Interview Mode.
+
+## The assurance loop (new in 1.4.0)
+
+Four features close one loop around the security engine, without changing how it decides
+([details](docs/ASSURANCE_LOOP.md)):
+
+* **Autonomous Red Team**: mutates development-split attacks and every risky decision recorded on the deployment,
+  finds policy bypasses, and drafts the smallest policy fix (scored against benign work). It never uses the held-out
+  benchmark sets and never deploys anything.
+* **Policy Time Machine**: replays recorded decisions under the drafted policy, after checking each one reproduces
+  under the policy that made it, and flags reopened attacks, removed reviews and new friction.
+* **Decision Receipts**: every governed decision gets a receipt sealed into an Ed25519-signed RFC 6962 Merkle batch,
+  verifiable offline in the browser or with `causalgate receipts verify`.
+* **Autonomy Budget**: agents spend budget on risky actions and earn it back with clean ones; a drained agent drops to
+  approval-only.
+
+Each piece has precedents (shadow-mode replay, trust-scored autonomy, signed agent receipts, AI red-teaming); what is
+new here is the closed loop on a deployment's own history. On the bundled demo, the red team finds 34 bypasses in
+the deliberately loose legacy preset, repairs them with two edits and no benign breakage, and finds none in the
+active policy.
 
 ## Architecture
 
@@ -288,7 +308,7 @@ k8s/  .github/    deployment manifests and CI
 
 ## Documentation
 
-[Deploy quickstart](docs/DEPLOY_QUICKSTART.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [GovernBench](docs/GOVBENCH.md) · [Scenario engine](docs/SCENARIO_ENGINE.md) · [Architecture](docs/ARCHITECTURE.md) · [Threat model](docs/THREAT_MODEL.md) · [PRD](docs/AI_PRD.md) · [ADRs](docs/ARCHITECTURE_ADRS.md) · [Governance & MRM](docs/GOVERNANCE_MRM.md) · [Rollout & ROI](docs/FDE_ROLLOUT_ROI.md) · [Deployment](docs/DEPLOYMENT.md) · [Testing](docs/TESTING.md) · [Benchmark](docs/BENCHMARK_REPORT.md) · [Limitations](docs/LIMITATIONS.md) · [Interview guide](docs/INTERVIEW_GUIDE.md) · [Deployment checklist](docs/DEPLOYMENT_CHECKLIST.md) · [One-page architecture](docs/ONE_PAGE_ARCHITECTURE.md) · Reports: [1.3.2 release](docs/reports/RELEASE_1.3.2_REPORT.md), [1.3.0 release](docs/reports/RELEASE_1.3.0_REPORT.md), [final 360 audit](docs/reports/FINAL_360_AUDIT_REPORT.md), [assurance](docs/reports/assurance/README.md), [test](docs/reports/TEST_REPORT.md), [security](docs/reports/SECURITY_REPORT.md), [supply chain](docs/reports/supply-chain/README.md), [completion](docs/reports/IMPLEMENTATION_COMPLETION_REPORT.md), [scenario engine delivery](docs/reports/SCENARIO_ENGINE_DELIVERY_REPORT.md)
+[Assurance loop](docs/ASSURANCE_LOOP.md) · [Deploy quickstart](docs/DEPLOY_QUICKSTART.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [GovernBench](docs/GOVBENCH.md) · [Scenario engine](docs/SCENARIO_ENGINE.md) · [Architecture](docs/ARCHITECTURE.md) · [Threat model](docs/THREAT_MODEL.md) · [PRD](docs/AI_PRD.md) · [ADRs](docs/ARCHITECTURE_ADRS.md) · [Governance & MRM](docs/GOVERNANCE_MRM.md) · [Rollout & ROI](docs/FDE_ROLLOUT_ROI.md) · [Deployment](docs/DEPLOYMENT.md) · [Testing](docs/TESTING.md) · [Benchmark](docs/BENCHMARK_REPORT.md) · [Limitations](docs/LIMITATIONS.md) · [Interview guide](docs/INTERVIEW_GUIDE.md) · [Deployment checklist](docs/DEPLOYMENT_CHECKLIST.md) · [One-page architecture](docs/ONE_PAGE_ARCHITECTURE.md) · Reports: [1.4.0 release](docs/reports/RELEASE_1.4.0_REPORT.md), [1.3.2 release](docs/reports/RELEASE_1.3.2_REPORT.md), [1.3.0 release](docs/reports/RELEASE_1.3.0_REPORT.md), [final 360 audit](docs/reports/FINAL_360_AUDIT_REPORT.md), [assurance](docs/reports/assurance/README.md), [test](docs/reports/TEST_REPORT.md), [security](docs/reports/SECURITY_REPORT.md), [supply chain](docs/reports/supply-chain/README.md), [completion](docs/reports/IMPLEMENTATION_COMPLETION_REPORT.md), [scenario engine delivery](docs/reports/SCENARIO_ENGINE_DELIVERY_REPORT.md)
 
 ## Limitations (short version)
 

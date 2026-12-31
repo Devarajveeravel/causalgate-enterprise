@@ -7,7 +7,7 @@ body:
       value: "Security vulnerabilities: please do not file them here - use Security -> Report a vulnerability (see SECURITY.md)."
   - type: input
     id: version
-    attributes: { label: Version or commit, placeholder: "1.3.2 / abc1234" }
+    attributes: { label: Version or commit, placeholder: "1.4.0 / abc1234" }
     validations: { required: true }
   - type: dropdown
     id: profile

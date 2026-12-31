@@ -379,7 +379,7 @@ def test_disabled_live_plane_is_never_constructed_started_or_connected(tmp_path)
         with TestClient(app) as tc:
             time.sleep(0.6)  # > 5 drift-watch intervals
             # the demo plane's own drift watch and audit-anchor loop only - nothing for the disabled live plane
-            assert sorted(t.get_coro().__name__ for t in envs.demo._bg) == ["_anchor_loop", "drift_watch"]
+            assert sorted(t.get_coro().__name__ for t in envs.demo._bg) == ["_anchor_loop", "_receipt_seal_loop", "drift_watch"]
             assert tc.get("/ready").json()["planes"] == {
                 "demo": {"database": "ok", "events_written": envs.demo.events.written},
                 "live": {"enabled": False},
