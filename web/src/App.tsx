@@ -1,5 +1,5 @@
 import {
-  Activity, BarChart3, BookLock, Bot, Cpu, FlaskConical, Radio, SlidersHorizontal, Gauge, GitCompareArrows, Landmark, Layers, LifeBuoy, LogOut, Menu, Settings as SettingsIcon,
+  Activity, BarChart3, BatteryMedium, BookLock, Bot, Cpu, Crosshair, FlaskConical, History, Infinity as Loop, Radio, ReceiptText, SlidersHorizontal, Gauge, GitCompareArrows, Landmark, Layers, LifeBuoy, LogOut, Menu, Settings as SettingsIcon,
   ShieldHalf, Swords, Theater, X,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
@@ -30,9 +30,19 @@ const Sso = lazy(() => import("./pages/Sso"));
 const Playground = lazy(() => import("./pages/Playground"));
 const LiveStream = lazy(() => import("./pages/LiveStream"));
 const Evaluation = lazy(() => import("./pages/Evaluation"));
+const Assurance = lazy(() => import("./pages/Assurance"));
+const RedTeam = lazy(() => import("./pages/RedTeam"));
+const TimeMachine = lazy(() => import("./pages/TimeMachine"));
+const Receipts = lazy(() => import("./pages/Receipts"));
+const Autonomy = lazy(() => import("./pages/Autonomy"));
 
-export const NAV: { to: string; label: string; icon: ReactNode; el: ReactNode }[] = [
+export const NAV: { to: string; label: string; icon: ReactNode; el: ReactNode; group?: string }[] = [
   { to: "/", label: "Overview", icon: <Gauge size={16} />, el: <Overview /> },
+  { to: "/assurance", label: "Loop overview", icon: <Loop size={16} />, el: <Assurance />, group: "Assurance loop" },
+  { to: "/red-team", label: "Red Team", icon: <Crosshair size={16} />, el: <RedTeam />, group: "Assurance loop" },
+  { to: "/time-machine", label: "Time Machine", icon: <History size={16} />, el: <TimeMachine />, group: "Assurance loop" },
+  { to: "/receipts", label: "Receipts", icon: <ReceiptText size={16} />, el: <Receipts />, group: "Assurance loop" },
+  { to: "/autonomy", label: "Autonomy Budget", icon: <BatteryMedium size={16} />, el: <Autonomy />, group: "Assurance loop" },
   { to: "/scenarios", label: "Scenario Center", icon: <Layers size={16} />, el: <Scenarios /> },
   { to: "/gateway", label: "LLM Gateway", icon: <Cpu size={16} />, el: <Gateway /> },
   { to: "/mcp", label: "MCP Security", icon: <ShieldHalf size={16} />, el: <McpSecurity /> },
@@ -96,21 +106,25 @@ export default function App() {
         <div className="flex h-16 items-center gap-2.5 border-b border-line px-5">
           <div className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-[#22d3ee] to-[#3b82f6] text-[#04121a]"><Activity size={17} strokeWidth={2.5} /></div>
           <div>
-            <div className="text-sm font-semibold tracking-tight">CausalGate</div>
-            <div className="text-[10px] uppercase tracking-[0.18em] text-ink-3">Enterprise</div>
+            <div className="font-display text-sm font-semibold">CausalGate</div>
+            <div className="text-[11px] text-ink-3">Enterprise</div>
           </div>
           <button className="ml-auto lg:hidden" onClick={() => setOpen(false)} aria-label="Close navigation"><X size={18} /></button>
         </div>
-        <nav className="space-y-0.5 p-3" aria-label="Primary">
+        <nav className="absolute inset-x-0 top-16 bottom-[84px] space-y-0.5 overflow-y-auto p-3" aria-label="Primary">
           <NavLink to="/interview" className="mb-2 flex items-center gap-2.5 rounded-lg border border-[#22d3ee]/30 bg-[#22d3ee]/[0.06] px-3 py-2 text-sm text-accent hover:bg-[#22d3ee]/15">
             <Theater size={16} />Interview Mode
           </NavLink>
-          {NAV.map((n) => (
-            <NavLink key={n.to} to={n.to} end={n.to === "/"}
+          {NAV.map((n, i) => (
+            <div key={n.to}>
+            {n.group && NAV[i - 1]?.group !== n.group && <div className="mt-3 px-3 pb-1 text-[11px] font-medium text-ink-3">{n.group}</div>}
+            {!n.group && NAV[i - 1]?.group && <div className="mx-3 my-2 border-t border-line" />}
+            <NavLink to={n.to} end={n.to === "/"}
               className={({ isActive }) => cx("flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors",
                 isActive ? "bg-[#22d3ee]/10 text-accent" : "text-ink-2 hover:bg-surface-2 hover:text-ink")}>
               {n.icon}{n.label}
             </NavLink>
+            </div>
           ))}
         </nav>
         <div className="absolute inset-x-0 bottom-0 border-t border-line p-4">

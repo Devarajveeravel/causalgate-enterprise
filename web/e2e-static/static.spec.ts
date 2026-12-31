@@ -7,7 +7,7 @@ function watch(page: Page) {
   return errors;
 }
 
-const PAGES = ["/", "/scenarios", "/gateway", "/mcp", "/agents", "/attack-lab", "/knowledge", "/replay", "/governance", "/benchmarks", "/resolveops", "/settings", "/evaluation"];
+const PAGES = ["/", "/scenarios", "/gateway", "/mcp", "/agents", "/attack-lab", "/knowledge", "/replay", "/governance", "/benchmarks", "/resolveops", "/settings", "/evaluation", "/assurance", "/red-team", "/time-machine", "/receipts", "/autonomy"];
 
 test("every page renders from recorded snapshots without errors (deep links included)", async ({ page }) => {
   const errors = watch(page);
@@ -51,5 +51,19 @@ test("Evaluation Explorer shows the committed GovernBench leaderboard read-only"
   await expect(page.getByTestId("govbench")).toContainText("GovernBench v1");
   await expect(page.getByTestId("gb-history")).toHaveCount(8);
   await expect(page.getByTestId("ba-causalgate-heldout-v2")).toContainText("0/148");
+  expect(errors).toEqual([]);
+});
+
+test("assurance loop: recorded red-team run, recorded replay, and a receipt verified in the browser", async ({ page }) => {
+  const errors = watch(page);
+  await page.goto("/red-team");
+  await expect(page.getByTestId("verdict").first()).toBeVisible();
+  await page.goto("/time-machine");
+  await expect(page.getByTestId("replay-report")).toContainText("Reopens attacks");
+  await page.goto("/receipts");
+  await page.getByRole("button", { name: "Verify in this browser" }).click();
+  await expect(page.getByTestId("receipt-verification")).toContainText("Valid: unchanged since it was sealed");
+  await page.getByRole("button", { name: "Flip the decision and verify" }).click();
+  await expect(page.getByTestId("receipt-verification")).toContainText("Invalid");
   expect(errors).toEqual([]);
 });

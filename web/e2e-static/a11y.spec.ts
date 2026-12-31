@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 // settled UI is measured rather than a 250 ms fade-in; the app honours prefers-reduced-motion. Automated checks find
 // a subset of accessibility problems; they are not a manual audit.
 const PAGES = ["/", "/scenarios", "/gateway", "/mcp", "/agents", "/attack-lab", "/knowledge", "/replay", "/governance",
-  "/benchmarks", "/resolveops", "/settings", "/evaluation", "/interview"];
+  "/benchmarks", "/resolveops", "/settings", "/evaluation", "/assurance", "/red-team", "/time-machine", "/receipts", "/autonomy", "/interview"];
 
 test("no critical or serious WCAG 2.1 AA violations on any page", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });

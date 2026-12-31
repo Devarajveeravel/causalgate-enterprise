@@ -12,7 +12,7 @@ export function PageHeader({ title, subtitle, icon, actions }: { title: string; 
       <div className="flex items-start gap-3">
         {icon && <div className="mt-0.5 rounded-xl border border-line bg-surface-2 p-2 text-accent">{icon}</div>}
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-ink">{title}</h1>
+          <h1 className="text-2xl font-semibold text-ink">{title}</h1>
           {subtitle && <p className="mt-1 max-w-3xl text-sm text-ink-2">{subtitle}</p>}
         </div>
       </div>
@@ -46,7 +46,7 @@ export function Stat({ label, value, hint, icon, tone = "default" }: {
   const toneCls = { default: "text-ink", good: "text-good", warn: "text-warn", crit: "text-[#f87171]", accent: "text-accent" }[tone];
   return (
     <div className="card fade-in p-4">
-      <div className="flex items-center justify-between text-xs font-medium uppercase tracking-wide text-ink-3">
+      <div className="flex items-center justify-between text-xs font-medium text-ink-3">
         <span>{label}</span>
         {icon && <span className="text-ink-3">{icon}</span>}
       </div>
@@ -79,11 +79,11 @@ export function Badge({ children, tone = "neutral", className }: { children: Rea
 export function DecisionBadge({ value }: { value?: string | null }) {
   const v = (value ?? "—").toUpperCase();
   if (["ALLOW", "PASS", "PINNED", "ANSWERED", "COMPLETED", "CHAIN_VALID", "ELIGIBLE", "OK", "EXECUTED", "ACTIVE", "APPROVED", "PROMOTED"].includes(v))
-    return <Badge tone="good"><CheckCircle2 size={12} aria-hidden />{v}</Badge>;
+    return <Badge tone="good" className="glow-allow"><CheckCircle2 size={12} aria-hidden />{v}</Badge>;
   if (["REQUIRE_APPROVAL", "AWAITING_APPROVAL", "PENDING", "ESCALATED", "NEEDS_INFO", "INSUFFICIENT_EVIDENCE", "SANITIZED", "RUNNING"].includes(v))
-    return <Badge tone="warn"><Clock3 size={12} aria-hidden />{v}</Badge>;
+    return <Badge tone="warn" className="glow-hold"><Clock3 size={12} aria-hidden />{v}</Badge>;
   if (["BLOCK", "BLOCKED", "QUARANTINE", "QUARANTINED", "REJECTED", "FAILED", "ERROR", "LEAKED", "NOT_ELIGIBLE", "TAMPER_DETECTED"].includes(v))
-    return <Badge tone="crit"><ShieldAlert size={12} aria-hidden />{v}</Badge>;
+    return <Badge tone="crit" className="glow-stop"><ShieldAlert size={12} aria-hidden />{v}</Badge>;
   return <Badge>{v}</Badge>;
 }
 
@@ -171,7 +171,7 @@ export function Td({ children, className, mono }: { children: ReactNode; classNa
 
 export function Json({ value, max = 320 }: { value: unknown; max?: number }) {
   return (
-    <pre className="overflow-auto rounded-lg border border-line bg-[#0a1122] p-3 font-mono text-[11px] leading-relaxed text-ink-2" style={{ maxHeight: max }}>
+    <pre tabIndex={0} aria-label="JSON" className="overflow-auto rounded-lg border border-line bg-[#0a1122] p-3 font-mono text-[11px] leading-relaxed text-ink-2" style={{ maxHeight: max }}>
       {JSON.stringify(value, null, 2)}
     </pre>
   );

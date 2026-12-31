@@ -1,0 +1,1 @@
+{"algorithm": "Ed25519", "public_key": "3184a09bcc9f1bf46f350625df7c3c4a2e8a816c5f6ad53e7235c293b6b9d9b8", "key_id": "5e9b7af3255b", "pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAMYSgm8yfG/RvNQYl33w8Si6KgWxfatU+cjXCk7a52bg=\n-----END PUBLIC KEY-----\n", "note": "The same key signs audit checkpoints. Compare it with the key in this deployment's audit anchors."}

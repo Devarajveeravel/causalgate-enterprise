@@ -162,11 +162,21 @@ def main() -> None:
         return
 
     tmp = Path(tempfile.mkdtemp(prefix="cg-static-"))
-    app = create_app(Settings(env="development", data_dir=tmp), background=False)
+    app = create_app(Settings(env="development", data_dir=tmp, demo_traffic=True), background=False)
     with TestClient(app) as c:
         out = drive_demo_traffic(c)
         sam, executions, rp, br = out["sam"], out["executions"], out["replay"], out["benchmark_run"]
         h = sam  # the static demo is viewed as the security analyst
+        # Assurance loop: two red-team runs (legacy preset -> repaired, active policy -> no bypass) and recorded Time
+        # Machine replays, so the static pages show real results (POSTs are disabled in the static build).
+        preset_run = c.post("/api/redteam/runs", headers=h, json={"target": "legacy_preset"}).json()
+        active_run = c.post("/api/redteam/runs", headers=h, json={"target": "active"}).json()
+        recorded = {
+            "legacy_preset": c.post("/api/timemachine/replay", headers=h,
+                                    json={"candidate": {"kind": "preset", "preset": "legacy_preset"}}).json(),
+            "redteam_draft": c.post("/api/timemachine/replay", headers=h,
+                                    json={"candidate": {"kind": "redteam_run", "redteam_run": preset_run["id"]}}).json(),
+        }  # fmt: skip
         paths = [
             "/api/auth/me",
             "/api/settings",
@@ -203,7 +213,18 @@ def main() -> None:
             "/api/evaluation/summary",
             "/api/evaluation/cases?baseline=causalgate&outcome=failures&limit=300",
             "/api/playground/templates",
+            "/api/assurance/overview",
+            "/api/receipts?limit=200",
+            "/api/receipts/public-key",
+            "/api/receipts/batches",
+            "/api/autonomy",
+            "/api/timemachine/journal?limit=200",
+            "/api/redteam/runs",
+            f"/api/redteam/runs/{preset_run['id']}",
+            f"/api/redteam/runs/{active_run['id']}",
         ]
+        for r in c.get("/api/receipts?limit=200", headers=h).json()["items"]:
+            paths.append(f"/api/receipts/{r['id']}")
         for card in c.get("/api/scenarios", headers=h).json()["scenarios"]:
             paths.append(f"/api/scenarios/{card['scenario_id']}")
         for ex_id in [*executions.values(), rp["id"]]:
@@ -225,6 +246,8 @@ def main() -> None:
             r = c.get(path, headers=h)
             r.raise_for_status()
             (OUT / f"{key(path)}.json").write_text(json.dumps(r.json(), default=str))
+        for name, report in recorded.items():  # GET-able only in the static build (see TimeMachine.tsx)
+            (OUT / f"{key(f'/api/timemachine/recorded/{name}')}.json").write_text(json.dumps(report, default=str))
         (OUT / "_manifest.json").write_text(
             json.dumps(
                 {

@@ -190,6 +190,7 @@ class Container:
                         log.exception("periodic drift sync failed for %s", sid)
 
         self._bg.append(asyncio.create_task(drift_watch()))
+        self._bg.append(asyncio.create_task(self._receipt_seal_loop(60.0)))
         if self.anchors.enabled:
             self._bg.append(asyncio.create_task(self._anchor_loop(self.settings.audit_anchor_interval_s)))
 
@@ -200,6 +201,17 @@ class Container:
         if head <= self.anchors.last_seq:
             return None
         return self.audit.create_checkpoint()
+
+    async def _receipt_seal_loop(self, interval_s: float) -> None:
+        """Seal pending Decision Receipts at least once a minute, so a quiet deployment's last receipts become
+        verifiable without waiting for a full batch (``AssuranceService.SEAL_EVERY``)."""
+        while True:
+            await asyncio.sleep(interval_s)
+            try:
+                if self.assurance.pending_count():
+                    await asyncio.to_thread(self.assurance.seal, "system")
+            except Exception:  # pragma: no cover
+                log.exception("periodic receipt sealing failed")
 
     async def _anchor_loop(self, interval_s: float) -> None:
         while True:

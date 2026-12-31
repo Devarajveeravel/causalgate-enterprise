@@ -17,11 +17,15 @@
     "test:e2e:public-demo": "playwright test -c playwright.publicdemo.config.ts"
   },
   "dependencies": {
+    "@fontsource-variable/archivo": "6.0.2",
+    "@fontsource-variable/jetbrains-mono": "6.0.2",
+    "@noble/ed25519": "3.3.0",
     "lucide-react": "1.93.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-router-dom": "7.18.7",
-    "recharts": "3.11.3"
+    "recharts": "3.11.3",
+    "three": "0.188.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
@@ -29,6 +33,7 @@
     "@tailwindcss/vite": "4.3.5",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "@types/three": "0.188.0",
     "@vitejs/plugin-react": "6.3.1",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
